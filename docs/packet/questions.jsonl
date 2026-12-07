@@ -1,0 +1,13 @@
+{"id": "Q1", "section": "Input", "question": "Which FSA administrator, and how are claims submitted?", "options": ["Web portal form + upload", "Mobile app", "Email/fax/mail form", "API"], "status": "open"}
+{"id": "Q2", "section": "Input", "question": "Where does the bot see charges paid with a non-FSA card, and where is the Metric read from?", "options": ["Card/bank statement export in Drive DATA", "Receipt and payment emails in Gmail only", "Aggregator (e.g. Plaid)", "Insurer EOBs as the spine"], "status": "open"}
+{"id": "Q3", "section": "Input", "question": "What documentation does the administrator accept, and where do EOBs live?", "options": ["EOB from insurer portal/email", "Itemized provider receipt", "Either"], "status": "open"}
+{"id": "Q4", "section": "Policies", "question": "What rule decides FSA eligibility?", "options": ["IRS Publication 502 plus the plan document", "Plan document only", "User list of known-eligible categories"], "status": "open"}
+{"id": "Q5", "section": "Input", "question": "Plan year, run-out deadline, and election?", "options": [], "status": "open"}
+{"id": "Q6", "section": "OUTCOME", "question": "Approval and report channel to the user?", "options": ["headless via Campfire", "Email to self", "Claude Code session"], "status": "open"}
+{"id": "Q7", "section": "Principles", "question": "Repo, stack, and code-standards block?", "options": ["New private repo from template-py, development directives as the block", "Other"], "status": "answered:D6"}
+{"id": "Q8", "section": "Design", "question": "Schemas for candidate, claim draft, ledger, run record", "options": [], "status": "open"}
+{"id": "Q9", "section": "Requirements", "question": "Run cadence and lookback window?", "options": ["Daily, plan-year-to-date", "Weekly, 90 days"], "status": "open"}
+{"id": "Q10", "section": "Requirements", "question": "Success window: one month at $0?", "options": ["Yes, one full calendar month", "Other"], "status": "open"}
+{"id": "Q11", "section": "Ingest", "question": "Data home path for personal and medical data?", "options": ["Drive DATA/medical/", "Other"], "status": "open"}
+{"id": "Q12", "section": "Principles", "question": "Does sending email need approval?", "options": ["Yes, like calls", "No, like scheduling"], "status": "open"}
+{"id": "Q13", "section": "Taste", "question": "Report format and tone?", "options": [], "status": "open"}

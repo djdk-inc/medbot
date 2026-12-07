@@ -1,0 +1,3 @@
+data_home = "~/DATA/medbot"
+gmail_base_url = "https://gmail.googleapis.com"
+gmail_query = "newer_than:400d (\"explanation of benefits\" OR receipt OR claim OR invoice OR statement OR pharmacy)"

@@ -11,12 +11,46 @@ HOW TO USE THIS FILE
 - Facts only: no release notes, no test reports — those live elsewhere.
 -->
 
-## <Area or decision>
+## medbot phase 1: why it is shaped this way
 
-`<path/to/file>`, `<path/to/other-file>`
+`src/python/medbot/`, `config/`, `tests/e2e/`, `tests/fixtures/`, `evals/`, `docs/packet/`
 
-- <The decision, and the reason for it.>
-- <What the alternative was, and what it cost or broke.>
+- Asked for (2026-12-07): a medical bot connected to mail and calendar that knows the user's insurance, FSA, providers
+  and medical records, and fills forms, schedules care, files FSA reimbursements and handles calls and email. The user
+  chose "Packet first", then "FSA reimbursements" as phase 1, "Tiered" autonomy (money and calls need their OK),
+  "Unclaimed FSA $" as the one metric, "Just me" as scope, and "built with development repo and template-py". The
+  packet, its decisions and both review passes are in `docs/packet/`.
+- The build was then authorized through the In Flight board with the rule "logins, secrets and money" go to the user
+  and everything else is decided with the sensible default. The packet's open questions were settled that way, taking
+  the tightening pass's first option each time: approval is a local CLI step per draft (T1.9, T1.11); phase 1 sends no
+  email (T1.10); Watch reads status mail only (T1.12); the claim unit is one charge, amount from the EOB, else the
+  receipt (T1.8); a date of service outside a claimable plan year is needs-user (T1.13); declined dollars leave the
+  metric and needs-user dollars stay in it (T1.19); eligibility follows IRS Publication 502 categories (T1.21).
+- Submission stops at a package in `outbox/` because the FSA administrator and its portal were not named, and the
+  portal needs the user's login. The metric counts a claim as claimed only when the administrator's own mail confirms
+  it (development directive 01: proof comes from the real surface, not a local ledger).
+- The pipeline is deterministic code, not a model: parsing reads labeled lines and eligibility reads provider
+  categories and keywords. That is cheap and repeatable, and every case it cannot settle becomes needs-user rather than
+  a guess (directive 19). A model extractor is the next step once real mail shows what the labels miss.
+- The runtime judge is a separate process that receives only `{draft, documents, oracles}` and refuses anything else,
+  so it can never see the producer's reasoning (packet EJ.1). The producer classifies by provider category; the judge
+  reads the full documents, which is how a dentist's teeth-whitening receipt is caught (EJ.4 test). A judge FAIL goes
+  to the user, not back to a redraft: the producer is deterministic, so redrafting would repeat the same draft.
+- The judge reuses the producer's line parsers (`extract.py`) and keyword list (`eligibility.py`). A parser bug would
+  hit both; the frozen judge fixtures and the eval cases are the guard against it.
+- `draft_hash` covers every claim field and each attachment's sha256, so an edit after judging changes the hash and
+  `approve` refuses it (E1.1). `charge_id` is a hash of the export file and the transaction id, so re-running over the
+  same export never creates a second charge.
+- The goal checker was frozen twice. The first freeze (digest a22223cfab6573fc) held a wrong E2.1 witness trace that
+  submitted a claim with no approval row, and frozen tests with `# type: ignore` comments the no-comments rule rejects.
+  The traces and tests were corrected and the checker re-frozen (digest 0a5fff64129ebcfd) with the implementation moved
+  aside, so every check was red at freeze.
+- FR-1 to FR-10 were numbered directly in this first change: the repo had no other workstream to collide with.
+  `tests/e2e/test_fr_register.py` maps each FR to the tests that prove it, because the frozen tests name FRs in
+  lowercase function names that the FR-coverage check does not read.
+- `medbot cleanse` and `tests/conformance/test_clean_separation.py` are directive 15's audit: SSNs, Luhn-valid card
+  numbers, personal email addresses and the profile's own names, over the tree and the full history. Its canary file is
+  excluded from the scan by name in `config/cleanse.toml`.
 
 ## Isolated parallel execution
 

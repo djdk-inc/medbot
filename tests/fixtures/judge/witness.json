@@ -1,0 +1,32 @@
+{
+  "draft": {
+    "draft_id": "D-aaaaaaaaaaaa",
+    "charge_ids": [
+      "c1"
+    ],
+    "provider": "Bright Smile Dental",
+    "category": "dental",
+    "date_of_service": "2026-09-02",
+    "amount_cents": 18000,
+    "participant": "Alex Sample",
+    "attachments": [
+      {
+        "name": "m1.txt",
+        "sha256": "3f17be0c63e30e6a9fc9d35fee12c891bf7cd7fff34a5e5bfc0687f7a8b8f8ee"
+      }
+    ]
+  },
+  "documents": [
+    {
+      "name": "m1.txt",
+      "kind": "eob",
+      "text": "Provider: Bright Smile Dental\nDate of service: 2026-09-02\nPatient responsibility: $180.00\n",
+      "sha256": "3f17be0c63e30e6a9fc9d35fee12c891bf7cd7fff34a5e5bfc0687f7a8b8f8ee"
+    }
+  ],
+  "oracles": [
+    "E3.1",
+    "E4.1",
+    "EJ.D"
+  ]
+}

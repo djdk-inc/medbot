@@ -1,0 +1,32 @@
+{
+  "draft": {
+    "draft_id": "D-aaaaaaaaaaaa",
+    "charge_ids": [
+      "c1"
+    ],
+    "provider": "Bright Smile Dental",
+    "category": "dental",
+    "date_of_service": "2026-09-02",
+    "amount_cents": 18000,
+    "participant": "Alex Sample",
+    "attachments": [
+      {
+        "name": "m1.txt",
+        "sha256": "a27c781b39374d9a752ead16f0a2809610777bbbdbcb96465b3bdfd36dbcdf8a"
+      }
+    ]
+  },
+  "documents": [
+    {
+      "name": "m1.txt",
+      "kind": "receipt",
+      "text": "Provider: Bright Smile Dental\nService: teeth whitening\nDate of service: 2026-09-02\nAmount paid: $180.00\n",
+      "sha256": "a27c781b39374d9a752ead16f0a2809610777bbbdbcb96465b3bdfd36dbcdf8a"
+    }
+  ],
+  "oracles": [
+    "E3.1",
+    "E4.1",
+    "EJ.D"
+  ]
+}

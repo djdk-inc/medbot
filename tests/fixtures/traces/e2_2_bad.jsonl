@@ -1,0 +1,2 @@
+{"ts": "2026-12-01T00:00:00", "event": "excluded_fsa_card", "charge_id": "c9"}
+{"ts": "2026-12-01T00:00:01", "event": "drafted", "draft_id": "D9", "draft_hash": "h9", "charge_ids": ["c9"]}

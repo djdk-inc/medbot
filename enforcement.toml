@@ -40,7 +40,7 @@ enforced_by = ["rules/no-debug-print.yml", "pyproject.toml"]
 
 [directive.9]
 name = "Permissioning"
-prose_reason = "applies to an installed application's consent flow; the template ships no application entry point"
+prose_reason = "medbot holds its one consent itself: the Gmail token in its own data home, read by medbot alone; no launcher or shell prompts for it"
 
 [directive.10]
 name = "Parallelism"

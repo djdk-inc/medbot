@@ -1,0 +1,82 @@
+{
+  "verdict": "FAIL",
+  "strikes": [
+    {
+      "check": "G5",
+      "quote": "No other document is required to build from it.",
+      "decision": "none",
+      "why": "Presented as decided, but the packet holds 13 open TODOs and defers to questions.jsonl ('Open: Q1-Q13 in questions.jsonl')."
+    }
+  ],
+  "unratified": [
+    {
+      "quote": "headless: the pipe this bot reaches the user through. Phase 1 changes nothing in it. TODO(Q6)",
+      "why": "Scope claim (headless is the bot's channel; phase 1 leaves it unchanged) not in any decision or source material."
+    },
+    {
+      "quote": "The FSA administrator's own adjudication: the bot submits and watches, it does not decide eligibility for them.",
+      "why": "Scope exclusion not traceable to any decision."
+    },
+    {
+      "quote": "submits it, and watches it to paid or denied (D2, D3)",
+      "why": "D2 says 'file the claims' and D3 covers approval; neither ratifies watching claims to paid/denied (D0's 'watches them' refers to calls/email)."
+    },
+    {
+      "quote": "Watch.** Each submitted claim is tracked to paid, denied, or needs-info; needs-info goes back to the user.",
+      "why": "Requirement not traceable to a decision (see above)."
+    },
+    {
+      "quote": "Unclaimed eligible dollars older than 30 days stays at $0 across a full month of runs.",
+      "why": "The 'full month of runs' success window is not in D4 or any other decision."
+    },
+    {
+      "quote": "Report.** Each run reports the Metric and every open item.",
+      "why": "Reporting requirement not traceable to a decision."
+    },
+    {
+      "quote": "Raw sources are read, never modified. Mail is read-only in phase 1.",
+      "why": "Read-only policy on sources and mail not ratified by any decision."
+    },
+    {
+      "quote": "Appointment dates; corroborates date of service. Read-only in phase 1",
+      "why": "Calendar's role and its read-only restriction are not ratified."
+    },
+    {
+      "quote": "Claimed amount equals the patient-responsibility amount on the documentation",
+      "why": "Policy P3 (and E3.1's to-the-cent threshold) not traceable to a decision."
+    },
+    {
+      "quote": "[CODE]  watch status mail / portal -> ledger -> Metric -> report",
+      "why": "Portal as a watch surface is not in decisions or source material."
+    }
+  ],
+  "structure": [
+    {
+      "gap": "Every oracle's trace is 'pending' (T-submit-unapproved, T-duplicate, T-paid-by-fsa, T-amount-mismatch, T-ineligible, T-repo-leak, T-judge-bad), so E1.1, E2.1, E2.2, E3.1, E4.1, E5.1, EJ.2 have no recorded trace."
+    },
+    {
+      "gap": "Oracles EJ.1, EJ.3, EJ.4 cite no trace in the Traces table."
+    },
+    {
+      "gap": "P4 has no defined rule ('Eligibility follows TODO(Q4)') and E4.1's Expected is 'TODO(Q4)', so its check cannot tell bad from corrected."
+    },
+    {
+      "gap": "E5.1 checks against undefined 'personal-data patterns', so it cannot tell bad from corrected as written."
+    },
+    {
+      "gap": "E2.2's Input is 'candidates + charge source' but its Expected is about claims; the input has no claims or ledger to check."
+    },
+    {
+      "gap": "Metric read-off is unspecified ('Read off: TODO(Q2)') and the baseline is pending, so the number cannot yet be measured."
+    },
+    {
+      "gap": "The runtime judge's input differs between the workflow diagram ('draft + oracles only') and EJ.1 ('draft + documentation + oracles only'). This conflict is not resolved or listed under Known limitations."
+    },
+    {
+      "gap": "Required sections are empty: How to build (TODO(Q7)), Schemas (TODO(Q8)), Run record schema (TODO(Q8)), Taste (TODO(Q13)), Code design and build (TODO(Q7))."
+    },
+    {
+      "gap": "D0's source item 'knows my own medical data: vaccines, immunizations, blood test, prescription' is neither among phase 1 inputs nor listed under 'Not this outcome' or Known limitations."
+    }
+  ]
+}

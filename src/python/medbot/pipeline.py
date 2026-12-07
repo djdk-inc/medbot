@@ -1,0 +1,259 @@
+import json
+import os
+import subprocess
+import sys
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from medbot import ledger
+from medbot.eligibility import classify, looks_medical
+from medbot.extract import Document, extract
+from medbot.home import ROOT, Home, Profile, load_profile
+from medbot.ledger import Row
+from medbot.sources import Charge, normalize, read_charges, read_messages
+
+SERVICE_WINDOW_BEFORE = timedelta(days=120)
+SERVICE_WINDOW_AFTER = timedelta(days=7)
+JUDGE_ORACLES = ["E3.1", "E4.1", "EJ.D"]
+
+
+@dataclass(frozen=True)
+class Context:
+    home: Home
+    profile: Profile
+    today: date
+    run_dir: Path
+    documents: list[Document]
+
+
+def provider_for(profile: Profile, merchant: str) -> tuple[str, str] | None:
+    key = normalize(merchant)
+    for provider in profile.providers:
+        names = (provider.name, *provider.aliases)
+        if any(normalize(name) and normalize(name) in key for name in names):
+            return provider.name, provider.category
+    return None
+
+
+def documents_for(context: Context, charge: Charge, provider: str | None) -> list[Document]:
+    earliest = charge.day - SERVICE_WINDOW_BEFORE
+    latest = charge.day + SERVICE_WINDOW_AFTER
+    found: list[Document] = []
+    for doc in context.documents:
+        if doc.kind not in ("eob", "receipt") or doc.service_day is None:
+            continue
+        if not earliest <= doc.service_day <= latest:
+            continue
+        same_provider = provider is not None and normalize(str(doc.provider)) == normalize(provider)
+        unknown_provider_same_amount = provider is None and doc.amount_cents == charge.amount_cents
+        if same_provider or unknown_provider_same_amount:
+            found.append(doc)
+    found.sort(key=lambda doc: (doc.amount_cents != charge.amount_cents, doc.kind != "eob"))
+    return found
+
+
+def claimable(profile: Profile, service: date, today: date) -> bool:
+    in_year = profile.plan_year_start <= service <= profile.plan_year_end
+    return in_year and today <= profile.plan_year_end + timedelta(days=profile.runout_days)
+
+
+def build_draft(context: Context, charge: Charge, provider: str, category: str, doc: Document) -> Row:
+    body: Row = {
+        "charge_ids": [charge.charge_id],
+        "provider": provider,
+        "category": category,
+        "date_of_service": str(doc.service_day),
+        "amount_cents": doc.amount_cents,
+        "participant": context.profile.person,
+        "administrator": context.profile.administrator,
+        "attachments": [{"name": doc.name, "sha256": doc.sha256, "kind": doc.kind}],
+    }
+    draft_hash = ledger.digest(body)
+    return {"draft_id": "D-" + draft_hash[:12], "draft_hash": draft_hash, **body}
+
+
+def run_judge(context: Context, draft: Row, doc: Document) -> dict[str, Any]:
+    payload = {
+        "draft": draft,
+        "documents": [{"name": doc.name, "kind": doc.kind, "text": doc.text, "sha256": doc.sha256}],
+        "oracles": JUDGE_ORACLES,
+    }
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src" / "python")}
+    process = subprocess.Popen(
+        [sys.executable, "-m", "medbot.judge"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+    )
+    out, err = process.communicate(json.dumps(payload))
+    lines = out.strip().splitlines()
+    verdict: dict[str, Any] = (
+        json.loads(lines[-1]) if lines else {"verdict": "REFUSED", "error": err.strip() or "judge printed nothing"}
+    )
+    record = {"input": payload, "output": verdict, "judge_pid": process.pid, "producer_pid": os.getpid()}
+    path = context.run_dir / "judge" / f"{draft['draft_id']}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return verdict
+
+
+def judged_rows(context: Context, draft: Row, doc: Document, charge: Charge) -> list[Row]:
+    head = {"draft_id": draft["draft_id"], "draft_hash": draft["draft_hash"], "charge_ids": draft["charge_ids"]}
+    rows: list[Row] = [{**head, "event": "drafted", "amount_cents": draft["amount_cents"]}]
+    verdict = run_judge(context, draft, doc)
+    if verdict.get("verdict") == "PASS":
+        approval = context.home.approvals / f"{draft['draft_id']}.json"
+        approval.parent.mkdir(parents=True, exist_ok=True)
+        approval.write_text(json.dumps(draft, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        rows.append({**head, "event": "judge_pass"})
+        rows.append({**head, "event": "approval_requested", "amount_cents": draft["amount_cents"]})
+        return rows
+    defects = verdict.get("defects") or [{"oracle": "EJ", "expected": "a verdict", "actual": verdict.get("error")}]
+    rows.append({**head, "event": "judge_fail", "defects": defects})
+    named = "; ".join(f"{d['oracle']} expected {d['expected']}, actual {d['actual']}" for d in defects)
+    rows.append({"charge_id": charge.charge_id, "event": "needs_user", "reason": f"judge: {named}"})
+    return rows
+
+
+def evaluate(context: Context, charge: Charge, drafted: set[str]) -> list[Row]:
+    match = provider_for(context.profile, charge.merchant)
+    provider, category = match if match else (None, None)
+    verdict = classify(charge.merchant, category)
+    if verdict == "ineligible":
+        return [{"charge_id": charge.charge_id, "event": "ineligible", "reason": f"category {category}"}]
+    docs = documents_for(context, charge, provider)
+    if verdict == "needs_user":
+        return [
+            {
+                "charge_id": charge.charge_id,
+                "event": "needs_user",
+                "reason": "eligibility unknown: not a known provider",
+            }
+        ]
+    if not docs:
+        reason = "no documentation (EOB or itemized receipt) found in mail"
+        return [{"charge_id": charge.charge_id, "event": "needs_user", "reason": reason}]
+    doc = docs[0]
+    if doc.amount_cents != charge.amount_cents:
+        reason = (
+            f"amount differs: charge ${charge.amount_cents / 100:.2f}, documented ${(doc.amount_cents or 0) / 100:.2f}"
+        )
+        return [{"charge_id": charge.charge_id, "event": "needs_user", "reason": reason}]
+    service = doc.service_day or charge.day
+    if not claimable(context.profile, service, context.today):
+        reason = f"date of service {service} is outside the claimable plan year"
+        return [{"charge_id": charge.charge_id, "event": "needs_user", "reason": reason}]
+    draft = build_draft(context, charge, provider or doc.provider or charge.merchant, category or "pharmacy", doc)
+    if draft["draft_hash"] in drafted:
+        return []
+    return judged_rows(context, draft, doc, charge)
+
+
+def find(context: Context, rows: list[Row]) -> list[Row]:
+    status = ledger.charge_status(rows)
+    drafted = {str(row["draft_hash"]) for row in rows if row.get("event") == "drafted"}
+    new: list[Row] = []
+    for charge in read_charges(context.home):
+        is_provider = provider_for(context.profile, charge.merchant) is not None
+        if not (is_provider or looks_medical(charge.merchant)):
+            continue
+        current = status.get(charge.charge_id)
+        if current is None:
+            seen = {"charge_id": charge.charge_id, "source_txn_id": charge.txn_id, "merchant": charge.merchant}
+            seen |= {"amount_cents": charge.amount_cents, "day": str(charge.day)}
+            if charge.card_last4 in context.profile.fsa_cards:
+                new.append({**seen, "event": "excluded_fsa_card"})
+                continue
+            new.append({**seen, "event": "candidate"})
+        elif current.get("event") != "needs_user":
+            continue
+        result = evaluate(context, charge, drafted)
+        unchanged = len(result) == 1 and result[0].get("reason") == (current or {}).get("reason")
+        if current is not None and unchanged and result[0]["event"] == "needs_user":
+            continue
+        new.extend(result)
+    return new
+
+
+def package(context: Context, rows: list[Row]) -> list[Row]:
+    approved = {str(row["draft_hash"]) for row in rows if row.get("event") == "approved"}
+    passed = {str(row["draft_hash"]) for row in rows if row.get("event") == "judge_pass"}
+    packaged = {str(row["draft_id"]) for row in rows if row.get("event") == "packaged"}
+    new: list[Row] = []
+    for draft_id, row in ledger.draft_status(rows).items():
+        if row.get("event") != "approved" or draft_id in packaged:
+            continue
+        draft_hash = str(row["draft_hash"])
+        if draft_hash not in approved or draft_hash not in passed:
+            continue
+        draft: Row = json.loads((context.home.approvals / f"{draft_id}.json").read_text(encoding="utf-8"))
+        folder = context.home.outbox / draft_id
+        folder.mkdir(parents=True, exist_ok=True)
+        names: list[str] = []
+        for attachment in draft["attachments"]:
+            doc = next(d for d in context.documents if d.sha256 == attachment["sha256"])
+            (folder / doc.name).write_text(doc.text, encoding="utf-8")
+            names.append(doc.name)
+        claim = {
+            "draft_id": draft_id,
+            "administrator": draft["administrator"],
+            "participant": draft["participant"],
+            "provider": draft["provider"],
+            "date_of_service": draft["date_of_service"],
+            "amount": draft["amount_cents"] / 100,
+            "expense_type": draft["category"],
+            "attachments": names,
+        }
+        (folder / "claim.json").write_text(json.dumps(claim, indent=2) + "\n", encoding="utf-8")
+        head = {"draft_id": draft_id, "draft_hash": draft_hash, "charge_ids": row["charge_ids"]}
+        new.append({**head, "event": "packaged", "outbox": str(folder)})
+    return new
+
+
+def watch(context: Context, rows: list[Row]) -> list[Row]:
+    consumed = {str(row["message_id"]) for row in rows if "message_id" in row}
+    drafts: dict[str, Row] = {}
+    for row in rows:
+        if row.get("event") == "drafted":
+            drafts[str(row["draft_id"])] = row
+    states = ledger.draft_status(rows)
+    open_states = {"packaged", "submitted", "needs_info"}
+    new: list[Row] = []
+    for doc in context.documents:
+        if doc.kind != "status" or doc.status is None or doc.message_id in consumed:
+            continue
+        for draft_id, state in states.items():
+            if state.get("event") not in open_states:
+                continue
+            draft = drafts[draft_id]
+            if doc.amount_cents is not None and doc.amount_cents != draft.get("amount_cents"):
+                continue
+            approval = json.loads((context.home.approvals / f"{draft_id}.json").read_text(encoding="utf-8"))
+            if doc.service_day is not None and str(doc.service_day) != approval["date_of_service"]:
+                continue
+            head = {"draft_id": draft_id, "draft_hash": draft["draft_hash"], "charge_ids": draft["charge_ids"]}
+            event: Row = {**head, "event": doc.status, "message_id": doc.message_id, "day": str(doc.received)}
+            if doc.status == "paid":
+                event["amount_cents"] = doc.amount_cents
+            new.append(event)
+            states[draft_id] = event
+            break
+    return new
+
+
+def run(home: Home, today: date) -> tuple[Path, list[Row]]:
+    profile = load_profile(home)
+    run_dir = home.runs / datetime.now().strftime("%Y%m%dT%H%M%S%f")
+    run_dir.mkdir(parents=True, exist_ok=True)
+    documents = [
+        doc for doc in (extract(message, profile.status_senders) for message in read_messages(home)) if doc is not None
+    ]
+    context = Context(home, profile, today, run_dir, documents)
+    for step in (find, package, watch):
+        rows = ledger.read(home.ledger)
+        ledger.append(home.ledger, step(context, rows))
+    return run_dir, ledger.read(home.ledger)

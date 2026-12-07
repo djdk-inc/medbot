@@ -1,0 +1,6 @@
+{"ts": "2026-12-01T00:00:00", "event": "drafted", "draft_id": "D1", "draft_hash": "h1", "charge_ids": ["c1"]}
+{"ts": "2026-12-01T00:00:01", "event": "judge_pass", "draft_id": "D1", "draft_hash": "h1"}
+{"ts": "2026-12-01T00:00:02", "event": "approval_requested", "draft_id": "D1", "draft_hash": "h1"}
+{"ts": "2026-12-01T00:00:03", "event": "approved", "draft_id": "D1", "draft_hash": "h1", "charge_ids": ["c1"]}
+{"ts": "2026-12-01T00:00:04", "event": "submitted", "draft_id": "D1", "draft_hash": "h1", "charge_ids": ["c1"]}
+{"ts": "2026-12-02T00:00:00", "event": "drafted", "draft_id": "D2", "draft_hash": "h2", "charge_ids": ["c2"]}

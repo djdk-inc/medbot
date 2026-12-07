@@ -5,9 +5,12 @@ This file is the agent brief for this repo. It holds the actual rules.
 
 ## What this project is
 
-<One paragraph: what the project does, who it is for, and where it runs.
-The product truth lives in `PRODUCT.md`; the reasons behind the code live
-in `HISTORY.md`.>
+medbot is a personal medical admin bot for one user. Phase 1 finds medical charges paid with a non-FSA card, matches
+them to EOBs and receipts in mail, has a blind runtime judge grade each claim draft, asks the user to approve each one,
+packages approved claims for the FSA administrator, and watches the administrator's mail to paid. It runs as a CLI
+(`uv run medbot run`) on the user's Mac. All personal and medical data lives in the data home outside this
+repo (`PRODUCT.md` section 1); tests use synthetic fixtures only. The product truth lives in `PRODUCT.md`; the reasons
+behind the code live in `HISTORY.md`.
 
 ## Gate
 

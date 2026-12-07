@@ -1,0 +1,20 @@
+[person]
+name = "Alex Sample"
+
+[fsa]
+administrator = "Example FSA Co"
+plan_year_start = "2026-01-01"
+plan_year_end = "2026-12-31"
+runout_days = 90
+card_last4 = ["4242"]
+status_senders = ["claims@fsa.example.com"]
+
+[[provider]]
+name = "Bright Smile Dental"
+category = "dental"
+aliases = ["BRIGHT SMILE DENT"]
+
+[[provider]]
+name = "Elm Street Primary Care"
+category = "medical"
+aliases = ["ELM ST PRIMARY"]

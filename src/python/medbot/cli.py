@@ -1,0 +1,99 @@
+import json
+import sys
+from datetime import date
+from typing import Annotated, Any
+
+import typer
+
+from medbot import approvals, gmail, ledger, pipeline, report
+from medbot.cleanse import scan_repo
+from medbot.home import ROOT, MedbotError, config, load_profile, resolve_home
+from medbot.oracles import check_ledger
+
+app = typer.Typer(add_completion=False, no_args_is_help=True)
+
+
+def emit(payload: dict[str, Any]) -> None:
+    sys.stdout.write(json.dumps(payload) + "\n")
+
+
+def day(value: str | None) -> date:
+    return date.fromisoformat(value) if value else date.today()
+
+
+@app.command()
+def run(today: Annotated[str | None, typer.Option(help="Run as of this date (YYYY-MM-DD).")] = None) -> None:
+    home = resolve_home()
+    as_of = day(today)
+    run_dir, rows = pipeline.run(home, as_of)
+    summary = report.write(home, load_profile(home), run_dir, rows, as_of)
+    sys.stdout.write((home.reports / "latest.md").read_text(encoding="utf-8"))
+    emit(summary)
+
+
+@app.command()
+def metric(today: Annotated[str | None, typer.Option()] = None) -> None:
+    home = resolve_home()
+    total, owed = report.unclaimed(ledger.read(home.ledger), day(today))
+    emit({"unclaimed_fsa_usd_gt30d": total / 100, "charges": [row["charge_id"] for row in owed]})
+
+
+@app.command()
+def pending(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+    items = approvals.pending(resolve_home())
+    if not as_json:
+        for item in items:
+            sys.stdout.write(f"{item['draft_id']} {item['provider']} {item['date_of_service']} ${item['amount']:.2f}\n")
+    emit({"pending": items})
+
+
+@app.command()
+def approve(draft_id: str) -> None:
+    approvals.approve(resolve_home(), draft_id)
+    sys.stdout.write(f"approved {draft_id}; the next run packages it\n")
+
+
+@app.command()
+def decline(item: str) -> None:
+    approvals.decline(resolve_home(), item)
+    sys.stdout.write(f"declined {item}\n")
+
+
+@app.command()
+def check(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+    violations = check_ledger(ledger.read(resolve_home().ledger))
+    if not as_json:
+        for violation in violations:
+            sys.stdout.write(f"{violation.oracle}: {violation.evidence}\n")
+    emit({"violations": [{"oracle": v.oracle, "evidence": v.evidence} for v in violations]})
+    if violations:
+        raise typer.Exit(1)
+
+
+@app.command("gmail-sync")
+def gmail_sync(base_url: Annotated[str | None, typer.Option()] = None) -> None:
+    settings = config()
+    added = gmail.sync(resolve_home(), base_url or str(settings["gmail_base_url"]), str(settings["gmail_query"]))
+    emit({"added": added})
+
+
+@app.command()
+def cleanse() -> None:
+    extra: list[str] = []
+    try:
+        profile = load_profile(resolve_home())
+        extra = [profile.person, *(p.name for p in profile.providers)]
+    except MedbotError:
+        extra = []
+    found = scan_repo(ROOT, extra)
+    emit({"personal_items": [{"kind": f.kind, "where": f.where} for f in found]})
+    if found:
+        raise typer.Exit(1)
+
+
+def main() -> None:
+    try:
+        app()
+    except MedbotError as error:
+        sys.stderr.write(f"medbot: {error}\n")
+        raise SystemExit(1) from error

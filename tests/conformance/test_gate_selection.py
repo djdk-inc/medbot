@@ -13,17 +13,17 @@ def test_documents_only_runs_nothing() -> None:
 
 
 def test_app_source_runs_the_full_suite() -> None:
-    selection, steps = names(("src/python/main.py",))
+    selection, steps = names(("src/python/medbot/cli.py",))
     assert selection == "full"
     assert {"check", "lint", "pyright", "ast-grep", "conformance", "tests", "evals"} <= set(steps)
     assert {"lock", "gitleaks", "semgrep", "audit", "zizmor"} <= set(steps)
 
 
 def test_one_test_file_runs_that_file() -> None:
-    plan = plan_for(("tests/unit/test_main.py",), False)
+    plan = plan_for(("tests/e2e/test_smoke.py",), False)
     assert plan.selection == "partial"
     tests = next(step for step in plan.steps if step.name == "tests")
-    assert tests.cmd[-1] == "tests/unit/test_main.py"
+    assert tests.cmd[-1] == "tests/e2e/test_smoke.py"
 
 
 def test_an_unclassified_path_fails_closed_to_full() -> None:
