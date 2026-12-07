@@ -41,10 +41,11 @@ HOW TO USE THIS FILE
 - `draft_hash` covers every claim field and each attachment's sha256, so an edit after judging changes the hash and
   `approve` refuses it (E1.1). `charge_id` is a hash of the export file and the transaction id, so re-running over the
   same export never creates a second charge.
-- The goal checker was frozen twice. The first freeze (digest a22223cfab6573fc) held a wrong E2.1 witness trace that
-  submitted a claim with no approval row, and frozen tests with `# type: ignore` comments the no-comments rule rejects.
-  The traces and tests were corrected and the checker re-frozen (digest 0a5fff64129ebcfd) with the implementation moved
-  aside, so every check was red at freeze.
+- The goal checker was frozen three times, each time with the implementation moved aside so every check was red.
+  The first freeze (a22223cfab6573fc) held a wrong E2.1 witness trace that submitted a claim with no approval row. The
+  second (0a5fff64129ebcfd) fixed that trace, but the frozen tests still carried `# type: ignore` comments the
+  no-comments rule rejects, an unused import and a mutable class attribute; those lint-only fixes changed no
+  assertion and made the third freeze (be5865020f53c09a), taken with the FRs set back to in progress.
 - FR-1 to FR-10 were numbered directly in this first change: the repo had no other workstream to collide with.
   `tests/e2e/test_fr_register.py` maps each FR to the tests that prove it, because the frozen tests name FRs in
   lowercase function names that the FR-coverage check does not read.

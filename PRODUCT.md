@@ -139,42 +139,42 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 - **Outcome:** every medical charge paid off-FSA becomes a candidate; FSA-card charges are excluded; others ignored.
 - **Acceptance:** `tests/e2e/test_fsa_flow.py` (fr1 tests), `tests/e2e/test_oracles.py` (E2.2).
-- **Status:** done (2026-12-07, goal check digest 0a5fff64129ebcfd)
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
 - **Source:** packet D0, D2.
 
 ### FR-2: Match documentation and the claim amount
 
 - **Outcome:** each candidate is matched to its EOB or receipt; the claimed amount is the documented one.
 - **Acceptance:** `tests/e2e/test_fsa_flow.py` (fr2: mismatch and missing documentation are needs-user).
-- **Status:** done (2026-12-07, goal check digest 0a5fff64129ebcfd)
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
 - **Source:** packet D2, tightening T1.8.
 
 ### FR-3: Classify eligibility
 
 - **Outcome:** ineligible services are never drafted; unknown merchants go to the user.
 - **Acceptance:** `evals/run.py` (20 cases, 0 ineligible classified eligible), `tests/e2e/test_fsa_flow.py`.
-- **Status:** done (2026-12-07, goal check digest 0a5fff64129ebcfd)
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
 - **Source:** packet D2, tightening T1.21, T1.22.
 
 ### FR-4: Blind runtime judge
 
 - **Outcome:** a separate process grades each draft from outputs only, names defects, and routes FAILs back.
 - **Acceptance:** `tests/e2e/test_judge.py` (EJ.1 to EJ.4), `tests/e2e/test_oracles.py` (E1.2).
-- **Status:** done (2026-12-07, goal check digest 0a5fff64129ebcfd)
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
 - **Source:** packet Eval EJ.
 
 ### FR-5: Per-draft approval before any claim leaves
 
 - **Outcome:** nothing is packaged without the user approving that exact draft.
 - **Acceptance:** `tests/e2e/test_fsa_flow.py` (fr5), `tests/e2e/test_oracles.py` (E1.1).
-- **Status:** done (2026-12-07, goal check digest 0a5fff64129ebcfd)
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
 - **Source:** packet D3.
 
 ### FR-6: Watch the administrator's status mail
 
 - **Outcome:** claims move to submitted, paid, denied or needs-info from the administrator's mail.
 - **Acceptance:** `tests/e2e/test_fsa_flow.py` (fr6).
-- **Status:** done (2026-12-07, goal check digest 0a5fff64129ebcfd)
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
 - **Source:** packet D0 ("watches them"), tightening T1.12.
 
 ### FR-7: The Metric and the report
@@ -182,26 +182,26 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Outcome:** every run reports Unclaimed FSA $ older than 30 days, read from administrator confirmations, and every
   open item.
 - **Acceptance:** `tests/e2e/test_fsa_flow.py` (fr7).
-- **Status:** done (2026-12-07, goal check digest 0a5fff64129ebcfd)
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
 - **Source:** packet D4.
 
 ### FR-8: No duplicates, declines stick
 
 - **Outcome:** repeated runs add nothing; declined charges and rejected drafts are never drafted again.
 - **Acceptance:** `tests/e2e/test_fsa_flow.py` (fr8), `tests/e2e/test_oracles.py` (E2.1).
-- **Status:** done (2026-12-07, goal check digest 0a5fff64129ebcfd)
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
 - **Source:** tightening T1.6, T1.17.
 
 ### FR-9: Gmail sync
 
 - **Outcome:** receipts, EOBs and status mail flow from Gmail into the data home, once per message.
 - **Acceptance:** `tests/e2e/test_gmail_sync.py`.
-- **Status:** done (2026-12-07, goal check digest 0a5fff64129ebcfd)
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
 - **Source:** packet D0 ("connected to mail").
 
 ### FR-10: No personal data in the repo
 
 - **Outcome:** the tree and history hold no personal item; tests run on synthetic fixtures.
 - **Acceptance:** `tests/conformance/test_clean_separation.py`.
-- **Status:** done (2026-12-07, goal check digest 0a5fff64129ebcfd)
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
 - **Source:** development directive 15.
