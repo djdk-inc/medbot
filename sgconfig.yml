@@ -1,0 +1,6 @@
+# sgconfig.yml — ast-grep's one config file (Harness template, 2026-11-30)
+# Copy to a repo root as sgconfig.yml, with the rules/ folder beside it.
+# This is the only tool that structurally needs its own file: the ratified
+# oracles live as rule files in rules/, nowhere else.
+ruleDirs:
+  - rules

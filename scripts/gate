@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# The repo's gate for the shared pre-push wrapper (scripts/pre-push), which pipes it the pushed refs.
+# scripts/gate.py selects from the push diff (directive 23) and runs every step concurrently.
+# The unset drops git's repository variables (GIT_DIR, GIT_INDEX_FILE, ...), which would
+# otherwise point every git call in the tests at this repository.
+set -euo pipefail
+unset $(git rev-parse --local-env-vars)
+cd "$(git rev-parse --show-toplevel)"
+exec uv run --frozen --quiet python scripts/gate.py --pre-push "$@"

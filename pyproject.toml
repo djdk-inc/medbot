@@ -1,0 +1,47 @@
+# pyproject.toml — the ONE config home for the Python toolchain
+# Ruff, pyright and pytest are all configured here — no pyrightconfig.json,
+# no setup.cfg, no separate config files. `uv sync` installs every tool the
+# lefthook hooks and scripts/gate.py call (.venv/bin/...), pinned by the committed uv.lock.
+# The only tools NOT installed from here are the external binaries named in
+# tools/binaries.toml (gitleaks).
+
+[project]
+name = "medbot"
+version = "0.1.0"
+description = "Personal medical admin bot: finds medical charges paid off-FSA and gets them reimbursed."
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "ruff",
+    "pytest",
+    "pytest-xdist",
+    "pyright",
+    "ast-grep-cli",
+    "semgrep",
+    "zizmor",
+    "lefthook",
+    "pip-audit",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+include = ["src", "tests", "evals", "scripts", "goals"]
+extraPaths = ["src/python", ".", "evals"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-q"]
+pythonpath = [".", "src/python"]
+markers = ["rendering: tests for a rendered surface (tests/rendering/); delete that folder and this marker if the project has none"]

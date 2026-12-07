@@ -1,0 +1,14 @@
+# Dependabot template (Harness, 2026-11-30)
+# Copy to .github/dependabot.yml in the target repo.
+# Dependabot is a GitHub bot, not a local binary: GitHub runs it on this
+# schedule and opens the update PRs itself.
+version: 2
+updates:
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

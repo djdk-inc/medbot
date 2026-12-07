@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Pre-push is the merge gate (development directive 25); `land` runs it too, main's ref on stdin.
+# This wrapper is the same in every repo. The repo's own gate is GATE, which reads the same stdin.
+# - A push of only deletes, notes or tags carries no code: it passes without gating.
+# - On green, it writes the gate record land --auto reads: <git common dir>/land/gate/<sha>, only for a pushed
+#   branch sha that is the clean HEAD the gate just tested.
+set -euo pipefail
+GATE="$(dirname "$0")/gate"
+zero=0000000000000000000000000000000000000000
+input=$(cat)
+pushed=""
+refs=0
+while read -r _ local_sha remote_ref _; do
+  [ -n "${local_sha:-}" ] || continue
+  refs=$((refs + 1))
+  [ "$local_sha" = "$zero" ] && continue
+  case "$remote_ref" in refs/heads/*) pushed="$pushed $local_sha" ;; esac # notes and tags carry no code
+done <<<"$input"
+[ -n "$pushed" ] || [ "$refs" = 0 ] || exit 0 # only deletes, notes or tags; no input at all still gates
+
+if [ -n "$input" ]; then printf '%s\n' "$input" | "$GATE" "$@"; else "$GATE" "$@" </dev/null; fi
+
+head=$(git rev-parse HEAD)
+[ -z "$(git status --porcelain)" ] || exit 0 # the gate tested uncommitted changes, not a commit: no record
+records="$(git rev-parse --git-common-dir)/land/gate"
+mkdir -p "$records"
+for sha in $pushed; do
+  if [ "$sha" = "$head" ]; then date -u +%Y-%m-%dT%H:%M:%SZ >"$records/$sha"; fi
+done

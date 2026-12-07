@@ -1,0 +1,6 @@
+# budgets.toml — the one home for budget numbers (development directives 13 and 20)
+# Each budget is enforced by a named check; tests/conformance/test_budgets.py fails when a
+# budget here has no check that reads it. Numbers change by decision, not to make a run green.
+
+[gate]
+full_seconds = 60

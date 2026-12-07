@@ -1,0 +1,29 @@
+# semgrep.yml — the ONE vendored semgrep rules file (Harness template, 2026-11-30)
+# Copy to tools/semgrep.yml in the target repo. A handful of high-value rules,
+# pinned in the repo — never a registry pull (--config p/...). Add a rule here
+# only when it has caught something real; this file is the whole ruleset.
+rules:
+  - id: python-no-eval
+    languages: [python]
+    severity: ERROR
+    message: eval() executes arbitrary code — do not use it.
+    pattern: eval(...)
+  - id: python-no-exec
+    languages: [python]
+    severity: ERROR
+    message: exec() executes arbitrary code — do not use it.
+    pattern: exec(...)
+  - id: python-subprocess-shell-true
+    languages: [python]
+    severity: ERROR
+    message: subprocess with shell=True is a command-injection risk — pass an argv list instead.
+    pattern-either:
+      - pattern: subprocess.run(..., shell=True, ...)
+      - pattern: subprocess.Popen(..., shell=True, ...)
+      - pattern: subprocess.call(..., shell=True, ...)
+      - pattern: subprocess.check_output(..., shell=True, ...)
+  - id: python-no-pickle-loads
+    languages: [python]
+    severity: ERROR
+    message: pickle.loads() on untrusted data executes arbitrary code — use a safe format.
+    pattern: pickle.loads(...)

@@ -1,0 +1,8 @@
+# Skeleton oracle rule (Harness template, 2026-11-30) — replace / extend with
+# the project's ratified oracles. One rule per file, in this folder only.
+id: no-debug-print
+language: python
+severity: error
+message: print() left in code — use logging, or remove before commit.
+rule:
+  pattern: print($$$ARGS)

@@ -1,0 +1,101 @@
+# History
+
+Why this project's code is the way it is. The code has no comments; the reasons live here.
+
+<!--
+HOW TO USE THIS FILE
+- One section per area of the code, named for the decision, not the date.
+- Each section starts with the files it covers, then the reasons: what was tried,
+  what broke, and why the current shape won.
+- Add a section in the same change that makes a non-obvious decision.
+- Facts only: no release notes, no test reports — those live elsewhere.
+-->
+
+## <Area or decision>
+
+`<path/to/file>`, `<path/to/other-file>`
+
+- <The decision, and the reason for it.>
+- <What the alternative was, and what it cost or broke.>
+
+## Isolated parallel execution
+
+`scripts/worktree.py`, `scripts/land.py`
+
+- Development directive 16, written after a day of parallel Stylist work ran in one shared tree (2026-12-03): a PRODUCT.md register row was clobbered, a merge-conflict marker was committed, FR numbers collided, agents staged each other's files, and one workstream's uncommitted changes broke another's test runs.
+- Each workstream gets its own session, branch (`work/<name>`), and worktree (`../<repo>-worktrees/<name>`). Landing is one sequential step: lock, rebase onto `main`, fast-forward, gate once on the merged result, push only on green. FR numbers are allocated by the landing step from an `FR-NNN` placeholder, so a number exists exactly once.
+
+## Local releases
+
+`scripts/release.py`, `.github/workflows/ci.yml`
+
+- A release path that depends on a single external CI is a single point of failure: on 2026-12-03 a GitHub billing flag froze a full day of finished Stylist work at the old build. Releases are therefore cut locally — bump, build, gate, tag, push, `gh release create` — and the workflow is kept only as a manual mirror that re-runs the gate.
+
+## Per-run test scratch and hostile fixtures
+
+`tests/conftest.py`, `tests/rendering/hostile_media.py`, `tests/rendering/test_hostile_media.py`
+
+- The same 2026-12-03 run filled the shared 512 MB `/tmp` until test failures were disk failures, not code failures. Every pytest run now gets its own `work/test-tmp/<run>` as `TMPDIR`, removed at session end.
+- The hostile fixtures exist because the day's visible defects passed every structural test: the tests asserted boxes, never that media paints or fails the way real media fails. They live in an optional module (`tests/rendering/`, marker `rendering`) because not every Python project renders a surface; projects that do keep them, projects that don't delete the folder and the marker.
+
+## Zero-prompt environment
+
+`.claude/settings.json`, `scripts/setup.py`, `scripts/audit.py`, `tools/binaries.toml`, `lefthook.toml`, `.github/workflows/ci.yml`
+
+- The goal is that an agent session finishes requested work with no permission prompts. Every fix below comes from running the gate inside Claude Code's macOS sandbox (2026-12-02) and recording what failed.
+- `uv tool install lefthook` writes `~/.local/share/uv`, which the sandbox can't write. lefthook is now a dev dependency, so `uv sync` puts it in `.venv/bin`.
+- gitleaks and trivy were "put on PATH" by hand, so a fresh session failed its first commit. `scripts/setup.py` now downloads gitleaks from its GitHub release with `curl`, checks the published sha256, and installs it into `.venv/bin`. The versions live in `tools/binaries.toml`. `curl` uses file-based CA certificates, so it works in the sandbox.
+- trivy is gone. On macOS it verifies TLS through the system keychain, which the sandbox blocks (`x509: OSStatus -26276`), and it reads `~/.docker/config.json` credential helpers, which fail too. pip-audit does the same job for a uv project, runs in Python, and works in the sandbox. It audits only runtime dependencies (`uv export --no-dev`): the dev tools carry their own transitive CVEs (semgrep's opentelemetry pins, for example), which don't ship.
+- semgrep writes `~/.semgrep` on every run. `SEMGREP_SETTINGS_FILE`, `SEMGREP_LOG_FILE` and `SEMGREP_VERSION_CACHE_PATH` point it at `work/semgrep/`, set in `.claude/settings.json` and in `scripts/gate.py`'s step environment.
+- `gh` is listed in `sandbox.excludedCommands`. It fails the same keychain TLS check inside the sandbox, and its allow rules keep it prompt-free outside.
+- CI never passed before this change: `aquasecurity/trivy-action@0.28.0` doesn't exist (the tag is `v0.28.0`). `gitleaks/gitleaks-action` also needs a paid license key on organization accounts. CI now runs the same `scripts/setup.py` and binaries as local hooks. Actions are pinned to commit SHAs, the token is read-only, and checkout doesn't persist credentials, so zizmor reports no findings.
+- Pushing workflow files with a `gh` OAuth token needs the `workflow` scope; the template's first push lacked it. README lists `gh auth refresh -s workflow` as a one-time host step. Pushing through a git credential that already has the scope works as is.
+- The pre-push gates for lockfile and workflow changes used `git diff @{push}`. On a branch's first push `@{push}` doesn't resolve, the diff prints nothing, and the gate passed without running. They now use lefthook's `glob` on its own push-file list.
+
+## Directive enforcement and the fast gate
+
+`enforcement.toml`, `budgets.toml`, `scripts/gate.py`, `scripts/land.py`, `scripts/goal.py`, `goals/check.template.py`, `scripts/hooks/`, `tests/conformance/`, `tests/support/ports.py`, `tests/conftest.py`, `lefthook.toml`, `.github/workflows/ci.yml`, `.claude/settings.json`
+
+- The directives were prose that the template mostly followed but did not check: the gate ran every step one after another, CI and pre-push ran the whole suite on every change, AGENTS.md told agents to bump the major version (against directive 14), and nothing failed when a directive had no enforcement at all. Development directive 03 says prose graduates to code once it is checkable; `enforcement.toml` makes that graduation visible and the conformance suite makes a missing mapping a red gate.
+- The gate follows development directive 23 (2026-12-03), whose ground was four finished Stylist FRs waiting on 12-minute serial landings. Steps run concurrently, test files run slowest first across one worker per core, and selection is by path rules over the diff, not an import graph, because end-to-end tests drive a built app and import none of the code they cover. Any path no rule names runs the full suite, so a new kind of file can never skip the gate (directive 19). Measured on this template: the serial gate took 4s, the concurrent full gate 3s.
+- Landing is batched: ready branches stack on `main` and one gate runs on the merged tree, because a branch's own green run proves it only against the `main` it was cut from (directive 23).
+- The hooks live in the project, not in Harness, because they call this project's own gate and rules; Harness keeps the cross-project loops (scorecard, steward). The guard fails closed: a guard that cannot read its rules denies the call instead of letting it through.
+- Goal checkers are written as self-contained files with their configuration embedded, so freezing the file freezes everything it checks; a checker that imported a library from the repo could change under it.
+- The pre-push zizmor job runs `--offline`: hooks make no network calls (Harness shift-left rule), and the online audits failed with a 401 in a proxied session, blocking every push that touched a workflow. The online audit is not run anywhere since CI was dropped (see No CI below).
+
+## Tests drop git's repository environment
+
+`tests/conftest.py`, `tests/conformance/test_hooks.py`
+
+- Git runs hooks with repository variables set: a `git push` from a linked worktree exports `GIT_DIR=<repo>/.git/worktrees/<name>` to pre-push, and commit hooks also get `GIT_INDEX_FILE`. The gate inherits them, and so does every test. Tests that `git init` a temporary repo then re-initialised the real repository instead (2026-12-05): `core.bare` became `true` in the shared config, every test commit (`start`) landed on the branch being pushed, and `.git/info/exclude` was missing from the temporary repo, so three hook tests failed only under `git push`. The same gate run by hand was green, and the branch was pushed with `--no-verify`, carrying nine empty commits.
+- `tests/conftest.py` removes every name `git rev-parse --local-env-vars` prints before any test runs: git's own list of variables that point at one repository (the set it clears when it enters a submodule). A hand-kept list would miss variables that newer git versions add. Clearing them in the gate instead would leave `pytest` run from any other hook exposed.
+- `test_tests_ignore_the_git_environment_of_the_hook_running_them` runs the hook tests in a child pytest with a linked worktree's variables set, then checks that worktree's branch and `core.bare` are untouched.
+
+## No CI: the pre-push hook is the merge gate
+
+`lefthook.toml`, `scripts/pre-push`, `scripts/gate`, `scripts/gate.py`, `scripts/setup.py`, `enforcement.toml`, `.claude/settings.json`, `.github/workflows/ci.yml`, `tests/conformance/test_no_ci.py`
+
+- Development directive 25 (2026-12-06): there is one environment, and every tool runs on the Mac or a session VM, so a remote CI run only repeated a check the pusher had already run. The pre-push hook is the gate; a pushed branch has passed it, and `main` moves only through the shared `land`, which runs the same hook on the combined tree with main's ref on stdin.
+- The hook is one lefthook job that runs `scripts/gate.py --pre-push`, not one job per tool. Selection (directive 23) is then one decision over the pushed diff, read from the hook's stdin: the remote sha, or `origin/<default>` for a new branch. Every step the manual `ci.yml` lists (sync, setup, gate, `uv lock --check`, gitleaks, semgrep, `scripts/audit.py`, zizmor) is a step of the full plan, and the steps run concurrently, so the last line names a failing step.
+- The job runs through `uv run --frozen`, not `.venv/bin/python`: `land` gates in a scratch worktree that has no `.venv` on its first landing. Steps call `uv run --frozen` so no step relocks `uv.lock` while `uv lock --check` reads it; `uv sync --locked` runs first and fails on a stale lock.
+- `scripts/setup.py --binaries` installs the pinned binaries without `lefthook install`, which would rewrite the hook script git is running.
+- The conformance suite now runs across xdist workers too: 7.1 s serial, 3.6 s with `-n auto`, and it is the longest step after semgrep.
+- The tests step runs serially (2026-12-06, quiet machine, load 7): its three files took 1.2 s in one process and 2.5 s with `-n auto --dist loadfile`, which spends more starting workers than it saves. The conformance suite stays on xdist: 3.4 s against 5.8 s serial. Neither is on the critical path; semgrep and the conformance suite are (about 6 s). A project whose test files outgrow one process puts `-n auto --dist loadfile` back.
+- gitleaks scans the full history on every full run (0.6 s here), as CI did. zizmor stays `--offline`: the online audits returned 401 through the sandbox's proxy, so they are not run at all now.
+- The settings deny list duplicated the guard's rules; the guard (`enforcement.toml`) is now the one list, and it adds what directive 25 asks: `--no-verify` anywhere, `core.hookspath` in any case, and any force push.
+- The lefthook job runs `scripts/pre-push`, the shared wrapper that is byte-identical in every repo, and it runs `scripts/gate` (`scripts/gate.py --pre-push`). The wrapper, not the gate, passes a push of only deletes, notes or tags without gating, and on green over a clean HEAD writes `<git common dir>/land/gate/<sha>`, the record `land --auto` reads. An earlier draft did both inside `gate.py`; one shared wrapper keeps the record format the same across repos.
+- `scripts/land.py` stays for its `--register` step until the shared `land` takes it over; it still pushes `main` from inside its own process, and the pre-push gate runs on that push instead of refusing it.
+
+## HISTORY.md merges by union (2026-12-07)
+
+`.gitattributes`
+
+- Every change appends a section here, so whenever one in-flight branch landed, the next conflicted in this file and `land` ejected it; force push is denied, so the fix was a rebase under a new branch name. `HISTORY.md merge=union` keeps both sides' lines (development directive 25); two sections appended at once may lose the blank line between them.
+
+## Sessions settle questions instead of asking (2026-12-07)
+
+`.claude/settings.json`, `enforcement.toml`, `tests/conformance/test_autonomy_hooks.py`
+
+- Development directive 26 came from mining every session transcript on the Mac (2026-11-10 to 2026-12-07). There were 754 interrupts over 1,431 human turns. 129 turns ended "Should I push / merge / land?" for work already requested. 31 of 41 questions with a "(Recommended)" option were answered by taking it or moving on.
+- The hooks call the shared `autonomy` tool from djdk-inc/development, not a copy in this repo. The weekly miner updates the settled answers there, and every repo reads the same ledger.
+- SessionStart installs `land` and `autonomy` with `uv tool install` when either is missing. Before this, `land` was named as the path to `main` here but was not on PATH on the Mac.

@@ -1,0 +1,67 @@
+# lefthook.toml — local shift-left, fast only (Harness template, 2026-11-30)
+# The ONE hook file: all hook wiring lives here; the pre-push gate's steps live in scripts/gate.py.
+# Copy to a repo root as lefthook.toml, then: lefthook install
+# Budgets: pre-commit <5s on staged files, pre-push <60s for a full run (budgets.toml).
+# No model judge, no network, no uv sync in pre-commit.
+# Semgrep rules are ONE vendored file in the repo at tools/semgrep.yml
+# (template: templates/semgrep.yml) — never a registry pull (--config p/...).
+# Every tool lives in .venv/bin: `uv sync` installs the Python ones and lefthook;
+# `uv run python scripts/setup.py` adds gitleaks (pinned in tools/binaries.toml)
+# and runs `lefthook install`. Nothing is installed globally.
+#:schema https://lefthook.dev/schema.json
+
+[pre-commit]
+# Sequential, not parallel: ruff-check and ruff-format both edit and re-stage
+# the same files, so running them in parallel loses one fix (proven in fresh
+# zero-setup validation, 2026-11-30). Jobs run in the order listed below.
+parallel = false
+
+[[pre-commit.jobs]]
+name = "ruff-check"
+glob = "*.py"
+run = ".venv/bin/ruff check --fix {staged_files}"
+stage_fixed = true
+
+[[pre-commit.jobs]]
+name = "ruff-format"
+glob = "*.py"
+run = ".venv/bin/ruff format {staged_files}"
+stage_fixed = true
+
+[[pre-commit.jobs]]
+name = "ast-grep-staged"
+glob = "*.py"
+run = ".venv/bin/ast-grep scan {staged_files}"
+
+[[pre-commit.jobs]]
+name = "gitleaks"
+run = ".venv/bin/gitleaks git --pre-commit --staged --redact --no-banner"
+
+[pre-push]
+# The merge gate (development directive 25): there is no CI, so a push that reaches
+# GitHub has passed this hook, and the shared `land` runs it again on the combined tree
+# (`git hook run pre-push`, main's ref on stdin). It never refuses a push to main.
+# One job, so stdin (the pushed refs) reaches it. scripts/pre-push is the shared wrapper,
+# the same in every repo: a push of only deletes, notes or tags passes without gating,
+# and a green gate on a clean HEAD writes <git common dir>/land/gate/<sha>, which
+# `land --auto` reads. It runs scripts/gate, which runs scripts/gate.py --pre-push: that
+# picks what the diff touches (directive 23: documents only run nothing, a test file runs
+# that file, anything else runs everything) and runs every independent step at once.
+# Everything the manual ci.yml mirror lists is a step in it: sync, setup, the gate,
+# uv lock --check, gitleaks, semgrep, scripts/audit.py and zizmor.
+# The unset drops git's repository variables (GIT_DIR, GIT_INDEX_FILE, ...), which
+# would otherwise point every git call in the tests at this repository.
+[[pre-push.jobs]]
+name = "gate"
+use_stdin = true
+run = "unset $(git rev-parse --local-env-vars); scripts/pre-push"
+
+[post-merge]
+[[post-merge.jobs]]
+name = "uv-sync-if-lock-changed"
+run = "git diff --name-only ORIG_HEAD HEAD -- pyproject.toml uv.lock | grep -q . && uv sync --locked || true"
+
+[post-checkout]
+[[post-checkout.jobs]]
+name = "uv-sync-if-lock-changed"
+run = "git diff --name-only {1} {2} -- pyproject.toml uv.lock | grep -q . && uv sync --locked || true"
