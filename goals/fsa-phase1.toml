@@ -1,0 +1,89 @@
+[goal]
+name = "medbot phase 1: FSA reimbursement, built and landed"
+outcome = """
+medbot finds the user's medical charges paid off-FSA, matches each to its EOB or receipt,
+classifies eligibility, drafts the claim, has a blind runtime judge grade it in a separate
+process, puts it to the user for per-draft approval, packages only approved claims, reads
+the FSA administrator's status mail to mark submitted and paid, and reports Unclaimed FSA $
+(older than 30 days). Gmail sync feeds the mail. No personal data in the repo. The full
+gate is green and main of djdk-inc/medbot holds the work.
+"""
+outcomes = ["FR-1", "FR-2", "FR-3", "FR-4", "FR-5", "FR-6", "FR-7", "FR-8", "FR-9", "FR-10"]
+frozen = [
+  "tests/e2e/test_fsa_flow.py",
+  "tests/e2e/test_judge.py",
+  "tests/e2e/test_oracles.py",
+  "tests/e2e/test_gmail_sync.py",
+  "tests/conformance/test_clean_separation.py",
+  "tests/support/medhome.py",
+  "tests/fixtures/judge/*.json",
+  "tests/fixtures/traces/*.jsonl",
+  "evals/cases.py",
+  "evals/run.py",
+]
+
+[[check]]
+id = "fsa-flow"
+kind = "test"
+covers = ["FR-1", "FR-2", "FR-3", "FR-5", "FR-6", "FR-7", "FR-8"]
+run = "uv run --frozen pytest -q tests/e2e/test_fsa_flow.py"
+
+[[check]]
+id = "runtime-judge"
+kind = "test"
+covers = ["FR-4"]
+run = "uv run --frozen pytest -q tests/e2e/test_judge.py"
+
+[[check]]
+id = "ledger-oracles"
+kind = "test"
+covers = ["FR-1", "FR-4", "FR-5", "FR-8"]
+run = "uv run --frozen pytest -q tests/e2e/test_oracles.py"
+
+[[check]]
+id = "gmail-sync"
+kind = "test"
+covers = ["FR-9"]
+run = "uv run --frozen pytest -q tests/e2e/test_gmail_sync.py"
+
+[[check]]
+id = "clean-separation"
+kind = "test"
+covers = ["FR-10"]
+run = "uv run --frozen pytest -q tests/conformance/test_clean_separation.py"
+
+[[check]]
+id = "no-ineligible-claimed"
+kind = "eval"
+covers = ["FR-3"]
+run = "uv run --frozen python evals/run.py"
+score = "ineligible_as_eligible"
+max = 0
+
+[[check]]
+id = "eligibility-cases"
+kind = "eval"
+covers = ["FR-3"]
+run = "uv run --frozen python evals/run.py"
+score = "passing"
+min = 20
+
+[[check]]
+id = "frs-done"
+kind = "test"
+covers = ["FR-1", "FR-2", "FR-3", "FR-4", "FR-5", "FR-6", "FR-7", "FR-8", "FR-9", "FR-10"]
+run = "python3 -c \"import re,sys;t=open('PRODUCT.md').read();m=[f'FR-{n}' for n in range(1,11) if not re.search(rf'### FR-{n}:.*?\\*\\*Status:\\*\\* done',t,re.S)];print('not done:',m);sys.exit(1 if m else 0)\""
+
+[[check]]
+id = "full-gate"
+kind = "test"
+covers = ["FR-1", "FR-2", "FR-3", "FR-4", "FR-5", "FR-6", "FR-7", "FR-8", "FR-9", "FR-10"]
+run = "uv run --frozen python scripts/gate.py --full"
+timeout = 900
+
+[[check]]
+id = "landed-on-origin-main"
+kind = "test"
+covers = ["FR-1", "FR-2", "FR-3", "FR-4", "FR-5", "FR-6", "FR-7", "FR-8", "FR-9", "FR-10"]
+run = "git fetch -q origin main && test -z \"$(git status --porcelain)\" && git merge-base --is-ancestor HEAD origin/main && git ls-remote --exit-code origin main | grep -q \"$(git rev-parse origin/main)\""
+timeout = 120
