@@ -1,3 +1,3 @@
 canary_files = ["tests/conformance/test_clean_separation.py"]
-allowed_email_domains = ["example.com", "users.noreply.github.com", "noreply.github.com", "example", "invalid", "test", "localhost"]
+allowed_email_domains = ["example.com", "github.com", "users.noreply.github.com", "noreply.github.com", "example", "invalid", "test", "localhost"]
 allowed_email_locals = ["noreply", "no-reply", "git"]

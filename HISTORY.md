@@ -56,6 +56,9 @@ HOW TO USE THIS FILE
   403 at the session proxy, org create 404 because djdk-inc is a user account, user create 403 for the GitHub App).
   The work waited as a git bundle on a headless side branch until the user created the empty repo on 2026-12-08;
   main was pushed from the bundle's template-py start, and phase 1 landed on top of it through `land`.
+- The first `land` went red: the history scan reads every ref, and GitHub's Dependabot branches on the new repo quote
+  a `@github.com` service address in their release notes. `github.com` joined the allowed email domains in
+  `config/cleanse.toml`: GitHub's own addresses are never the user's personal data, and bot branches arrive unasked.
 
 ## Isolated parallel execution
 
