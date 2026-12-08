@@ -52,6 +52,10 @@ HOW TO USE THIS FILE
 - `medbot cleanse` and `tests/conformance/test_clean_separation.py` are directive 15's audit: SSNs, Luhn-valid card
   numbers, personal email addresses and the profile's own names, over the tree and the full history. Its canary file is
   excluded from the scan by name in `config/cleanse.toml`.
+- The cloud session that built phase 1 could not create this repo: every create route was refused (template generate
+  403 at the session proxy, org create 404 because djdk-inc is a user account, user create 403 for the GitHub App).
+  The work waited as a git bundle on a headless side branch until the user created the empty repo on 2026-12-08;
+  main was pushed from the bundle's template-py start, and phase 1 landed on top of it through `land`.
 
 ## Isolated parallel execution
 
