@@ -122,3 +122,14 @@ def test_fr1_a_missing_data_home_fails_loudly_with_its_name(tmp_path: Path) -> N
     result = medbot(tmp_path / "absent", "run", "--today", TODAY)
     assert result.returncode != 0
     assert "absent" in result.stderr
+
+
+def test_fr5_pending_prints_human_lines_then_one_json_line_and_json_flag_prints_only_json(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    ok(home, "run", "--today", TODAY)
+    human = ok(home, "pending").strip().splitlines()
+    assert len(human) == 2
+    assert human[0].endswith("Bright Smile Dental 2026-09-02 $180.00")
+    assert json.loads(human[1]) == {"pending": pending(home)}
+    machine = ok(home, "pending", "--json").strip().splitlines()
+    assert len(machine) == 1

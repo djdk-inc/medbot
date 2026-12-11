@@ -141,3 +141,10 @@ HOW TO USE THIS FILE
 - Development directive 26 came from mining every session transcript on the Mac (2026-11-10 to 2026-12-07). There were 754 interrupts over 1,431 human turns. 129 turns ended "Should I push / merge / land?" for work already requested. 31 of 41 questions with a "(Recommended)" option were answered by taking it or moving on.
 - The hooks call the shared `autonomy` tool from djdk-inc/development, not a copy in this repo. The weekly miner updates the settled answers there, and every repo reads the same ledger.
 - SessionStart installs `land` and `autonomy` with `uv tool install` when either is missing. Before this, `land` was named as the path to `main` here but was not on PATH on the Mac.
+
+## Commands end with one JSON line; --json drops the human lines (2026-12-11)
+
+`src/python/medbot/cli.py`, `PRODUCT.md`
+
+- `run`, `pending` and `check` all print their human lines first and one JSON line last, so a script reads the last line of any command the same way (`tests/support/medhome.py` `last_json`). `--json` on `pending` and `check` prints only that line.
+- Found while driving the CLI by hand before the first release: `medbot pending` without `--json` printed JSON too, which read like a bug. It is the same contract as `run`; PRODUCT.md now says so instead of the code changing.

@@ -81,6 +81,7 @@ with the exact input, the output, and the judge's and producer's process ids, wh
 Claims are money, so nothing is packaged without the user's per-draft approval (packet decision D3).
 
 - `medbot pending [--json]` lists drafts waiting: id, provider, date of service, amount.
+- `pending` and `check` print one human line per item, then one JSON line; `--json` prints only the JSON line.
 - `medbot approve <draft>` approves exactly that draft. An unknown draft, or one whose content changed after judging, is
   refused: *"medbot: no approval request open for <draft>"*.
 - `medbot decline <draft or charge>` rejects a draft (and declines its charges) or declines a needs-user charge.
