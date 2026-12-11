@@ -65,6 +65,17 @@ def remote_main(root: Path) -> str:
     return parts[0] if parts else "(none)"
 
 
+def bump_version(root: Path, next_version: str) -> list[str]:
+    pyproject = root / "pyproject.toml"
+    raw = pyproject.read_text(encoding="utf-8")
+    updated, count = re.subn(r'^version = "[^"]+"', f'version = "{next_version}"', raw, count=1, flags=re.MULTILINE)
+    if count != 1:
+        raise SystemExit("could not find the version line in pyproject.toml")
+    pyproject.write_text(updated, encoding="utf-8")
+    run(["uv", "lock", "--quiet"], root)
+    return ["pyproject.toml", "uv.lock"]
+
+
 def main() -> None:
     options = parse_args(sys.argv[1:])
     root = Path(git(["rev-parse", "--show-toplevel"], Path.cwd()))
@@ -98,10 +109,7 @@ def main() -> None:
     if options.dry_run:
         sys.stdout.write("dry run: nothing bumped, built, or published\n")
         return
-    updated, count = re.subn(r'^version = "[^"]+"', f'version = "{next_version}"', raw, count=1, flags=re.MULTILINE)
-    if count != 1:
-        raise SystemExit("could not find the version line in pyproject.toml")
-    pyproject.write_text(updated, encoding="utf-8")
+    changed = bump_version(root, next_version)
     run(["uv", "run", "python", "scripts/build.py"], root)
     for command in GATE:
         run(command, root)
@@ -109,7 +117,7 @@ def main() -> None:
     release_dir.mkdir(parents=True, exist_ok=True)
     archive_base = str(release_dir / f"{name}-{next_version}")
     artifact = Path(shutil.make_archive(archive_base, "zip", root_dir=root / "dist", base_dir="."))
-    git(["add", "pyproject.toml"], root)
+    git(["add", *changed], root)
     git(["commit", "-m", f"release: {tag} ({options.bump})"], root)
     git(["tag", "-a", tag, "-m", tag], root)
     if has_origin:

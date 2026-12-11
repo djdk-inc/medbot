@@ -148,3 +148,10 @@ HOW TO USE THIS FILE
 
 - `run`, `pending` and `check` all print their human lines first and one JSON line last, so a script reads the last line of any command the same way (`tests/support/medhome.py` `last_json`). `--json` on `pending` and `check` prints only that line.
 - Found while driving the CLI by hand before the first release: `medbot pending` without `--json` printed JSON too, which read like a bug. It is the same contract as `run`; PRODUCT.md now says so instead of the code changing.
+
+## A release bump relocks and commits uv.lock (2026-12-11)
+
+`scripts/release.py`, `tests/conformance/test_versioning.py`
+
+- `uv.lock` records the project's own version, so bumping `pyproject.toml` changes the lock too. The first real release here (v0.1.1) committed only `pyproject.toml`; the build's `uv run` then rewrote `uv.lock`, the pushed tree failed `uv lock --check`, and the pre-push gate refused the push to `main`.
+- `bump_version` writes the version, runs `uv lock`, and returns both paths, which the release commit stages. The test bumps a throwaway clone and asserts nothing the bump changed is left unstaged.
