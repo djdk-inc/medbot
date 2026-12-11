@@ -154,4 +154,4 @@ HOW TO USE THIS FILE
 `scripts/release.py`, `tests/conformance/test_versioning.py`
 
 - `uv.lock` records the project's own version, so bumping `pyproject.toml` changes the lock too. The first real release here (v0.1.1) committed only `pyproject.toml`; the build's `uv run` then rewrote `uv.lock`, the pushed tree failed `uv lock --check`, and the pre-push gate refused the push to `main`.
-- `bump_version` writes the version, runs `uv lock`, and returns both paths, which the release commit stages. The test bumps a throwaway clone and asserts nothing the bump changed is left unstaged.
+- `bump_version` writes the version to `pyproject.toml` and to the project's own `[[package]]` entry in `uv.lock`, and returns both paths, which the release commit stages. It edits the lock line rather than running `uv lock`: an offline relock needs cached package metadata, so it failed in `land`'s scratch tree on a fresh cache; the gate's `uv lock --check` still proves the edited lock matches. The test bumps a throwaway clone and asserts nothing the bump changed is left unstaged.

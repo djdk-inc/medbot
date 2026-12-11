@@ -39,9 +39,8 @@ def test_release_bump_stages_every_file_it_changes(tmp_path: Path) -> None:
         "import sys; from pathlib import Path; sys.path.insert(0, 'scripts'); import release; "
         "print('\\n'.join(release.bump_version(Path('.'), '0.99.0')))"
     )
-    env = {**os.environ, "UV_OFFLINE": "1"}
     staged = subprocess.run(
-        [sys.executable, "-c", bump], cwd=clone, capture_output=True, text=True, check=True, env=env
+        [sys.executable, "-c", bump], cwd=clone, capture_output=True, text=True, check=True
     ).stdout.split()
     subprocess.run(["git", "add", *staged], cwd=clone, check=True)
     unstaged = subprocess.run(["git", "diff", "--name-only"], cwd=clone, capture_output=True, text=True, check=True)

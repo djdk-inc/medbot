@@ -72,7 +72,13 @@ def bump_version(root: Path, next_version: str) -> list[str]:
     if count != 1:
         raise SystemExit("could not find the version line in pyproject.toml")
     pyproject.write_text(updated, encoding="utf-8")
-    run(["uv", "lock", "--quiet"], root)
+    name = re.escape(str(tomllib.loads(updated)["project"]["name"]))
+    lockfile = root / "uv.lock"
+    pattern = rf'(\[\[package\]\]\nname = "{name}"\nversion = )"[^"]+"'
+    relocked, count = re.subn(pattern, rf'\g<1>"{next_version}"', lockfile.read_text(encoding="utf-8"), count=1)
+    if count != 1:
+        raise SystemExit("could not find the project's own version in uv.lock")
+    lockfile.write_text(relocked, encoding="utf-8")
     return ["pyproject.toml", "uv.lock"]
 
 
