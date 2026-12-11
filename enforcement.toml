@@ -20,7 +20,7 @@ enforced_by = ["rules/no-comments.yml", "rules/no-debug-print.yml", "scripts/che
 
 [directive.4]
 name = "Testing, evals and traces"
-enforced_by = ["tests/conformance/test_fr_coverage.py", "tests/conftest.py", "evals/run.py"]
+enforced_by = ["tests/conformance/test_fr_acceptance.py", "tests/conftest.py", "evals/run.py"]
 
 [directive.5]
 name = "Git and toolchain"
