@@ -1,0 +1,82 @@
+import json
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any, Protocol, cast
+
+
+@dataclass(frozen=True)
+class Event:
+    id: str
+    summary: str
+    start: str
+    status: str
+    hold_service: str | None
+    hold_provider: str | None
+
+    @property
+    def day(self) -> date:
+        return date.fromisoformat(self.start[:10])
+
+    @property
+    def is_hold(self) -> bool:
+        return self.hold_service is not None
+
+
+def parse_event(raw: dict[str, Any]) -> Event:
+    start = cast(dict[str, Any], raw.get("start", {}))
+    private = cast(dict[str, Any], cast(dict[str, Any], raw.get("extendedProperties", {})).get("private", {}))
+    medbot_hold = private.get("medbot") == "hold"
+    return Event(
+        id=str(raw["id"]),
+        summary=str(raw.get("summary", "")),
+        start=str(start.get("dateTime") or start.get("date") or ""),
+        status=str(raw.get("status", "confirmed")),
+        hold_service=str(private["service"]) if medbot_hold else None,
+        hold_provider=str(private.get("provider", "")) if medbot_hold else None,
+    )
+
+
+def matches(event: Event, service: str) -> bool:
+    if event.is_hold:
+        return event.hold_service == service
+    return service.lower() in event.summary.lower()
+
+
+def hold_event(event_id: str, service: str, provider: str, at: str) -> dict[str, Any]:
+    return {
+        "id": event_id,
+        "summary": f"HOLD: {service}, {provider}",
+        "start": {"dateTime": at},
+        "status": "tentative",
+        "extendedProperties": {"private": {"medbot": "hold", "service": service, "provider": provider}},
+    }
+
+
+class Calendar(Protocol):
+    def events(self) -> list[Event]: ...
+
+    def place_hold(self, event_id: str, service: str, provider: str, at: str) -> None: ...
+
+    def move_hold(self, event_id: str, at: str) -> None: ...
+
+
+@dataclass(frozen=True)
+class RecordedCalendar:
+    path: Path
+
+    def raw(self) -> list[dict[str, Any]]:
+        data = cast(dict[str, Any], json.loads(self.path.read_text(encoding="utf-8")))
+        return cast(list[dict[str, Any]], data.get("events", []))
+
+    def save(self, events: list[dict[str, Any]]) -> None:
+        self.path.write_text(json.dumps({"events": events}) + "\n", encoding="utf-8")
+
+    def events(self) -> list[Event]:
+        return [parse_event(raw) for raw in self.raw()]
+
+    def place_hold(self, event_id: str, service: str, provider: str, at: str) -> None:
+        self.save([*self.raw(), hold_event(event_id, service, provider, at)])
+
+    def move_hold(self, event_id: str, at: str) -> None:
+        self.save([{**raw, "start": {"dateTime": at}} if raw.get("id") == event_id else raw for raw in self.raw()])

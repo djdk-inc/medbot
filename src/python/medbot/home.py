@@ -70,6 +70,13 @@ class Home:
         return self.root / "secrets" / "gmail_token"
 
     @property
+    def google_token(self) -> Path:
+        return self.root / "secrets" / "google_token"
+
+    def portal_session(self, portal: str) -> Path:
+        return self.root / "secrets" / "portals" / f"{portal}.json"
+
+    @property
     def profile_path(self) -> Path:
         return self.root / "profile.toml"
 

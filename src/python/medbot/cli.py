@@ -5,7 +5,20 @@ from typing import Annotated, Any
 
 import typer
 
-from medbot import approvals, gmail, ledger, pipeline, report
+from medbot import (
+    approvals,
+    booking,
+    cadence,
+    dryrun,
+    gmail,
+    history,
+    ledger,
+    pickups,
+    pipeline,
+    portal,
+    providers,
+    report,
+)
 from medbot.cleanse import scan_repo
 from medbot.home import ROOT, MedbotError, config, load_profile, resolve_home
 from medbot.oracles import check_ledger
@@ -89,6 +102,10 @@ def cleanse() -> None:
     emit({"personal_items": [{"kind": f.kind, "where": f.where} for f in found]})
     if found:
         raise typer.Exit(1)
+
+
+for module in (history, cadence, booking, portal, providers, pickups, dryrun):
+    module.register(app)
 
 
 def main() -> None:
