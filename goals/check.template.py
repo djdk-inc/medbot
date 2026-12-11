@@ -27,12 +27,20 @@ def run(args: list[str], cwd: Path, shell: bool = False) -> subprocess.Completed
     return subprocess.run(command, cwd=cwd, shell=shell, capture_output=True, text=True, check=False)
 
 
+def strings(key: str) -> list[str]:
+    return [str(item) for item in cast(list[object], CONFIG.get(key, []))]
+
+
 def check_outcomes(repo: Path) -> None:
-    outcomes = [str(item) for item in cast(list[object], CONFIG.get("outcomes", []))]
-    if not outcomes:
-        record(False, "outcome stated: give scripts/goal.py --outcome '<command that exits 0 once it holds>'")
-    for outcome in outcomes:
-        record(run([outcome], repo, shell=True).returncode == 0, f"outcome holds: {outcome}")
+    tests, evals = strings("tests"), strings("evals")
+    if not tests and not evals:
+        record(False, "outcome stated: give scripts/goal.py --test <node id> or --eval '<command>'")
+    for node in tests:
+        result = run(["uv", "run", "--frozen", "pytest", "-p", "no:cacheprovider", "-rA", node], repo)
+        passed = result.returncode == 0 and f"PASSED {node}" in result.stdout.splitlines()
+        record(passed, f"test passes: {node}")
+    for command in evals:
+        record(run([command], repo, shell=True).returncode == 0, f"eval passes: {command}")
 
 
 def check_landed(repo: Path) -> None:

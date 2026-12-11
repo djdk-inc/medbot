@@ -139,70 +139,98 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 ### FR-1: Find off-FSA medical charges
 
 - **Outcome:** every medical charge paid off-FSA becomes a candidate; FSA-card charges are excluded; others ignored.
-- **Acceptance:** `tests/e2e/test_fsa_flow.py` (fr1 tests), `tests/e2e/test_oracles.py` (E2.2).
-- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
+- **Acceptance:**
+  - `tests/e2e/test_fsa_flow.py::test_fr1_fr2_fr3_a_run_finds_documents_and_classifies_every_off_fsa_medical_charge`
+  - `tests/e2e/test_fsa_flow.py::test_fr1_a_missing_data_home_fails_loudly_with_its_name`
+  - `tests/e2e/test_oracles.py::test_fr1_e2_2_a_charge_paid_by_fsa_card_drafted_fails`
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-1: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **Source:** packet D0, D2.
 
 ### FR-2: Match documentation and the claim amount
 
 - **Outcome:** each candidate is matched to its EOB or receipt; the claimed amount is the documented one.
-- **Acceptance:** `tests/e2e/test_fsa_flow.py` (fr2: mismatch and missing documentation are needs-user).
-- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
+- **Acceptance:**
+  - `tests/e2e/test_fsa_flow.py::test_fr1_fr2_fr3_a_run_finds_documents_and_classifies_every_off_fsa_medical_charge`
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-2: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **Source:** packet D2, tightening T1.8.
 
 ### FR-3: Classify eligibility
 
 - **Outcome:** ineligible services are never drafted; unknown merchants go to the user.
-- **Acceptance:** `evals/run.py` (20 cases, 0 ineligible classified eligible), `tests/e2e/test_fsa_flow.py`.
-- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
+- **Acceptance:**
+  - `evals/run.py`
+  - `tests/e2e/test_fsa_flow.py::test_fr1_fr2_fr3_a_run_finds_documents_and_classifies_every_off_fsa_medical_charge`
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-3: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **Source:** packet D2, tightening T1.21, T1.22.
 
 ### FR-4: Blind runtime judge
 
 - **Outcome:** a separate process grades each draft from outputs only, names defects, and routes FAILs back.
-- **Acceptance:** `tests/e2e/test_judge.py` (EJ.1 to EJ.4), `tests/e2e/test_oracles.py` (E1.2).
-- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
+- **Acceptance:**
+  - `tests/e2e/test_judge.py::test_fr4_ej1_the_judge_refuses_input_carrying_producer_reasoning`
+  - `tests/e2e/test_judge.py::test_fr4_ej1_ej3_the_pipeline_judges_blind_in_a_separate_process`
+  - `tests/e2e/test_judge.py::test_fr4_ej2_the_judge_passes_the_witness_and_fails_each_frozen_bad_draft`
+  - `tests/e2e/test_judge.py::test_fr4_ej4_a_fail_names_the_oracle_with_expected_and_actual`
+  - `tests/e2e/test_judge.py::test_fr4_ej4_a_judge_fail_routes_the_draft_back_as_needs_user_with_the_defect`
+  - `tests/e2e/test_oracles.py::test_fr4_e1_2_an_approval_request_without_a_judge_pass_fails`
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-4: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **Source:** packet Eval EJ.
 
 ### FR-5: Per-draft approval before any claim leaves
 
 - **Outcome:** nothing is packaged without the user approving that exact draft.
-- **Acceptance:** `tests/e2e/test_fsa_flow.py` (fr5), `tests/e2e/test_oracles.py` (E1.1).
-- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
+- **Acceptance:**
+  - `tests/e2e/test_fsa_flow.py::test_fr5_nothing_is_packaged_without_approval_and_approval_packages_exactly_that_draft`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_approving_an_unknown_or_changed_draft_is_refused`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_pending_prints_human_lines_then_one_json_line_and_json_flag_prints_only_json`
+  - `tests/e2e/test_oracles.py::test_fr5_e1_1_packaging_without_approval_fails_and_the_approved_witness_passes`
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-5: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **Source:** packet D3.
 
 ### FR-6: Watch the administrator's status mail
 
 - **Outcome:** claims move to submitted, paid, denied or needs-info from the administrator's mail.
-- **Acceptance:** `tests/e2e/test_fsa_flow.py` (fr6).
-- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
+- **Acceptance:**
+  - `tests/e2e/test_fsa_flow.py::test_fr6_fr7_status_mail_moves_the_claim_and_the_metric_reads_the_administrator`
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-6: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **Source:** packet D0 ("watches them"), tightening T1.12.
 
 ### FR-7: The Metric and the report
 
 - **Outcome:** every run reports Unclaimed FSA $ older than 30 days, read from administrator confirmations, and every
   open item.
-- **Acceptance:** `tests/e2e/test_fsa_flow.py` (fr7).
-- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
+- **Acceptance:**
+  - `tests/e2e/test_fsa_flow.py::test_fr6_fr7_status_mail_moves_the_claim_and_the_metric_reads_the_administrator`
+  - `tests/e2e/test_fsa_flow.py::test_fr7_fr8_declined_charges_leave_the_metric_and_are_never_redrafted`
+  - `tests/e2e/test_fsa_flow.py::test_fr7_a_charge_outside_the_claimable_plan_year_is_needs_user`
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-7: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **Source:** packet D4.
 
 ### FR-8: No duplicates, declines stick
 
 - **Outcome:** repeated runs add nothing; declined charges and rejected drafts are never drafted again.
-- **Acceptance:** `tests/e2e/test_fsa_flow.py` (fr8), `tests/e2e/test_oracles.py` (E2.1).
-- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
+- **Acceptance:**
+  - `tests/e2e/test_fsa_flow.py::test_fr8_repeated_runs_add_no_duplicate_rows`
+  - `tests/e2e/test_fsa_flow.py::test_fr7_fr8_declined_charges_leave_the_metric_and_are_never_redrafted`
+  - `tests/e2e/test_oracles.py::test_fr8_e2_1_a_claimed_charge_drafted_again_fails`
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-8: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **Source:** tightening T1.6, T1.17.
 
 ### FR-9: Gmail sync
 
 - **Outcome:** receipts, EOBs and status mail flow from Gmail into the data home, once per message.
-- **Acceptance:** `tests/e2e/test_gmail_sync.py`.
-- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
+- **Acceptance:**
+  - `tests/e2e/test_gmail_sync.py::test_fr9_gmail_sync_appends_plain_text_messages_once`
+  - `tests/e2e/test_gmail_sync.py::test_fr9_gmail_sync_without_a_login_names_the_missing_token`
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-9: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **Source:** packet D0 ("connected to mail").
 
 ### FR-10: No personal data in the repo
 
 - **Outcome:** the tree and history hold no personal item; tests run on synthetic fixtures.
-- **Acceptance:** `tests/conformance/test_clean_separation.py`.
-- **Status:** done (2026-12-07, goal check digest be5865020f53c09a)
+- **Acceptance:**
+  - `tests/conformance/test_clean_separation.py::test_fr10_e5_1_this_repo_holds_no_personal_item_in_tree_or_history`
+  - `tests/conformance/test_clean_separation.py::test_fr10_e5_1_a_planted_identifier_in_history_is_named_and_a_clean_repo_passes`
+  - `tests/conformance/test_clean_separation.py::test_fr10_text_scan_flags_card_numbers_and_personal_email_but_not_synthetic_ones`
+- **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-10: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **Source:** development directive 15.

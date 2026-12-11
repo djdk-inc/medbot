@@ -1,5 +1,4 @@
 import hashlib
-import json
 import re
 import subprocess
 import sys
@@ -13,14 +12,16 @@ MARKER = "CONFIG: dict[str, object] = {}"
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 SETUP = [["uv", "sync", "--locked", "--quiet"], ["uv", "run", "python", "scripts/setup.py"]]
 GATE = [["uv", "run", "python", "scripts/gate.py", "--full"]]
-USAGE = "usage: scripts/goal.py new <name> [--outcome '<command>']... [--root <dir>]"
+NODE = re.compile(r"^tests/[\w/]+\.py::\w+(\[[^\]]*\])?$")
+USAGE = "usage: scripts/goal.py new <name> (--test <pytest node id> | --eval '<command>')... [--root <dir>]"
 
 
 @dataclass
 class Options:
     name: str
     root: Path = field(default_factory=lambda: Path.home() / "workspace" / "goal-checks")
-    outcomes: list[str] = field(default_factory=list[str])
+    tests: list[str] = field(default_factory=list[str])
+    evals: list[str] = field(default_factory=list[str])
 
 
 def git(args: list[str]) -> str:
@@ -37,12 +38,18 @@ def parse(argv: list[str]) -> Options:
         flag, value, rest = rest[0], rest[1] if len(rest) > 1 else None, rest[2:]
         if value is None:
             raise SystemExit(f"{flag} needs a value\n{USAGE}")
-        if flag == "--outcome":
-            options.outcomes.append(value)
+        if flag == "--test":
+            if not NODE.match(value):
+                raise SystemExit(f"--test takes a pytest node id (tests/<file>.py::<test>), not {value!r}\n{USAGE}")
+            options.tests.append(value)
+        elif flag == "--eval":
+            options.evals.append(value)
         elif flag == "--root":
             options.root = Path(value).expanduser()
         else:
             raise SystemExit(f"unknown argument: {flag}\n{USAGE}")
+    if not options.tests and not options.evals:
+        raise SystemExit(f"a goal points at tests: give at least one --test <node id> or --eval '<command>'\n{USAGE}")
     return options
 
 
@@ -52,14 +59,15 @@ def render(options: Options, task_id: str) -> str:
         "repo": str(ROOT),
         "remote": git(["remote", "get-url", "origin"]),
         "branch": git(["branch", "--show-current"]),
-        "outcomes": options.outcomes,
+        "tests": options.tests,
+        "evals": options.evals,
         "setup": SETUP,
         "gate": GATE,
     }
     template = TEMPLATE.read_text(encoding="utf-8")
     if template.count(MARKER) != 1:
         raise SystemExit(f"{TEMPLATE} must hold the line {MARKER!r} exactly once")
-    return template.replace(MARKER, f"CONFIG: dict[str, object] = json.loads({json.dumps(json.dumps(config))})")
+    return template.replace(MARKER, f"CONFIG: dict[str, object] = {config!r}")
 
 
 def main(argv: list[str]) -> int:
