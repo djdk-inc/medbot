@@ -1,8 +1,14 @@
 import json
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any, Protocol, cast
+
+from medbot.home import MedbotError, resolve_home
+
+EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 
 
 @dataclass(frozen=True)
@@ -80,3 +86,43 @@ class RecordedCalendar:
 
     def move_hold(self, event_id: str, at: str) -> None:
         self.save([{**raw, "start": {"dateTime": at}} if raw.get("id") == event_id else raw for raw in self.raw()])
+
+
+@dataclass(frozen=True)
+class LiveCalendar:
+    token: str
+
+    def call(self, method: str, url: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        headers = {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"}
+        request = urllib.request.Request(url, data=data, method=method, headers=headers)
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return cast(dict[str, Any], json.loads(response.read().decode("utf-8") or "{}"))
+
+    def events(self) -> list[Event]:
+        found: list[Event] = []
+        page = ""
+        while True:
+            params = {"singleEvents": "true", "maxResults": "2500", **({"pageToken": page} if page else {})}
+            listing = self.call("GET", f"{EVENTS}?{urllib.parse.urlencode(params)}")
+            found += [parse_event(raw) for raw in cast(list[dict[str, Any]], listing.get("items", []))]
+            page = str(listing.get("nextPageToken", ""))
+            if not page:
+                return found
+
+    def place_hold(self, event_id: str, service: str, provider: str, at: str) -> None:
+        body = hold_event(event_id, service, provider, at)
+        self.call("POST", EVENTS, {**{k: v for k, v in body.items() if k != "id"}, "end": body["start"]})
+
+    def move_hold(self, event_id: str, at: str) -> None:
+        window = {"start": {"dateTime": at}, "end": {"dateTime": at}}
+        self.call("PATCH", f"{EVENTS}/{urllib.parse.quote(event_id)}", window)
+
+
+def open_calendar(path: Path | None) -> Calendar:
+    if path is not None:
+        return RecordedCalendar(path)
+    home = resolve_home()
+    if not home.google_token.exists():
+        raise MedbotError(f"NEEDS DAVID: Google login: put an OAuth access token at {home.google_token} (google_token)")
+    return LiveCalendar(home.google_token.read_text(encoding="utf-8").strip())
