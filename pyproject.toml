@@ -7,7 +7,7 @@
 
 [project]
 name = "medbot"
-version = "0.1.0"
+version = "0.1.1"
 description = "Personal medical admin bot: finds medical charges paid off-FSA and gets them reimbursed."
 requires-python = ">=3.12,<3.13"
 dependencies = [
