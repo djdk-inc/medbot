@@ -1,3 +1,4 @@
 canary_files = ["tests/conformance/test_clean_separation.py"]
-allowed_email_domains = ["example.com", "github.com", "users.noreply.github.com", "noreply.github.com", "example", "invalid", "test", "localhost"]
+allowed_email_domains = ["example.com", "github.com", "users.noreply.github.com", "noreply.github.com", "example", "invalid", "test", "localhost", "rxorder.walgreens.com", "eml.walgreens.com", "rxtx.walgreens.com", "patient-message.com"]
 allowed_email_locals = ["noreply", "no-reply", "git"]
+allowed_email_patterns = ["[a-z-]+_at_[a-z_]+_ab12cd34_x9yz@icloud\\.com"]

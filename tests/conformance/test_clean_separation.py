@@ -1,6 +1,7 @@
 import subprocess
 from pathlib import Path
 
+import pytest
 from medbot.cleanse import scan_repo, scan_text
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -37,3 +38,16 @@ def test_fr10_text_scan_flags_card_numbers_and_personal_email_but_not_synthetic_
     assert {item.kind for item in scan_text("card 4111 1111 1111 1111", "x", [])} == {"card"}
     assert {item.kind for item in scan_text("mail me at someone@gmail.com", "x", [])} == {"email"}
     assert scan_text("eob@insurer.example.com 4242 order 1234567890", "x", []) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "flagged"),
+    [
+        ("donotreply@rxorder.walgreens.com", False),
+        ("no-reply_at_kareo_com_ab12cd34_x9yz@icloud.com", False),
+        ("no-reply_at_kareo_com_qq11ww22ee33_rr44tt55@icloud.com", True),
+        ("someone@walgreens.com", True),
+    ],
+)
+def test_fr10_system_senders_and_the_synthetic_relay_pass_but_real_relays_do_not(text: str, flagged: bool) -> None:
+    assert bool(scan_text(text, "x", [])) is flagged
