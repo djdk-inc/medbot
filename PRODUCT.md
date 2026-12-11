@@ -121,6 +121,8 @@ classified eligible.
 - One charge maps to one claim. A service paid in several charges (copay, then balance) is needs-user.
 - Google Calendar is not read yet; the packet lists it as a read-only corroboration source.
 - The Gmail token is an access token; refreshing it is the user's step.
+- No data home exists on the user's Mac yet, so medbot has not run on real data. Creating one was left for later
+  (2026-12-11); until then every command stops with the missing `profile.toml` message.
 
 ## 10. Roadmap
 
