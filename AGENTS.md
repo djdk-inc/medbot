@@ -34,6 +34,7 @@ behind the code live in `HISTORY.md`.
 - Human-edited config is TOML; machine data tables are JSONL; single structured documents stay JSON.
 - A change that changes user-visible behavior updates `PRODUCT.md` in the same change.
 - Feature requests live in the Feature requests section of `PRODUCT.md`. Pick one up by its number, build it end to end, and mark it done there.
+- Tests on fixtures are not enough. A feature is shipped only when its **Live** line in `PRODUCT.md` passes: a read-only run against the user's real logins, portals and data, on the user's machine (`PRODUCT.md` section 12). Never mark a Live line passed from a cloud session or from fixtures.
 - Version: the version lives only in `pyproject.toml` (`[project] version`). It moves only at release, through `scripts/release.py` (development directive 14): `--bump minor` (`y`) when the release carries a feature, `--bump patch` (`z`) when it is only fixes. An agent never bumps `x` or names a release; the release script refuses it. Docs- or test-only changes do not bump it.
 - Backup is a git commit only, and it counts only when the landing is verified: push, then read the remote HEAD back and confirm it equals the local commit. Never create `.bak` files, `backups/` folders, or archive copies in the working tree.
 
