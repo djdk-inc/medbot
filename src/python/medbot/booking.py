@@ -8,6 +8,7 @@ from medbot.effects import Receipt, append_jsonl, applied_ids, effect_id, emit, 
 from medbot.gcalendar import Calendar, Event, open_calendar
 from medbot.home import MedbotError
 from medbot.outbox import Draft, queue
+from medbot.slots import require_offered
 
 
 @dataclass(frozen=True)
@@ -116,9 +117,12 @@ def register(app: typer.Typer) -> None:
         outbox: Annotated[Path, typer.Option()],
         trace: Annotated[Path, typer.Option()],
         calendar: Annotated[Path | None, typer.Option()] = None,
+        slots: Annotated[Path | None, typer.Option("--slots")] = None,
     ) -> None:
+        opened = open_calendar(calendar)
+        require_offered(slots, opened.events(), provider, service, at)
         plan = plan_booking(service, provider, at, portal)
-        emit(apply_book(open_calendar(calendar), plan, outbox, trace).payload())
+        emit(apply_book(opened, plan, outbox, trace).payload())
 
     @app.command()
     def reschedule(
@@ -128,9 +132,12 @@ def register(app: typer.Typer) -> None:
         outbox: Annotated[Path, typer.Option()],
         trace: Annotated[Path, typer.Option()],
         calendar: Annotated[Path | None, typer.Option()] = None,
+        slots: Annotated[Path | None, typer.Option("--slots")] = None,
     ) -> None:
         opened = open_calendar(calendar)
-        plan = plan_move(find_hold(opened.events(), service), at, portal, read_jsonl(trace))
+        hold = find_hold(opened.events(), service)
+        require_offered(slots, opened.events(), str(hold.hold_provider), service, at, hold.id)
+        plan = plan_move(hold, at, portal, read_jsonl(trace))
         emit(apply_move(opened, plan, outbox, trace).payload())
 
     @app.command()

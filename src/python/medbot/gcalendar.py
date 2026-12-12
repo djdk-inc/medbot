@@ -20,10 +20,15 @@ class Event:
     status: str
     hold_service: str | None
     hold_provider: str | None
+    end: str = ""
 
     @property
     def day(self) -> date:
         return date.fromisoformat(self.start[:10])
+
+    @property
+    def finish(self) -> str:
+        return self.end or self.start
 
     @property
     def is_hold(self) -> bool:
@@ -32,12 +37,15 @@ class Event:
 
 def parse_event(raw: dict[str, Any]) -> Event:
     start = cast(dict[str, Any], raw.get("start", {}))
+    end = cast(dict[str, Any], raw.get("end", {}))
+    start_text = str(start.get("dateTime") or start.get("date") or "")
     private = cast(dict[str, Any], cast(dict[str, Any], raw.get("extendedProperties", {})).get("private", {}))
     medbot_hold = private.get("medbot") == "hold"
     return Event(
         id=str(raw["id"]),
         summary=str(raw.get("summary", "")),
-        start=str(start.get("dateTime") or start.get("date") or ""),
+        start=start_text,
+        end=str(end.get("dateTime") or end.get("date") or start_text),
         status=str(raw.get("status", "confirmed")),
         hold_service=str(private["service"]) if medbot_hold else None,
         hold_provider=str(private.get("provider", "")) if medbot_hold else None,

@@ -20,6 +20,8 @@ from medbot import (
     providers,
     readonly,
     report,
+    slots,
+    visits,
 )
 from medbot.cleanse import scan_repo
 from medbot.home import ROOT, MedbotError, config, home_root, load_profile, resolve_home
@@ -128,7 +130,7 @@ def init() -> None:
     emit({"home": str(root)})
 
 
-for module in (history, cadence, booking, portal, providers, pickups, dryrun):
+for module in (history, cadence, booking, portal, providers, pickups, dryrun, slots, visits):
     module.register(app)
 
 

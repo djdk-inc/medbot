@@ -181,3 +181,27 @@ def test_fr34_the_sync_runs_as_a_scheduled_cloud_run_job_in_djdk_inc(tmp_path: P
     assert target["oauthToken"]["serviceAccountEmail"].endswith("@djdk-inc.iam.gserviceaccount.com")
     assert len(scheduler["schedule"].split()) == 5
     assert sorted(path.name for path in out.iterdir()) == ["job.json", "scheduler.json"]
+
+
+def test_fr34_a_visit_already_marked_done_is_not_written_again(tmp_path: Path) -> None:
+    s = sources(tmp_path, DUPLICATED["events"], [], [])
+    cadences = write_jsonl(
+        tmp_path / "cadences.jsonl", [{"service": "dental cleaning", "interval_months": 6, "last_done": "2025-01-01"}]
+    )
+    marked = medbot(
+        "visit",
+        "sync",
+        "--today",
+        TODAY,
+        "--cadences",
+        cadences,
+        "--calendar",
+        s.calendar,
+        "--sheet",
+        s.sheet,
+        "--trace",
+        s.trace,
+    )
+    assert marked.code == 0, marked.stderr
+    assert sync(s).code == 0
+    assert written(s)["dental records"] == [("dental", "2026-06-03", "bright smile dental")]

@@ -22,13 +22,14 @@ put provider_recorded/directory.jsonl \
   '{"directory_url": "https://directory.example-health.test/ppo", "provider": "Bright Smile Dental", "network": "in_network"}' \
   '{"directory_url": "https://directory.example-health.test/ppo", "provider": "Harbor Ortho", "network": "out_of_network"}'
 put tebra.json '{"portal": "tebra", "inbox": [{"id": "m-1", "from": "Bright Smile Dental", "subject": "Cleaning reminder", "body": "You are due for a cleaning.", "at": "2026-12-01T10:00"}, {"id": "m-2", "from": "Bright Smile Dental", "subject": "Office closed", "body": "We are closed Dec 24-26.", "at": "2026-12-05T09:00"}], "sent": []}'
+put slots.json '{"slots": [{"provider": "Bright Smile Dental", "service": "dental cleaning", "start": "2026-12-18T09:00", "end": "2026-12-18T10:00"}, {"provider": "Bright Smile Dental", "service": "dental cleaning", "start": "2026-12-19T09:00", "end": "2026-12-19T10:00"}]}'
 cp fx/sheet_empty.json tmp/sheet.json
 cp fx/calendar_empty.json tmp/cal.json
 cp fx/tebra.json tmp/tebra.json
 DUE="--cadences fx/cadence_physical.jsonl --calendar fx/calendar_empty.json"
 CHECK="--service \"dental cleaning\" --plan fx/insurance_plan.json --sources fx/provider_recorded/"
-BOOK=(book --service "dental cleaning" --provider "Bright Smile Dental" --at 2026-12-18T09:00 --calendar tmp/cal.json --portal tebra --outbox tmp/outbox.jsonl --trace traces.jsonl)
-MOVE=(reschedule --service "dental cleaning" --at 2026-12-19T09:00 --calendar tmp/cal.json --portal tebra --outbox tmp/outbox.jsonl --trace traces.jsonl)
+BOOK=(book --service "dental cleaning" --provider "Bright Smile Dental" --at 2026-12-18T09:00 --slots fx/slots.json --calendar tmp/cal.json --portal tebra --outbox tmp/outbox.jsonl --trace traces.jsonl)
+MOVE=(reschedule --service "dental cleaning" --at 2026-12-19T09:00 --slots fx/slots.json --calendar tmp/cal.json --portal tebra --outbox tmp/outbox.jsonl --trace traces.jsonl)
 ADD=(history add fx/vaccine.jsonl --sheet tmp/sheet.json --trace traces.jsonl)
 SYNC=(portal sync tebra --recorded tmp/tebra.json --store tmp/inbox.jsonl --trace traces.jsonl)
 holds() { medbot holds --calendar tmp/cal.json | grep '"service": "dental cleaning"' || true; }

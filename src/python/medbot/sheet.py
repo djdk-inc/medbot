@@ -16,6 +16,8 @@ class SheetStore(Protocol):
 
     def append(self, tab: str, row: list[str]) -> None: ...
 
+    def remove(self, tab: str, record_id: str) -> None: ...
+
 
 @dataclass(frozen=True)
 class RecordedSheet:
@@ -33,6 +35,13 @@ class RecordedSheet:
             return
         tabs = self.load()
         tabs[tab] = [*tabs.get(tab, []), row]
+        self.path.write_text(json.dumps({"tabs": tabs}) + "\n", encoding="utf-8")
+
+    def remove(self, tab: str, record_id: str) -> None:
+        if not readonly.allow("sheet_row_remove", f"{self.path} {tab} {record_id}"):
+            return
+        tabs = self.load()
+        tabs[tab] = [row for row in tabs.get(tab, []) if not (row and row[0] == record_id)]
         self.path.write_text(json.dumps({"tabs": tabs}) + "\n", encoding="utf-8")
 
 
@@ -63,6 +72,14 @@ class LiveSheet:
             return
         query = urllib.parse.urlencode({"valueInputOption": "RAW", "insertDataOption": "INSERT_ROWS"})
         self.call("POST", self.range_url(tab, f":append?{query}"), {"values": [row]})
+
+    def remove(self, tab: str, record_id: str) -> None:
+        if not readonly.allow("sheet_row_remove", f"{tab} {record_id}"):
+            return
+        for index, row in enumerate(self.rows(tab), start=1):
+            if row and row[0] == record_id:
+                target = urllib.parse.quote(f"{tab}!A{index}:D{index}", safe="")
+                self.call("POST", f"{VALUES}/{urllib.parse.quote(self.sheet_id, safe='')}/values/{target}:clear", {})
 
 
 def open_sheet(path: Path | None) -> SheetStore:

@@ -10,12 +10,14 @@ from medbot.home import MedbotError, resolve_home
 from medbot.sheet import SheetStore, open_sheet
 
 
-def booking_plans(cadences: Path, events: list[gcalendar.Event], today: date) -> list[dict[str, Any]]:
+def booking_plans(
+    cadences: Path, events: list[gcalendar.Event], today: date, revoked: frozenset[str]
+) -> list[dict[str, Any]]:
     if not cadences.exists():
         return [{"would": "book", "blocked": f"no cadences file at {cadences}"}]
     return [
         {"would": "book", "service": due.service, "next_due": due.next_due.isoformat()}
-        for due in cadence.due_list(cadence.load_cadences(cadences), events, today)
+        for due in cadence.due_list(cadence.load_cadences(cadences), events, today, revoked)
     ]
 
 
@@ -53,13 +55,14 @@ def register(app: typer.Typer) -> None:
         outbox: Annotated[Path | None, typer.Option(help="Accepted for parity; never written.")] = None,
         trace: Annotated[Path | None, typer.Option(help="Accepted for parity; never written.")] = None,
     ) -> None:
-        del outbox, trace
+        del outbox
+        revoked = cadence.revoked_ids(trace) if trace is not None else frozenset[str]()
         day = date.fromisoformat(today)
         events = gcalendar.open_calendar(calendar).events()
         mail_path = mail or resolve_home().mail
         mails = mailbox.load(mail_path) if mail is not None or mail_path.exists() else []
         plans = [
-            *booking_plans(cadences or resolve_home().root / "cadences.jsonl", events, day),
+            *booking_plans(cadences or resolve_home().root / "cadences.jsonl", events, day, revoked),
             *history_plans(open_sheet(sheet), events, day),
             *sync_plans(recorded, portal_name),
             *portal.waiting_notifications(mails),

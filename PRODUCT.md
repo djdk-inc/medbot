@@ -815,6 +815,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_history_sync.py::test_fr34_sync_writes_each_new_record_from_every_source_once_to_its_tab`
   - `tests/phase2/test_history_sync.py::test_fr34_a_record_seen_in_several_sources_is_written_once`
   - `tests/phase2/test_history_sync.py::test_fr34_a_rerun_adds_nothing`
+  - `tests/phase2/test_history_sync.py::test_fr34_a_visit_already_marked_done_is_not_written_again`
   - `tests/phase2/test_history_sync.py::test_fr34_the_sync_runs_as_a_scheduled_cloud_run_job_in_djdk_inc`
 - **Status:** open (evals pinned, red; build in progress)
 - **PR:** none yet

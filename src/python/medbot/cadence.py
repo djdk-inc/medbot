@@ -54,20 +54,38 @@ def add_months(start: date, months: int) -> date:
     return date(year, month, min(start.day, pycalendar.monthrange(year, month)[1]))
 
 
-def last_done(cadence: Cadence, events: list[gcalendar.Event], today: date) -> date:
-    done = [
-        event.day
+def revoked_ids(trace: Path) -> frozenset[str]:
+    return frozenset(
+        str(row["event_id"])
+        for row in read_jsonl(trace)
+        if row.get("kind") == "visit_revoked" and row.get("result") == "Applied" and "event_id" in row
+    )
+
+
+def completed(
+    cadence: Cadence, events: list[gcalendar.Event], today: date, revoked: frozenset[str] = frozenset()
+) -> list[gcalendar.Event]:
+    return [
+        event
         for event in events
         if not event.is_hold
         and event.status == "confirmed"
-        and event.day < today
+        and event.id not in revoked
+        and date.fromisoformat(event.finish[:10]) < today
         and gcalendar.matches(event, cadence.service)
     ]
-    return max([cadence.last_done, *done])
 
 
-def next_due(cadence: Cadence, events: list[gcalendar.Event], today: date) -> date:
-    return add_months(last_done(cadence, events, today), cadence.interval_months)
+def last_done(
+    cadence: Cadence, events: list[gcalendar.Event], today: date, revoked: frozenset[str] = frozenset()
+) -> date:
+    return max([cadence.last_done, *(event.day for event in completed(cadence, events, today, revoked))])
+
+
+def next_due(
+    cadence: Cadence, events: list[gcalendar.Event], today: date, revoked: frozenset[str] = frozenset()
+) -> date:
+    return add_months(last_done(cadence, events, today, revoked), cadence.interval_months)
 
 
 def is_scheduled(cadence: Cadence, events: list[gcalendar.Event], today: date) -> bool:
@@ -77,9 +95,13 @@ def is_scheduled(cadence: Cadence, events: list[gcalendar.Event], today: date) -
     )
 
 
-def due_list(cadences: list[Cadence], events: list[gcalendar.Event], today: date) -> list[Due]:
+def due_list(
+    cadences: list[Cadence], events: list[gcalendar.Event], today: date, revoked: frozenset[str] = frozenset()
+) -> list[Due]:
     horizon = today + timedelta(days=WINDOW_DAYS)
-    found = [Due(c.service, next_due(c, events, today)) for c in cadences if not is_scheduled(c, events, today)]
+    found = [
+        Due(c.service, next_due(c, events, today, revoked)) for c in cadences if not is_scheduled(c, events, today)
+    ]
     return [item for item in found if item.next_due <= horizon]
 
 
@@ -89,21 +111,24 @@ def register(app: typer.Typer) -> None:
         file: Path,
         calendar: Annotated[Path | None, typer.Option("--calendar")] = None,
         today: Annotated[str | None, typer.Option("--today")] = None,
+        trace: Annotated[Path, typer.Option("--trace")] = Path("traces.jsonl"),
     ) -> None:
         as_of = date.fromisoformat(today) if today else date.today()
         cadences = load_cadences(file)
         events = gcalendar.open_calendar(calendar).events() if calendar is not None else []
+        revoked = revoked_ids(trace)
         for cadence in cadences:
-            typer.echo(next_due(cadence, events, as_of).isoformat())
+            typer.echo(next_due(cadence, events, as_of, revoked).isoformat())
 
     @app.command("due")
     def due_command(
         today: Annotated[str, typer.Option("--today")],
         cadences: Annotated[Path, typer.Option("--cadences")],
         calendar: Annotated[Path | None, typer.Option("--calendar")] = None,
+        trace: Annotated[Path, typer.Option("--trace")] = Path("traces.jsonl"),
     ) -> None:
         as_of = date.fromisoformat(today)
         loaded = load_cadences(cadences)
         events = gcalendar.open_calendar(calendar).events()
-        for item in due_list(loaded, events, as_of):
+        for item in due_list(loaded, events, as_of, revoked_ids(trace)):
             emit({"service": item.service, "next_due": item.next_due.isoformat()})

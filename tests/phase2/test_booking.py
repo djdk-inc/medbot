@@ -17,7 +17,18 @@ def lines(text: str) -> list[dict[str, str]]:
 def setup(tmp_path: Path) -> dict[str, Path]:
     calendar = tmp_path / "cal.json"
     calendar.write_text('{"events": []}\n', encoding="utf-8")
-    return {"calendar": calendar, "outbox": tmp_path / "outbox.jsonl", "trace": tmp_path / "traces.jsonl"}
+    slots = tmp_path / "slots.json"
+    offered = [
+        {"provider": PROVIDER, "service": SERVICE, "start": f"2026-12-{day}T09:00", "end": f"2026-12-{day}T10:00"}
+        for day in (18, 19)
+    ]
+    slots.write_text(json.dumps({"slots": offered}) + "\n", encoding="utf-8")
+    return {
+        "calendar": calendar,
+        "outbox": tmp_path / "outbox.jsonl",
+        "trace": tmp_path / "traces.jsonl",
+        "slots": slots,
+    }
 
 
 def run(paths: dict[str, Path], *args: str) -> list[dict[str, str]]:
