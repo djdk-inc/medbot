@@ -34,6 +34,20 @@ def test_fr10_e5_1_a_planted_identifier_in_history_is_named_and_a_clean_repo_pas
     assert all(item.where.startswith("history") for item in found)
 
 
+GIT_INDEX_LINES = ["index 320c638..9665241 100644", "index 0000000..4111111 100644", "index 4111111..1111111"]
+
+
+def test_fr10_git_diff_index_lines_in_history_are_not_card_numbers(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    (repo / "notes.txt").write_text("nothing personal here\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    message = "clean\n\n" + "\n".join(GIT_INDEX_LINES)
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", message)
+    assert scan_repo(repo, extra=[]) == []
+
+
 def test_fr10_text_scan_flags_card_numbers_and_personal_email_but_not_synthetic_ones() -> None:
     assert {item.kind for item in scan_text("card 4111 1111 1111 1111", "x", [])} == {"card"}
     assert {item.kind for item in scan_text("mail me at someone@gmail.com", "x", [])} == {"email"}
