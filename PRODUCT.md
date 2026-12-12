@@ -225,6 +225,30 @@ directory).
 - **Prescription pickup (FR-16).** `medbot pickups [--mail <file>] [--pharmacy <name>...]` prints one line per
   pharmacy: `sent`, `ordered` with its pickup time, `ready`, `refill_due` or `unknown`, with `last_refill` flagged. The
   latest mail decides. The default mail is the data home's mailbox.
+- **Portal list (FR-29).** `config/portals.toml` lists each portal with its state: `tebra` is the only `active` one;
+  athenahealth, mychart, followmyhealth and healow are `planned`. `medbot portal list` prints `{portal, state}` per
+  portal. A `[[provider]]` in `profile.toml` whose `portal = "..."` is on no list is added to the data home's
+  `portals.toml` as planned and reported once with `"added": true` and the provider. `portal sync`, `sent` and
+  `approve` against a planned portal stop with *"medbot: <portal> is listed but not built yet; nothing was changed
+  ..."* and change nothing; a portal on no list stops the same way.
+- **Prescription status (FR-31).** `medbot rx status [--recorded <file>]` reads each prescription as `sent`,
+  `in_progress`, `ready` or `picked_up` with its date, prints one line each, then
+  `{"prescriptions": [{rx, drug, status, date}, ...]}`. A recorded file is `{"pharmacy", "prescriptions": [{rx, drug,
+  status, date}]}`; any other status stops the command. Walgreens has no status API (HISTORY.md), so the live
+  backend is the Walgreens app on the user's phone, a Mac-only step not wired yet: without `--recorded` it prints a
+  Failed receipt.
+- **Pickup nudge (FR-32).** A prescription whose latest status is `ready`, ready for more than `ready_nudge_days`
+  (`config/default.toml`, default 2), gets one nudge, `{"nudge": "pickup", rx, drug, ready_since}`, in `medbot due
+  --rx <file>` and one `- pick up:` line in the `medbot run` report (`--rx <file>`, default `rx/status.json` in the data
+  home when present). A nudge sends nothing.
+- **Refill loop (FR-33).** `medbot rx refill --today <date> --refills <file> --rx <status file> --outbox <file>
+  [--trace] [--ledger]` reads refills as JSONL `{rx, drug, prescriber, portal, pharmacy, last_fill, days_supply}`. A
+  refill is due at the last fill plus the days supply (the last fill moves to the pickup date once a cycle closes).
+  When due, it queues one `refill` draft to the prescriber's portal asking to send it to the pharmacy; `medbot portal
+  approve <draft>` sends it once. Then it advances on read status dated on or after the due date: `sent` or
+  `in_progress` is `at_pharmacy`, `ready` is `ready` (with the FR-32 nudge), `picked_up` is `closed` with one
+  `refill_closed` ledger row (ledger default: the data home's). Each line is `{rx, cycle, step, result, draft_id}`;
+  `step` is `not_due`, `drafted`, `at_pharmacy`, `ready` or `closed`. Every step is an effect, so a rerun adds nothing.
 - **Dry run (FR-17).** `medbot dry-run --today <date> [--cadences <file>] [--mail <file>] [--calendar] [--sheet]
   [--recorded] [--portal]` prints what a real pass would do (`would: book`, `would: add_history`, `would: sync`, waiting
   portal mail, appointments, pickups) and writes nothing: no sheet row, hold, outbox draft or trace line. Cadences
