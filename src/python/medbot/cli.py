@@ -14,6 +14,7 @@ from medbot import (
     gmail,
     history,
     ledger,
+    live,
     pickups,
     pipeline,
     portal,
@@ -128,7 +129,7 @@ def init() -> None:
     emit({"home": str(root)})
 
 
-for module in (history, cadence, booking, portal, providers, pickups, dryrun):
+for module in (history, cadence, booking, portal, providers, pickups, dryrun, live):
     module.register(app)
 
 

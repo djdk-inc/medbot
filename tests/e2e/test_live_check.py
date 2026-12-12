@@ -15,7 +15,9 @@ from tests.support.medhome import ROOT, build_home
 DAY = "2026-12-12"
 READ_SOURCES = {"FR-9", "FR-11", "FR-12", "FR-13", "FR-14", "FR-15", "FR-16"}
 CALENDAR = {"events": [{"id": "ev-1", "summary": "Physical", "start": {"dateTime": "2026-12-01T09:00:00-08:00"}}]}
-SHEET = {"tabs": {"vaccines": [], "prescriptions": [], "dental records": [], "physicals": []}}
+SHEET: dict[str, dict[str, list[list[str]]]] = {
+    "tabs": {"vaccines": [], "prescriptions": [], "dental records": [], "physicals": []}
+}
 PORTAL = {"inbox": [{"id": "p-1", "from": "Clinic", "subject": "Hello", "body": "x"}], "sent": []}
 GMAIL = {"id": "g-1", "date": "2026-12-10", "from": "eob@insurer.example.com", "subject": "EOB", "body": "x"}
 DIRECTORY = {

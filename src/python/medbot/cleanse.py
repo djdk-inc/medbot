@@ -8,6 +8,7 @@ from medbot.home import ROOT, read_toml
 
 SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 CARD = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
+GIT_INDEX = re.compile(r"^index [0-9a-f]+\.\.[0-9a-f]+(?: \d+)?$", flags=re.MULTILINE)
 EMAIL = re.compile(r"\b([A-Za-z0-9._%+-]+)@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b")
 
 
@@ -47,7 +48,7 @@ def scan_text(text: str, where: str, extra: list[str]) -> list[Finding]:
     found: list[Finding] = []
     if SSN.search(text):
         found.append(Finding("ssn", where))
-    for match in CARD.finditer(text):
+    for match in CARD.finditer(GIT_INDEX.sub("", text)):
         digits = re.sub(r"\D", "", match.group(0))
         if 13 <= len(digits) <= 19 and luhn(digits):
             found.append(Finding("card", where))

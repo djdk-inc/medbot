@@ -168,6 +168,17 @@ directory).
   default to `cadences.jsonl` in the data home and mail to the home mailbox. Without `--recorded` it tries the live
   portal, and a portal it cannot read shows as `{"would": "sync", "portal": ..., "blocked": <reason>}` instead of being
   skipped; a missing cadences file shows as a blocked `book`.
+- **Live read-only check (FR-22).** `medbot live-check --today <date> [--fixtures <dir>]` forces read-only mode, then runs
+  one read step per feature in FR order and writes nothing but its own output. Without `--fixtures` it reads the data
+  home and the live services; with it, stand-ins from `calendar.json`, `sheet.json`, `gmail.jsonl`, `directory.jsonl`,
+  `sites.jsonl` and `portals/<name>.json` in that folder. It also reads `cadences.jsonl`, `plan.json` (with
+  `directory_url`) and the optional `sites.jsonl` from the data home; a missing login or file fails only that feature
+  with a `NEEDS DAVID:` line. Output is `runs/live/<date>/results.jsonl` in the data home (overwritten each run): one
+  line per feature (`fr`, `feature`, `result`, `sources`, and `failed` and `needs_david` on a failure), then one summary
+  line. `result` is `pass` or `fail` for a live run and `fixture_pass` or `fail` for a fixture run, which never reports
+  `pass`. A write attempted during a step is refused and fails that feature. The exit code is 1 when any feature
+  failed. Each feature registers with `live.step("FR-NN", "...")`; a done FR with no read step must have a reason in
+  `live.NOT_READ`.
 
 ## 9. Privacy and permissions
 
@@ -192,7 +203,8 @@ On live services (found 2026-12-12 by reading the code and running it outside th
   session is not used"*). Only recorded portals work. The planned source is the user's signed-in Chrome session.
 - FR-15: in-network status is known only from a directory that answers JSON; most insurer directories are search web
   pages and give `unknown`.
-- No feature has passed a live read-only check yet (section 12, FR-22).
+- No feature has passed a live read-only check yet: `medbot live-check` (FR-22) is built and has not run on the user's
+  Mac.
 
 Parsing and scope:
 
@@ -647,8 +659,13 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/conformance/test_live_registry.py::test_fr22_every_done_fr_has_a_read_step_or_a_stated_reason`
   - `tests/e2e/test_live_check.py::test_fr22_a_fixture_run_says_so_never_passes_and_leaves_product_md_alone`
   - `tests/e2e/test_live_check.py::test_fr22_the_nightly_run_is_a_command_of_the_root_app_with_no_schedule_in_the_repo`
-- **Status:** queued
+- **Status:** done (2026-12-12); proven by the node ids under Acceptance, each run as `FR-22: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** set at landing (the landed commit on main)
+- **Eval:** `tests/e2e/test_live_check.py`
 - **Live:** not run
+- **Nightly:** `medbot live-check --today <date>`, a command of the one root app (development directive 32), run
+  nightly on the user's Mac: it needs the user's real logins and signed-in Chrome, which no cloud session holds. The
+  schedule is wired on the Mac; this repo ships no launchd or cron job.
 - **Source:** owner, 2026-12-12: tests on fixtures are not enough; it has to run against real logins, real portals and
   real data, read-only. Workflow workshop, 2026-12-12: it runs nightly.
 

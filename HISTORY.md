@@ -224,3 +224,27 @@ HOW TO USE THIS FILE
   data the owner asked for (2026-12-12). It now defaults to the home mailbox and the home's `cadences.jsonl`, and tries
   the live portal. What it cannot reach is printed as `blocked` with the reason, because a silent skip reads as
   "nothing to do".
+
+## The live check is one registry of read steps (2026-12-12)
+
+`src/python/medbot/live.py`, `tests/e2e/test_live_check.py`, `tests/conformance/test_live_registry.py`
+
+- The owner asked (2026-12-12) for a nightly check against real logins, portals and data that executes nothing. Each
+  FR registers one read step in `live.REGISTRY`, so lanes building other FRs add theirs beside their code, and a
+  conformance test fails a done FR with neither a step nor a reason in `live.NOT_READ`: an unregistered feature would
+  otherwise read as never failing (directive 19).
+- `live-check` forces `MEDBOT_READ_ONLY=1` itself instead of trusting the environment, and fails a feature whose step
+  asked to write, naming the write, because a read step that writes is a bug even when the write was refused.
+- A missing login is caught per step, so one `NEEDS DAVID` line never hides the other features' results.
+- A run on `--fixtures` reports `fixture_pass`, never `pass`, and nothing writes the **Live** lines in `PRODUCT.md`:
+  only the user's Mac run can say a feature passed live (section 12).
+- The nightly run belongs on the user's Mac (directive 33's exception: real logins and signed-in Chrome), as a command
+  of the single root app (directive 32). Wiring the schedule is a Mac step, so no launchd or cron file ships here.
+
+## A git index header is not a card number (2026-12-12)
+
+`src/python/medbot/cleanse.py`
+
+- The history scan read a diff `index` header of commit 980e741 (two short hashes and a file mode, joined by a space)
+  as a Luhn-valid card number, which turned the FR-10 gate red on main for every push. Diff `index` lines are hashes and modes, never
+  content, so they are dropped before the card scan; a card in the diff body is still caught.
