@@ -1,0 +1,273 @@
+import json
+import os
+import urllib.parse
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from medbot import (
+    approvals,
+    cadence,
+    eligibility,
+    gcalendar,
+    gmail,
+    history,
+    ledger,
+    mailbox,
+    oracles,
+    pickups,
+    pipeline,
+    portal,
+    providers,
+    readonly,
+    report,
+    sources,
+)
+from medbot.directory import PublicDirectory, RecordedDirectory
+from medbot.effects import read_jsonl
+from medbot.home import Home, MedbotError, access_token, config, load_profile, resolve_home
+from medbot.sheet import open_sheet
+
+NEEDS_DAVID = "NEEDS DAVID"
+PORTALS = ("tebra", "athenahealth")
+
+
+@dataclass(frozen=True)
+class Context:
+    home: Home
+    today: date
+    fixtures: Path | None
+
+
+@dataclass(frozen=True)
+class Entry:
+    fr: str
+    feature: str
+    read: Callable[[Context], None]
+
+
+REGISTRY: dict[str, Entry] = {}
+
+NOT_READ: dict[str, str] = {
+    "FR-4": "the judge grades drafts offline; it reads no live service",
+    "FR-10": "it scans this repo, not a live source; the gate runs it",
+    "FR-17": "the dry run composes the read steps of FR-11 to FR-16, each checked by its own entry",
+    "FR-22": "it is the live check itself",
+}
+
+
+def step(fr: str, feature: str) -> Callable[[Callable[[Context], None]], Callable[[Context], None]]:
+    def register_step(read: Callable[[Context], None]) -> Callable[[Context], None]:
+        if fr in REGISTRY:
+            raise ValueError(f"{fr} already has a live read step")
+        REGISTRY[fr] = Entry(fr, feature, read)
+        return read
+
+    return register_step
+
+
+def fixture(context: Context, name: str) -> Path | None:
+    return context.fixtures / name if context.fixtures is not None else None
+
+
+def home_mail(context: Context) -> list[mailbox.Mail]:
+    return mailbox.load(context.home.mail) if context.home.mail.exists() else []
+
+
+@step("FR-1", "find off-FSA charges")
+def read_charges(context: Context) -> None:
+    load_profile(context.home)
+    sources.read_charges(context.home)
+
+
+@step("FR-2", "match documentation")
+def read_documents(context: Context) -> None:
+    sources.read_messages(context.home)
+
+
+@step("FR-3", "classify eligibility")
+def read_eligibility(context: Context) -> None:
+    profile = load_profile(context.home)
+    for charge in sources.read_charges(context.home):
+        found = pipeline.provider_for(profile, charge.merchant)
+        eligibility.classify(charge.merchant, found[1] if found else None)
+
+
+@step("FR-5", "approval")
+def read_approvals(context: Context) -> None:
+    approvals.pending(context.home)
+
+
+@step("FR-6", "status mail")
+def read_status_mail(context: Context) -> None:
+    profile = load_profile(context.home)
+    [m for m in sources.read_messages(context.home) if m.sender in profile.status_senders]
+
+
+@step("FR-7", "metric")
+def read_metric(context: Context) -> None:
+    report.unclaimed(ledger.read(context.home.ledger), context.today)
+
+
+@step("FR-8", "no duplicates")
+def read_ledger(context: Context) -> None:
+    oracles.check_ledger(ledger.read(context.home.ledger))
+
+
+@step("FR-9", "Gmail")
+def read_gmail(context: Context) -> None:
+    recorded = fixture(context, "gmail.jsonl")
+    if recorded is not None:
+        mailbox.load(recorded)
+        return
+    token = access_token(context.home, context.home.gmail_token, "Gmail")
+    settings = config()
+    query = urllib.parse.quote(str(settings["gmail_query"]))
+    root = str(settings["gmail_base_url"]).rstrip("/")
+    gmail.fetch(f"{root}/gmail/v1/users/me/messages?q={query}&maxResults=1", token)
+
+
+@step("FR-11", "history sheet")
+def read_sheet(context: Context) -> None:
+    store = open_sheet(fixture(context, "sheet.json"))
+    for tab in history.TAB_FOR_KIND.values():
+        store.rows(tab)
+
+
+@step("FR-12", "cadences and due list")
+def read_cadences(context: Context) -> None:
+    path = context.home.root / "cadences.jsonl"
+    if not path.exists():
+        raise MedbotError(f"{NEEDS_DAVID}: cadences: put cadences.jsonl at {path}")
+    events = gcalendar.open_calendar(fixture(context, "calendar.json")).events()
+    cadence.due_list(cadence.load_cadences(path), events, context.today)
+
+
+@step("FR-13", "booking holds")
+def read_holds(context: Context) -> None:
+    [event for event in gcalendar.open_calendar(fixture(context, "calendar.json")).events() if event.is_hold]
+
+
+@step("FR-14", "portals")
+def read_portals(context: Context) -> None:
+    problems: list[str] = []
+    for name in PORTALS:
+        try:
+            portal.open_portal(name, fixture(context, f"portals/{name}.json")).inbox()
+        except Exception as error:
+            problems.append(str(error) if isinstance(error, MedbotError) else f"{type(error).__name__}: {error}")
+    mails = home_mail(context)
+    portal.waiting_notifications(mails)
+    portal.appointments_from(mails)
+    if problems:
+        raise MedbotError("; ".join(sorted(problems, key=lambda problem: not problem.startswith(NEEDS_DAVID))))
+
+
+@step("FR-15", "providers and network")
+def read_providers(context: Context) -> None:
+    plan = context.home.root / "plan.json"
+    if not plan.exists():
+        raise MedbotError(f"{NEEDS_DAVID}: plan: put plan.json with directory_url at {plan}")
+    directory_url = providers.plan_directory(plan)
+    profile = load_profile(context.home)
+    recorded_directory = fixture(context, "directory.jsonl")
+    directory = RecordedDirectory(recorded_directory) if recorded_directory is not None else PublicDirectory()
+    for provider in profile.providers:
+        directory.network(directory_url, provider.name)
+    recorded_sites = fixture(context, "sites.jsonl")
+    if recorded_sites is not None:
+        for provider in profile.providers:
+            providers.RecordedSites(recorded_sites, "no site").find(provider.name, "")
+        return
+    for row in read_jsonl(context.home.root / "sites.jsonl"):
+        providers.PublicSite(str(row["url"])).find(str(row.get("provider", "")), "")
+
+
+@step("FR-16", "pickups")
+def read_pickups(context: Context) -> None:
+    pickups.track(mailbox.load(context.home.mail), [])
+
+
+@step("FR-21", "data home")
+def read_data_home(context: Context) -> None:
+    load_profile(context.home)
+    missing = [
+        name
+        for name, path in (("charges", context.home.charges), ("mail", context.home.mail.parent))
+        if not path.is_dir()
+    ]
+    if missing:
+        raise MedbotError(f"data home {context.home.root} is missing: {', '.join(missing)}")
+
+
+def fr_number(fr: str) -> int:
+    return int(fr.removeprefix("FR-"))
+
+
+def run_entry(entry: Entry, context: Context, sources_name: str) -> dict[str, object]:
+    before = len(readonly.planned())
+    failed = ""
+    needs_david = ""
+    try:
+        entry.read(context)
+    except MedbotError as error:
+        message = str(error)
+        failed = message if message.startswith(NEEDS_DAVID) else f"{type(error).__name__}: {error}"
+        needs_david = message if message.startswith(NEEDS_DAVID) else ""
+    except Exception as error:
+        failed = f"{type(error).__name__}: {error}"
+    writes = readonly.planned()[before:]
+    if writes:
+        attempted = "attempted write: " + "; ".join(f"{plan['would']} {plan['target']}" for plan in writes)
+        failed = f"{failed}; {attempted}" if failed else attempted
+    line: dict[str, object] = {"fr": entry.fr, "feature": entry.feature, "sources": sources_name}
+    if not failed:
+        return {**line, "result": "fixture_pass" if context.fixtures is not None else "pass"}
+    line = {**line, "result": "fail", "failed": failed}
+    return {**line, "needs_david": needs_david} if needs_david else line
+
+
+def register(app: typer.Typer) -> None:
+    @app.command("live-check")
+    def live_check(
+        today: Annotated[str, typer.Option(help="Check as of this date (YYYY-MM-DD).")],
+        fixtures: Annotated[
+            Path | None,
+            typer.Option(
+                help="Read stand-ins from this folder (calendar.json, sheet.json, gmail.jsonl, directory.jsonl, "
+                "sites.jsonl, portals/<name>.json) instead of live services; "
+                "such a run reports fixture_pass, never pass."
+            ),
+        ] = None,
+    ) -> None:
+        os.environ[readonly.ENV] = "1"
+        home = resolve_home()
+        day = date.fromisoformat(today)
+        sources_name = "fixtures" if fixtures is not None else "live"
+        context = Context(home, day, fixtures)
+        lines = [
+            run_entry(entry, context, sources_name)
+            for entry in sorted(REGISTRY.values(), key=lambda entry: fr_number(entry.fr))
+        ]
+        failing = [str(line["fr"]) for line in lines if line["result"] == "fail"]
+        summary: dict[str, object] = {
+            "summary": True,
+            "date": today,
+            "sources": sources_name,
+            "features": len(lines),
+            "pass": sum(line["result"] == "pass" for line in lines),
+            "fixture_pass": sum(line["result"] == "fixture_pass" for line in lines),
+            "fail": len(failing),
+            "failing": failing,
+        }
+        out = home.runs / "live" / today
+        out.mkdir(parents=True, exist_ok=True)
+        text = "".join(json.dumps(line) + "\n" for line in [*lines, summary])
+        (out / "results.jsonl").write_text(text, encoding="utf-8")
+        typer.echo(text, nl=False)
+        if failing:
+            raise typer.Exit(1)

@@ -51,3 +51,14 @@ def test_fr10_text_scan_flags_card_numbers_and_personal_email_but_not_synthetic_
 )
 def test_fr10_system_senders_and_the_synthetic_relay_pass_but_real_relays_do_not(text: str, flagged: bool) -> None:
     assert bool(scan_text(text, "x", [])) is flagged
+
+
+@pytest.mark.parametrize(
+    ("chunk", "flagged"),
+    [
+        ("diff --git a/H.md b/H.md\nindex 320c638..9665241 100644\n--- a/H.md\n", False),
+        ("diff --git a/H.md b/H.md\nindex 320c638..9665241 100644\n+card 4111 1111 1111 1111\n", True),
+    ],
+)
+def test_fr10_a_git_index_header_is_not_a_card_but_a_card_in_the_diff_is(chunk: str, flagged: bool) -> None:
+    assert ("card" in {item.kind for item in scan_text(chunk, "history:x", [])}) is flagged
