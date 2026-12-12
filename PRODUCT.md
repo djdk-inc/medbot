@@ -143,10 +143,33 @@ directory).
   the month's last day, where a past confirmed calendar event for the service counts as the last time done. `medbot due
   --today <date> --cadences <file> [--calendar]` lists every follow-up due within 30 days, overdue ones included, that
   has no hold or event on or after today. A cadence missing a field exits 1 and names it.
+- **History keeps itself current (FR-34).** `medbot history sync [--today] [--calendar] [--mail] [--drive] [--sheet]
+  [--trace]` reads past medical calendar events, mail (EOBs with `Provider:`, `Date of service:`, `Service:`; visit
+  mail with `Provider:`, `Date:`, `Type:`) and the medical records in the Google Drive folder `records_folder_id`
+  (`--drive` stands in with `{"files": [{id, name, text}]}`), and writes each record once to its tab. A record seen in
+  several sources (same date, kind and provider, ignoring case and spacing) is one row; a rerun adds nothing. A source
+  it cannot read prints `{"source", "blocked"}` and the rest still sync. It runs on its own as a Cloud Run job in GCP
+  project `djdk-inc` started by Cloud Scheduler (`[history_sync]` in `config/default.toml`), never launchd or cron on
+  the Mac: `medbot history schedule --out <dir>` renders `job.json` and `scheduler.json` and prints the `gcloud`
+  commands; deploying them is the user's step.
 - **Booking (FR-13).** `medbot book --service --provider --at --portal --outbox --trace [--calendar]` places a tentative
   calendar hold and queues a booking request draft in the outbox. `medbot reschedule --service --at --portal --outbox
   --trace [--calendar]` redrafts and moves the hold. `medbot holds [--calendar]` lists holds. Nothing is sent from a
   draft until `medbot portal approve`. medbot never emails, phones or invites a provider.
+- **Visits count as done by time (FR-27).** A confirmed, non-hold calendar event for a service counts as done once its
+  end date is before `--today`; no other proof is needed. Its start date becomes the last time done, so the next due
+  date is that date plus the interval. `medbot visit sync --today --cadences [--calendar] [--sheet] [--trace]` marks
+  each such visit done once (`visit_done`, `due_moved`, and a history row when the service names a history kind) and
+  prints `{result, event_id, service, done, next_due}`. `medbot visit undo <event> --today --cadences --outbox
+  --portal [--calendar] [--sheet] [--trace]` is the user saying it didn't happen: the done mark, history row and moved
+  due date are revoked (`visit_revoked`, `history_row_revoked`, `due_revoked`, each traced), the service is due again,
+  and a booking draft is queued. A revoked visit never counts again. `next-due` and `due` take `--trace` (default
+  `traces.jsonl`) to read revocations.
+- **Open slots (FR-28).** `medbot slots --service --provider --from --to [--slots] [--calendar]` lists the provider's
+  open slots for the service, starting between the two dates, minus any that overlap a calendar event that is not
+  cancelled (touching ends do not overlap). The slots file is JSON `{"slots": [{provider, service, start, end}]}`,
+  default `slots.json` in the data home. `book` and `reschedule` take `--slots` too and refuse an `--at` that is not
+  the start of an offered open slot: exit 1, the time named, nothing changed.
 - **Portals and appointment mail (FR-14).** `medbot portal sync <portal> --store <file> [--recorded]` stores each
   portal message once. `medbot portal approve <draft> --outbox <dir> [--recorded]` sends an approved draft once.
   `medbot portal sent <portal>` lists what was sent. `medbot portal pending --mail <file>` lists portal notification
@@ -157,7 +180,12 @@ directory).
 - **Provider services and network (FR-15).** `medbot provider-check --provider --service --plan <plan.json> [--sources
   <dir> | --site-url <url>]` prints `{offers, offers_source, network, network_source}`: whether the provider offers the
   service, from its site, and whether it is in network, from the plan's public directory (`directory_url` in the plan
-  file), each `unknown` by default and each naming its source. The directory is read with no credentials. A directory
+  file), each `unknown` by default and each naming its source. A page that doesn't clearly say whether the provider offers
+  the service gives `{"offers": "skipped", "skipped": "unclear", "offers_source": <url>, ...}` and never `offers`
+  (FR-30). The rule, over the page's sentences that name the service: a negated one ("do not", "no longer", "not
+  offer", ...) is `does_not_offer`; else a hedged one ("may", "ask whether", "coming soon", a question, ...) is
+  unclear; else a plain one is `offers`. A page that never names the service is `does_not_offer` when it has a services
+  list (`services:`) and unclear otherwise. The directory is read with no credentials. A directory
   that doesn't answer JSON, such as a search web page, gives `unknown`. An unreachable page prints a Failed receipt.
 - **Prescription pickup (FR-16).** `medbot pickups [--mail <file>] [--pharmacy <name>...]` prints one line per
   pharmacy: `sent`, `ordered` with its pickup time, `ready`, `refill_due` or `unknown`, with `last_refill` flagged. The
