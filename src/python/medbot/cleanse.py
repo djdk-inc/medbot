@@ -8,6 +8,7 @@ from medbot.home import ROOT, read_toml
 
 SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 CARD = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
+GIT_INDEX = re.compile(r"^index [0-9a-f]+\.\.[0-9a-f]+( \d{6})?$")
 EMAIL = re.compile(r"\b([A-Za-z0-9._%+-]+)@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b")
 
 
@@ -80,5 +81,6 @@ def scan_repo(repo: Path, extra: list[str]) -> list[Finding]:
     log = git(repo, "log", "--all", "-p", "--format=commit %H%n%an <%ae>%n%B", "--", ".", *excludes)
     for chunk in re.split(r"^(?=commit [0-9a-f]{40}$)", log, flags=re.MULTILINE):
         if chunk.strip():
-            found += scan_text(chunk, f"history:{chunk.split()[1][:12]}", extra)
+            body = "\n".join(line for line in chunk.splitlines() if not GIT_INDEX.match(line))
+            found += scan_text(body, f"history:{chunk.split()[1][:12]}", extra)
     return found

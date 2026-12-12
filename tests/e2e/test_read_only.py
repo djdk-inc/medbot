@@ -51,6 +51,9 @@ def test_fr22_read_only_booking_places_no_hold_and_queues_no_draft(tmp_path: Pat
     home = build_home(tmp_path / "home")
     calendar = tmp_path / "calendar.json"
     calendar.write_text(json.dumps({"events": []}) + "\n", encoding="utf-8")
+    offered = {"provider": "Bright Smile Dental", "service": "dental cleaning", "start": "2026-12-18T09:00"}
+    slots = tmp_path / "slots.json"
+    slots.write_text(json.dumps({"slots": [{**offered, "end": "2026-12-18T10:00"}]}) + "\n", encoding="utf-8")
     before = snapshot(tmp_path)
     done = read_only(
         home,
@@ -70,6 +73,8 @@ def test_fr22_read_only_booking_places_no_hold_and_queues_no_draft(tmp_path: Pat
         str(tmp_path / "traces.jsonl"),
         "--calendar",
         str(calendar),
+        "--slots",
+        str(slots),
     )
     assert done.returncode == 0, done.stderr
     assert snapshot(tmp_path) == before
