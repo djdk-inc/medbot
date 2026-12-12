@@ -216,3 +216,11 @@ HOW TO USE THIS FILE
   allowed to write, and the summary would come out empty.
 - The flag is an environment variable so the judge subprocess and any child process inherit it.
 
+## The dry run reads the data home and names what it could not reach (2026-12-12)
+
+`src/python/medbot/dryrun.py`
+
+- A dry run that needed `--mail` and quietly skipped the live portal could not be the read-only check against real
+  data the owner asked for (2026-12-12). It now defaults to the home mailbox and the home's `cadences.jsonl`, and tries
+  the live portal. What it cannot reach is printed as `blocked` with the reason, because a silent skip reads as
+  "nothing to do".
