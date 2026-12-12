@@ -166,3 +166,22 @@ HOW TO USE THIS FILE
 - `tests/e2e/test_fr_register.py` kept its own FR-to-test map; with the node ids in `PRODUCT.md` that was a second home for the same set (directive 11), so it is gone. `tests/conformance/test_fr_coverage.py` only checked that some test file contained the string `FR-N`, which that map supplied; the acceptance test is the stronger check of the same thing (every shipped FR, fenced examples skipped), so it replaces it in `enforcement.toml`.
 - `goals/fsa-phase1.toml` dropped its prose `outcome` paragraph and `outcomes = ["FR-1", ...]`; its outcome is the node ids and the eval. `scripts/goal.py new` replaces `--outcome '<command>'` with `--test <node id>` and `--eval '<command>'`, and refuses a goal with neither; the checker runs exactly those plus the definition-of-done checks.
 - Proving the new flags found every rendered checker crashing with `NameError: json`: `render` wrote `json.loads(...)` into a template that does not import `json`, so "red first" was the crash, not the outcome. The config is now written as a Python literal.
+
+## medbot init builds the data home, not the user (2026-12-11)
+
+`src/python/medbot/cli.py`, `src/python/medbot/home.py`, `tests/e2e/test_init.py`
+
+- After phase 1 landed, no data home existed on the Mac, so medbot had never run on real data. Building it by hand meant reading PRODUCT.md section 1 for five paths. `medbot init` makes the skeleton from `docs/profile.example.toml` and prints what is left, all of it the user's: their own profile values, card exports, and the Gmail token (a login and a secret, so medbot never writes one).
+- It refuses a home that already has `profile.toml` instead of merging, so a second run can never overwrite edited values. `home_root()` is the path half of `resolve_home()`, so `init` honours `MEDBOT_HOME` and `data_home` the same way every other command does.
+
+## medbot phase 2: care beyond FSA (FR-11..FR-17)
+
+`src/python/medbot/{effects,mailbox,gcalendar,outbox,history,sheet,cadence,booking,portal,providers,directory,pickups,dryrun}.py`, `tests/phase2/`, `exam.py`, `examkit.py`, `samples.jsonl`, `fixtures.sh`
+
+- Asked for (2026-12-11): rescheduling, follow-up cadences (dental cleaning every few months), whether a provider offers a service, in-network status, a medical history Google Sheet, patient portal read and send (providers answer through portals, not email), and prescription pickup. `packet.md` holds FR-11..FR-17 and 44 oracles in `samples.jsonl`; `exam.py run` grades them and `tests/conformance/test_fr_acceptance.py` runs each `exam.py::ON` acceptance line.
+- The oracles were sharpened against read-only traces of the user's real mail, calendar, a Tebra portal and a Walgreens account; nothing was written. Portal mail arrives as contentless notifications, often through iCloud Hide My Email relays, so `mailbox.py` decodes a relay address back to the sender's domain and portal notifications are marked waiting instead of parsed. Real data stays out of the repo; fixtures are synthetic and `config/cleanse.toml` allows only the synthetic relay pattern.
+- Every write is an effect with a stable id (`effects.py`), so a rerun returns AlreadyApplied, never a second hold, draft or sheet row. Booking and portal sends stop at a draft in the outbox until approved; medbot never emails, phones or invites a provider.
+- Google auth: a token file under `secrets/` wins; otherwise `[google] auth = "gcloud"` in `profile.toml` uses `gcloud auth application-default print-access-token`. The user chose gcloud (2026-12-11). Portal sessions are to come from the user's signed-in Chrome; until that is wired the live portal returns Failed.
+- `medbot init` (FR-21, prepare = yes) was merged as the recommended default under the "logins, secrets and money" rule.
+- `examkit.py` copies the repo once per oracle. The first version copied `work/` (pytest's basetemp, `tests/conftest.py`) and built a venv into every copy and never removed them, which filled the disk (~200 GB). Copies now skip `work/` and `dist/`, reuse the running venv (`UV_PROJECT_ENVIRONMENT`, `UV_NO_SYNC`) and are removed at exit; a 44/44 run now leaves no copy behind.
+- `test_fr_acceptance.py` runs the exam once per pytest run, shared across xdist workers through a lock in `work/exam/`. Each worker running its own exam took the gate to 92 s against the 60 s budget in `budgets.toml`; one shared run takes it to 24 s.

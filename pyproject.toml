@@ -25,6 +25,7 @@ dev = [
     "zizmor",
     "lefthook",
     "pip-audit",
+    "inspect-ai>=0.3.297",
 ]
 
 [project.scripts]

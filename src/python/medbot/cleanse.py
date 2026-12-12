@@ -33,8 +33,14 @@ def allowed_email(local: str, domain: str) -> bool:
     config = settings()
     domains = cast(list[str], config["allowed_email_domains"])
     locals_ = cast(list[str], config["allowed_email_locals"])
+    patterns = cast(list[str], config.get("allowed_email_patterns", []))
     lowered = domain.lower()
-    return local.lower() in locals_ or any(lowered == d or lowered.endswith("." + d) for d in domains)
+    address = f"{local}@{domain}".lower()
+    return (
+        local.lower() in locals_
+        or any(lowered == d or lowered.endswith("." + d) for d in domains)
+        or any(re.fullmatch(pattern, address) for pattern in patterns)
+    )
 
 
 def scan_text(text: str, where: str, extra: list[str]) -> list[Finding]:

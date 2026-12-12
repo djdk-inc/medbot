@@ -1,13 +1,27 @@
 import json
+import shutil
 import sys
 from datetime import date
 from typing import Annotated, Any
 
 import typer
 
-from medbot import approvals, gmail, ledger, pipeline, report
+from medbot import (
+    approvals,
+    booking,
+    cadence,
+    dryrun,
+    gmail,
+    history,
+    ledger,
+    pickups,
+    pipeline,
+    portal,
+    providers,
+    report,
+)
 from medbot.cleanse import scan_repo
-from medbot.home import ROOT, MedbotError, config, load_profile, resolve_home
+from medbot.home import ROOT, MedbotError, config, home_root, load_profile, resolve_home
 from medbot.oracles import check_ledger
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
@@ -89,6 +103,29 @@ def cleanse() -> None:
     emit({"personal_items": [{"kind": f.kind, "where": f.where} for f in found]})
     if found:
         raise typer.Exit(1)
+
+
+@app.command()
+def init() -> None:
+    root = home_root()
+    if (root / "profile.toml").exists():
+        raise MedbotError(f"data home {root} already has a profile.toml; nothing was changed")
+    for name in ("charges", "mail", "secrets"):
+        (root / name).mkdir(parents=True, exist_ok=True)
+    (root / "secrets").chmod(0o700)
+    shutil.copyfile(ROOT / "docs" / "profile.example.toml", root / "profile.toml")
+    sys.stdout.write(
+        f"created {root}\n"
+        f"next: replace the sample values in {root / 'profile.toml'}\n"
+        f"next: put card or bank exports in {root / 'charges'} as date,amount,merchant,card_last4,txn_id\n"
+        f"next: put a Gmail read-only OAuth access token at {root / 'secrets' / 'gmail_token'}\n"
+        "then: medbot gmail-sync && medbot run\n"
+    )
+    emit({"home": str(root)})
+
+
+for module in (history, cadence, booking, portal, providers, pickups, dryrun):
+    module.register(app)
 
 
 def main() -> None:

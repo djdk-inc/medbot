@@ -12,3 +12,5 @@ dist/
 release/
 uv.lock.tmp
 .claude/settings.local.json
+draft*.md
+logs/

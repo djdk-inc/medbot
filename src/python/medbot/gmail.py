@@ -6,7 +6,7 @@ import urllib.request
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from medbot.home import Home, MedbotError
+from medbot.home import Home, access_token
 
 ADDRESS = re.compile(r"<([^>]+)>")
 
@@ -44,9 +44,7 @@ def to_message(raw: dict[str, Any]) -> dict[str, str]:
 
 
 def sync(home: Home, base_url: str, query: str) -> int:
-    if not home.gmail_token.exists():
-        raise MedbotError(f"NEEDS DAVID: Gmail login: put an OAuth access token at {home.gmail_token} (gmail_token)")
-    token = home.gmail_token.read_text(encoding="utf-8").strip()
+    token = access_token(home, home.gmail_token, "Gmail")
     known: set[str] = set()
     if home.mail.exists():
         known = {json.loads(line)["id"] for line in home.mail.read_text(encoding="utf-8").splitlines() if line.strip()}

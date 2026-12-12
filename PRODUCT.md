@@ -25,6 +25,9 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 
 - A missing data home or `profile.toml` stops the run with *"medbot: data home <path> has no profile.toml ..."*.
 - `docs/profile.example.toml` shows every `profile.toml` key with synthetic values.
+- `medbot init` creates the data home: `profile.toml` copied from the example, and empty `charges/`, `mail/` and
+  `secrets/` (mode 700). It never writes a token and refuses a home that already has a `profile.toml`:
+  *"medbot: data home <path> already has a profile.toml; nothing was changed"*. It prints the next steps.
 
 ## 2. A run
 
@@ -124,7 +127,7 @@ classified eligible.
 
 ## 10. Roadmap
 
-Not built yet: phase 2 form filling, phase 3 cadence scheduling on the calendar, phase 4 calls and email to
+Phase 2 (FR-11 to FR-17, `packet.md`): medical history sheet, follow-up cadences, booking drafts with calendar holds, patient portals and appointment mail, provider services and network status, prescription pickup, read-only dry run. Later: end-to-end automation that sends approved kinds of message without a per-message approval. Not built yet: form filling, calls and email to
 providers (packet decision D2), and submitting through the administrator's portal or API once its access is known.
 
 ---
@@ -234,3 +237,96 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/conformance/test_clean_separation.py::test_fr10_text_scan_flags_card_numbers_and_personal_email_but_not_synthetic_ones`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-10: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **Source:** development directive 15.
+
+### FR-11: Medical history sheet
+
+- **Outcome:** vaccines, prescriptions, dental records and physicals live in one Google Sheet, one row per record, in their own tabs; past medical calendar events are suggested as records.
+- **Acceptance:**
+  - `exam.py::O9`
+  - `exam.py::O10`
+  - `exam.py::O11`
+  - `exam.py::O27`
+  - `exam.py::O34`
+- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
+- **Source:** phase 2 packet (`packet.md`), 2026-12-11.
+
+### FR-12: Follow-up cadences and the due list
+
+- **Outcome:** each follow-up's next due date is known (a past confirmed visit counts), and every one due within 30 days with nothing on the calendar is listed.
+- **Acceptance:**
+  - `exam.py::O1`
+  - `exam.py::O2`
+  - `exam.py::O3`
+  - `exam.py::O4`
+  - `exam.py::O5`
+  - `exam.py::O6`
+  - `exam.py::O7`
+  - `exam.py::O8`
+  - `exam.py::O31`
+  - `exam.py::O32`
+  - `exam.py::O33`
+- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
+- **Source:** phase 2 packet (`packet.md`), 2026-12-11.
+
+### FR-13: Booking and rescheduling drafts with calendar holds
+
+- **Outcome:** a due follow-up gets a drafted request queued for approval and a tentative calendar hold; a move redrafts and moves the hold; medbot never emails, phones or invites a provider.
+- **Acceptance:**
+  - `exam.py::O17`
+  - `exam.py::O18`
+  - `exam.py::O20`
+  - `exam.py::O21`
+  - `exam.py::O22`
+  - `exam.py::O23`
+  - `exam.py::O24`
+  - `exam.py::O30`
+- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
+- **Source:** phase 2 packet (`packet.md`), 2026-12-11.
+
+### FR-14: Patient portals and appointment mail
+
+- **Outcome:** portal messages (Tebra first, then athenahealth) are read once each, relayed and contentless notifications are attributed and marked waiting, appointment mail becomes appointments, and a drafted message is sent once, only after approval; the user's session never leaks.
+- **Acceptance:**
+  - `exam.py::O19`
+  - `exam.py::O25`
+  - `exam.py::O26`
+  - `exam.py::O28`
+  - `exam.py::O29`
+  - `exam.py::O35`
+  - `exam.py::O36`
+- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
+- **Source:** phase 2 packet (`packet.md`), 2026-12-11.
+
+### FR-15: Provider services and network status
+
+- **Outcome:** for a provider and a service, medbot says whether the provider offers it (from its site) and whether it is in-network (from the insurer's public directory, unknown by default), naming each source.
+- **Acceptance:**
+  - `exam.py::O12`
+  - `exam.py::O13`
+  - `exam.py::O14`
+  - `exam.py::O15`
+  - `exam.py::O16`
+- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
+- **Source:** phase 2 packet (`packet.md`), 2026-12-11.
+
+### FR-16: Prescription pickup
+
+- **Outcome:** for each pharmacy, medbot says whether a prescription was sent, ordered (with its pickup time), ready or due for refill, and flags the last refill; a pharmacy with no mail is unknown.
+- **Acceptance:**
+  - `exam.py::O37`
+  - `exam.py::O38`
+  - `exam.py::O39`
+  - `exam.py::O40`
+  - `exam.py::O41`
+  - `exam.py::O42`
+  - `exam.py::O43`
+- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
+- **Source:** phase 2 packet (`packet.md`), 2026-12-11.
+
+### FR-17: Read-only dry run
+
+- **Outcome:** medbot can walk every read and plan step against live mail, calendar and portals while writing nothing, so real traces sharpen the oracles.
+- **Acceptance:**
+  - `exam.py::O44`
+- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
+- **Source:** phase 2 packet (`packet.md`), 2026-12-11.
