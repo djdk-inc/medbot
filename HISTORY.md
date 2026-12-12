@@ -166,3 +166,10 @@ HOW TO USE THIS FILE
 - `tests/e2e/test_fr_register.py` kept its own FR-to-test map; with the node ids in `PRODUCT.md` that was a second home for the same set (directive 11), so it is gone. `tests/conformance/test_fr_coverage.py` only checked that some test file contained the string `FR-N`, which that map supplied; the acceptance test is the stronger check of the same thing (every shipped FR, fenced examples skipped), so it replaces it in `enforcement.toml`.
 - `goals/fsa-phase1.toml` dropped its prose `outcome` paragraph and `outcomes = ["FR-1", ...]`; its outcome is the node ids and the eval. `scripts/goal.py new` replaces `--outcome '<command>'` with `--test <node id>` and `--eval '<command>'`, and refuses a goal with neither; the checker runs exactly those plus the definition-of-done checks.
 - Proving the new flags found every rendered checker crashing with `NameError: json`: `render` wrote `json.loads(...)` into a template that does not import `json`, so "red first" was the crash, not the outcome. The config is now written as a Python literal.
+
+## medbot init builds the data home, not the user (2026-12-11)
+
+`src/python/medbot/cli.py`, `src/python/medbot/home.py`, `tests/e2e/test_init.py`
+
+- After phase 1 landed, no data home existed on the Mac, so medbot had never run on real data. Building it by hand meant reading PRODUCT.md section 1 for five paths. `medbot init` makes the skeleton from `docs/profile.example.toml` and prints what is left, all of it the user's: their own profile values, card exports, and the Gmail token (a login and a secret, so medbot never writes one).
+- It refuses a home that already has `profile.toml` instead of merging, so a second run can never overwrite edited values. `home_root()` is the path half of `resolve_home()`, so `init` honours `MEDBOT_HOME` and `data_home` the same way every other command does.

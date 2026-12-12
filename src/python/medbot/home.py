@@ -102,9 +102,12 @@ def config() -> dict[str, Any]:
     return merged
 
 
+def home_root() -> Path:
+    return Path(os.environ.get("MEDBOT_HOME") or str(config()["data_home"])).expanduser()
+
+
 def resolve_home() -> Home:
-    raw = os.environ.get("MEDBOT_HOME") or str(config()["data_home"])
-    root = Path(raw).expanduser()
+    root = home_root()
     if not (root / "profile.toml").is_file():
         raise MedbotError(f"data home {root} has no profile.toml; set MEDBOT_HOME or data_home in {USER_CONFIG}")
     return Home(root)

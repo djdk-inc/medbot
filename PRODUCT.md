@@ -25,6 +25,9 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 
 - A missing data home or `profile.toml` stops the run with *"medbot: data home <path> has no profile.toml ..."*.
 - `docs/profile.example.toml` shows every `profile.toml` key with synthetic values.
+- `medbot init` creates the data home: `profile.toml` copied from the example, and empty `charges/`, `mail/` and
+  `secrets/` (mode 700). It never writes a token and refuses a home that already has a `profile.toml`:
+  *"medbot: data home <path> already has a profile.toml; nothing was changed"*. It prints the next steps.
 
 ## 2. A run
 
