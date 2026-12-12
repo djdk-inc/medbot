@@ -182,8 +182,8 @@ classified eligible. From `exam.py run`: 44/44 oracles pass on fixtures.
 
 On live services (found 2026-12-12 by reading the code and running it outside the fixtures):
 
-- FR-11: `history_sheet_id` is in no shipped config or example, so with it unset the live sheet calls go to an empty
-  spreadsheet id.
+- FR-11: `history_sheet_id` is in no shipped config or example. With it unset, `history show` stops with *"no history
+  sheet id configured"* and `history add` prints a Failed receipt that says only `MedbotError`.
 - FR-14: the live Tebra and athenahealth portals fail every read and send (*"has no public patient API; the stored
   session is not used"*). Only recorded portals work. The planned source is the user's signed-in Chrome session.
 - FR-15: the live directory has to answer JSON. An HTML directory page stops `provider-check` with a
