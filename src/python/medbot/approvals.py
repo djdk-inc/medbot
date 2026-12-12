@@ -16,6 +16,7 @@ def pending(home: Home) -> list[dict[str, Any]]:
         found.append(
             {
                 "draft_id": draft_id,
+                "claim_kind": draft.get("claim_kind", "fsa"),
                 "charge_ids": draft["charge_ids"],
                 "provider": draft["provider"],
                 "date_of_service": draft["date_of_service"],

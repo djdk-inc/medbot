@@ -34,6 +34,7 @@ class Message:
     sender: str
     subject: str
     body: str
+    attachments: tuple[dict[str, Any], ...] = ()
 
 
 def cents(text: str) -> int:
@@ -125,6 +126,7 @@ def read_messages(home: Home) -> list[Message]:
                 sender=str(raw.get("from", "")).lower(),
                 subject=str(raw.get("subject", "")),
                 body=str(raw.get("body", "")),
+                attachments=tuple(cast(list[dict[str, Any]], raw.get("attachments", []))),
             )
         )
     return messages

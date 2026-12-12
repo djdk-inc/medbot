@@ -9,6 +9,10 @@ runout_days = 90
 card_last4 = ["4242"]
 status_senders = ["claims@fsa.example.com"]
 
+[insurance]
+payer = "Example Health Plan"
+member_id = "SYN-0000"
+
 [[provider]]
 name = "Bright Smile Dental"
 category = "dental"

@@ -21,9 +21,10 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 
 | Path in the data home | What it holds | Written by |
 |---|---|---|
-| `profile.toml` | name, FSA administrator, plan year, run-out days, FSA card last 4, status-mail senders, providers | the user |
+| `profile.toml` | name, FSA administrator, optional insurance payer and member id, plan year, run-out days, FSA card last 4, status-mail senders, providers | the user |
 | `charges/*.csv` | card or bank exports: `date,amount,merchant,card_last4,txn_id` | the user, or an export |
-| `mail/messages.jsonl` | mail as `{id, date, from, subject, body}` | `medbot gmail-sync` |
+| `mail/messages.jsonl` | mail as `{id, date, from, subject, body, attachments}` | `medbot gmail-sync` |
+| `mail/attachments/<message>/` | each mail attachment's bytes, fetched once | `medbot gmail-sync` |
 | `secrets/gmail_token` | a Gmail OAuth access token (read-only scope) | the user |
 | `secrets/google_token` | a Google OAuth access token for Calendar and Sheets (optional, see below) | the user |
 | `secrets/portals/<portal>.json` | a patient portal session (`tebra`, `athenahealth`) | the user |
@@ -34,6 +35,8 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 
 - A missing data home or `profile.toml` stops the run with *"medbot: data home <path> has no profile.toml ..."*.
 - `docs/profile.example.toml` shows every `profile.toml` key with synthetic values.
+- `[insurance] payer` (and `member_id`) is optional. With a payer, a charge the provider did not bill to insurance
+  also gets an insurance claim (section 2). Without it, only FSA claims are drafted.
 - Google auth for Calendar and Sheets: `secrets/google_token` wins when present; otherwise `[google] auth = "gcloud"` in
   `profile.toml` uses `gcloud auth application-default print-access-token`. With neither, a Calendar or Sheets command
   stops with *"medbot: NEEDS DAVID: Google login: run `gcloud auth application-default login --scopes=...`"*.
@@ -50,7 +53,11 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 
 **`medbot run [--today YYYY-MM-DD]`** does, in this order:
 
-1. **Find.** A charge is a candidate when its merchant matches a provider in `profile.toml` (name or alias) or looks
+1. **Find.** A run first reads every mail attachment (PDF or image) once, inside the throwaway sandbox
+   (`medbot sandbox`, below): a text-layer PDF is read as text, a scan through OCR. Each readable attachment becomes a
+   document read exactly like a mail body. Charges come from the card exports and from email receipts; a card row and
+   a receipt with the same amount and merchant, dated within 3 days of each other, are one charge. A charge is a
+   candidate when its merchant matches a provider in `profile.toml` (name or alias) or looks
    medical (pharmacy, dental, clinic, optical, lab and similar). A charge on an FSA card is logged as
    `excluded_fsa_card` and never claimed. Every other charge, a grocery store for example, is ignored.
 2. **Classify.** A provider's category decides eligibility: dental, medical, vision, pharmacy, mental_health, lab and
@@ -58,17 +65,33 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 3. **Document.** The candidate is matched to an EOB (preferred) or an itemized receipt in mail from the same provider,
    with a date of service from 120 days before the charge to 7 days after it. The claimed amount is the EOB's patient
    responsibility, or the receipt's amount paid. No document, or a document whose amount differs from the charge, makes
-   the charge needs-user, with the reason.
+   the charge needs-user, with the reason. An attachment that cannot be read (truncated, garbage, empty or blank) and
+   that comes from mail naming the charge's provider, dated from 7 days before the charge to 120 days after it, makes
+   the charge needs-user with the reason `unreadable attachment <name>` and no draft: an amount is never guessed.
+   Labels tolerate OCR dropping spaces (`Date ofservice:`, `$ 180.00`).
 4. **Plan year.** A date of service outside the plan year, or a run after the plan year end plus the run-out days,
    makes the charge needs-user.
-5. **Draft and judge.** The claim is drafted (participant, administrator, provider, date of service, amount, expense
-   type, attachments). A runtime judge grades it in a separate process (section 4). A PASS writes an approval request.
-   A FAIL makes the charge needs-user with the judge's named defect.
-6. **Package.** Each draft the user approved is written to `outbox/<draft>/`: `claim.json` and each document as text.
-7. **Watch.** Status mail from the administrator's senders moves a packaged claim to submitted (claim received), paid
+5. **Draft and judge.** The claim is drafted (claim kind, participant, administrator, provider, date of service, amount,
+   expense type, attachments). A runtime judge grades it in a separate process (section 4). A PASS writes an approval
+   request. A FAIL makes the charge needs-user with the judge's named defect. Normally the only draft is the FSA claim.
+   When the EOB says `Provider billed insurance: no` (absent means yes) and the profile has an insurance payer, the
+   charge must equal the EOB's `Amount billed` (else needs-user, amount differs) and two drafts are made: an insurance
+   claim for the amount billed, to the payer, and an FSA claim for the patient responsibility, to the administrator.
+   Each is judged and approved on its own.
+6. **Package.** Each draft the user approved is written to `outbox/<draft>/`: `claim.json` (with `claim_kind` and
+   `payer`) and each document as text. Approving one draft packages only that one.
+7. **Watch.** Status mail from the administrator's senders moves a packaged or filed FSA claim to submitted (claim received), paid
    (approved or reimbursed, with the amount), denied, or needs-info. The claim is matched on amount and date of service.
 8. **Report.** `reports/latest.md` starts with the Metric line, then one line per open item.
 
+- **`medbot submit <draft> [--recorded DIR]`** files a packaged claim through the adapter for its kind: one for the FSA
+  administrator, one for the insurer. With `--recorded DIR` it writes `DIR/<adapter>/<draft>.json` (the claim plus a
+  confirmation) and logs a `filed` row. Submitting a filed draft again writes nothing and exits 0. A draft that is not
+  approved and packaged is refused: *"medbot: <draft> is not packaged; ..."*. Without `--recorded` it stops:
+  *"medbot: NEEDS DAVID: <payer> login: submitting to <payer> is the user's step"*, and nothing is written.
+- **`medbot sandbox read <file>`**, **`medbot sandbox open-link <url>`** and **`medbot sandbox render-cloud --site
+  <host>`** run one untrusted job (an attachment, a link, a rendered page) in its own throwaway sandbox with the network
+  open only to that site, and print the extracted data as one JSON line. The sandbox is destroyed after the job.
 - A run is idempotent: running again with no new charges or mail adds nothing to the ledger.
 - A charge the user declined, or a draft the user rejected, is never drafted again.
 - The run prints the report, then one JSON line: `{"unclaimed_fsa_usd_gt30d", "open_items", "violations", "report"}`.
@@ -77,7 +100,8 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 
 *"Unclaimed FSA $ (older than 30 days): $X.XX"* is the first line of every report. It sums the charges that are
 candidates, not on an FSA card, not ineligible, not declined, dated more than 30 days before the run, and not yet on a
-claim the administrator confirmed (submitted or paid, read from its status mail). A claim packaged but unconfirmed still
+FSA claim the administrator confirmed (submitted or paid, read from its status mail) or the user filed with
+`medbot submit`. An insurance claim never counts. A claim packaged but unconfirmed still
 counts: the metric reads the administrator, not medbot's own record. Target: $0.
 
 - `medbot metric [--today ...]` prints `{"unclaimed_fsa_usd_gt30d": X, "charges": [...]}`.
@@ -89,7 +113,7 @@ producer's reasoning, is refused with exit 2. It checks:
 
 | Oracle | Check |
 |---|---|
-| E3.1 | the claim amount equals the amount on the document, to the cent |
+| E3.1 | the claim amount equals the amount on the document for its claim kind, to the cent: insurance claims the amount billed, FSA claims the patient responsibility or amount paid |
 | E4.1 | the category is eligible, and no document names an ineligible service (cosmetic, whitening, botox, gym, membership, late or missed-appointment fee, vitamins, supplements, hair removal, spa) |
 | EJ.D | every claim field is filled; each attachment's sha256 matches a document; the document's provider and date of service match the draft |
 
@@ -100,12 +124,14 @@ with the exact input, the output, and the judge's and producer's process ids, wh
 
 Claims are money, so nothing is packaged without the user's per-draft approval (packet decision D3).
 
-- `medbot pending [--json]` lists drafts waiting: id, provider, date of service, amount.
+- `medbot pending [--json]` lists every draft waiting, insurance and FSA: id, claim kind (in the JSON), provider, date
+  of service, amount.
 - `pending` and `check` print one human line per item, then one JSON line; `--json` prints only the JSON line.
 - `medbot approve <draft>` approves exactly that draft. An unknown draft, or one whose content changed after judging, is
   refused: *"medbot: no approval request open for <draft>"*.
 - `medbot decline <draft or charge>` rejects a draft (and declines its charges) or declines a needs-user charge.
-- Uploading the package to the administrator's portal is the user's step: it needs their login.
+- Uploading the package to the administrator's or insurer's portal is the user's step: it needs their login. `medbot
+  submit` records it (section 2).
 
 ## 6. Ledger self-check
 
@@ -113,9 +139,9 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
 
 | Oracle | Rule |
 |---|---|
-| E1.1 | every packaged, submitted or paid row has an earlier `approved` row for the same draft hash |
+| E1.1 | every packaged, submitted, filed or paid row has an earlier `approved` row for the same draft hash |
 | E1.2 | every approval request has an earlier `judge_pass` row for the same draft hash |
-| E2.1 | no charge is on two submitted claims, and no claimed charge is drafted again |
+| E2.1 | per claim kind (a row with no kind is `fsa`): no charge is on two submitted, filed or paid claims, and no claimed charge is drafted again for that kind. One insurance claim and one FSA claim on a charge are fine |
 | E2.2 | no charge paid on the FSA card is drafted |
 
 ## 7. Gmail sync
@@ -123,6 +149,9 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
 `medbot gmail-sync` reads mail matching `gmail_query` (config) through the Gmail API with the token in
 `secrets/gmail_token`, and appends each new message's plain text to `mail/messages.jsonl`, once per message id. With no
 token it stops: *"medbot: NEEDS DAVID: Gmail login: put an OAuth access token at ... (gmail_token)"*.
+
+Each attachment is fetched once per message id and kept under `mail/attachments/<message>/`; its name and path go on
+the message's `attachments` list.
 
 ## 8. Phase 2: care beyond FSA
 

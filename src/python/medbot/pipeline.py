@@ -7,16 +7,18 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from medbot import ledger, readonly
+from medbot import attachments, ledger, readonly
 from medbot.eligibility import classify, looks_medical
-from medbot.extract import Document, extract
+from medbot.extract import Document, extract, unreadable
 from medbot.home import ROOT, Home, Profile, load_profile
 from medbot.ledger import Row
 from medbot.reconcile import anchor, reconcile
-from medbot.sources import Charge, normalize, provider_for, read_charges, read_messages
+from medbot.sources import Charge, Message, merchant_key, normalize, provider_for, read_charges, read_messages
 
 SERVICE_WINDOW_BEFORE = timedelta(days=120)
 SERVICE_WINDOW_AFTER = timedelta(days=7)
+UNREADABLE_BEFORE = timedelta(days=7)
+UNREADABLE_AFTER = timedelta(days=120)
 JUDGE_ORACLES = ["E3.1", "E4.1", "EJ.D"]
 
 
@@ -29,6 +31,16 @@ class Context:
     documents: list[Document]
 
 
+def unbilled(profile: Profile, doc: Document) -> bool:
+    return (
+        doc.kind == "eob" and not doc.provider_billed and bool(profile.insurance_payer) and doc.billed_cents is not None
+    )
+
+
+def charged_amount(profile: Profile, doc: Document) -> int | None:
+    return doc.billed_cents if unbilled(profile, doc) else doc.amount_cents
+
+
 def documents_for(context: Context, charge: Charge, provider: str | None) -> list[Document]:
     earliest = charge.day - SERVICE_WINDOW_BEFORE
     latest = charge.day + SERVICE_WINDOW_AFTER
@@ -39,11 +51,28 @@ def documents_for(context: Context, charge: Charge, provider: str | None) -> lis
         if not earliest <= doc.service_day <= latest:
             continue
         same_provider = provider is not None and normalize(str(doc.provider)) == normalize(provider)
-        unknown_provider_same_amount = provider is None and doc.amount_cents == charge.amount_cents
+        unknown_provider_same_amount = provider is None and charged_amount(context.profile, doc) == charge.amount_cents
         if same_provider or unknown_provider_same_amount:
             found.append(doc)
-    found.sort(key=lambda doc: (doc.amount_cents != charge.amount_cents, doc.kind != "eob"))
+    found.sort(key=lambda doc: (charged_amount(context.profile, doc) != charge.amount_cents, doc.kind != "eob"))
     return found
+
+
+def unreadable_for(context: Context, charge: Charge, provider: str | None) -> list[Document]:
+    names = [merchant_key(charge.merchant)]
+    for known in context.profile.providers:
+        if known.name == provider:
+            names = [known.name, *known.aliases]
+    keys = [key for key in (normalize(name) for name in names) if key]
+    earliest = charge.day - UNREADABLE_BEFORE
+    latest = charge.day + UNREADABLE_AFTER
+    return [
+        doc
+        for doc in context.documents
+        if doc.kind == "unreadable"
+        and earliest <= doc.received <= latest
+        and any(key in normalize(doc.text) for key in keys)
+    ]
 
 
 def claimable(profile: Profile, service: date, today: date) -> bool:
@@ -51,15 +80,17 @@ def claimable(profile: Profile, service: date, today: date) -> bool:
     return in_year and today <= profile.plan_year_end + timedelta(days=profile.runout_days)
 
 
-def build_draft(context: Context, charge: Charge, provider: str, category: str, doc: Document) -> Row:
+def build_draft(context: Context, charge: Charge, provider: str, category: str, doc: Document, kind: str) -> Row:
+    insurance = kind == "insurance"
     body: Row = {
+        "claim_kind": kind,
         "charge_ids": [charge.charge_id],
         "provider": provider,
         "category": category,
         "date_of_service": str(doc.service_day),
-        "amount_cents": doc.amount_cents,
+        "amount_cents": doc.billed_cents if insurance else doc.amount_cents,
         "participant": context.profile.person,
-        "administrator": context.profile.administrator,
+        "administrator": context.profile.insurance_payer if insurance else context.profile.administrator,
         "attachments": [{"name": doc.name, "sha256": doc.sha256, "kind": doc.kind}],
     }
     draft_hash = ledger.digest(body)
@@ -96,7 +127,12 @@ def run_judge(context: Context, draft: Row, doc: Document) -> dict[str, Any]:
 
 
 def judged_rows(context: Context, draft: Row, doc: Document, charge: Charge) -> list[Row]:
-    head = {"draft_id": draft["draft_id"], "draft_hash": draft["draft_hash"], "charge_ids": draft["charge_ids"]}
+    head = {
+        "draft_id": draft["draft_id"],
+        "draft_hash": draft["draft_hash"],
+        "charge_ids": draft["charge_ids"],
+        "claim_kind": draft["claim_kind"],
+    }
     rows: list[Row] = [{**head, "event": "drafted", "amount_cents": draft["amount_cents"]}]
     verdict = run_judge(context, draft, doc)
     if verdict.get("verdict") == "PASS":
@@ -129,23 +165,32 @@ def evaluate(context: Context, charge: Charge, drafted: set[str]) -> list[Row]:
                 "reason": "eligibility unknown: not a known provider",
             }
         ]
+    matching = [doc for doc in docs if charged_amount(context.profile, doc) == charge.amount_cents]
+    lost = unreadable_for(context, charge, provider)
+    if not matching and lost:
+        reason = f"unreadable attachment {lost[0].attachment}"
+        return [{"charge_id": charge.charge_id, "event": "needs_user", "reason": reason}]
     if not docs:
         reason = "no documentation (EOB or itemized receipt) found in mail"
         return [{"charge_id": charge.charge_id, "event": "needs_user", "reason": reason}]
     doc = docs[0]
-    if doc.amount_cents != charge.amount_cents:
-        reason = (
-            f"amount differs: charge ${charge.amount_cents / 100:.2f}, documented ${(doc.amount_cents or 0) / 100:.2f}"
-        )
+    if charged_amount(context.profile, doc) != charge.amount_cents:
+        documented = charged_amount(context.profile, doc) or 0
+        reason = f"amount differs: charge ${charge.amount_cents / 100:.2f}, documented ${documented / 100:.2f}"
         return [{"charge_id": charge.charge_id, "event": "needs_user", "reason": reason}]
     service = doc.service_day or charge.day
     if not claimable(context.profile, service, context.today):
         reason = f"date of service {service} is outside the claimable plan year"
         return [{"charge_id": charge.charge_id, "event": "needs_user", "reason": reason}]
-    draft = build_draft(context, charge, provider or doc.provider or charge.merchant, category or "pharmacy", doc)
-    if draft["draft_hash"] in drafted:
-        return []
-    return judged_rows(context, draft, doc, charge)
+    kinds = ["insurance", "fsa"] if unbilled(context.profile, doc) else ["fsa"]
+    rows: list[Row] = []
+    for kind in kinds:
+        draft = build_draft(
+            context, charge, provider or doc.provider or charge.merchant, category or "pharmacy", doc, kind
+        )
+        if draft["draft_hash"] not in drafted:
+            rows.extend(judged_rows(context, draft, doc, charge))
+    return [*(r for r in rows if r["event"] != "needs_user"), *(r for r in rows if r["event"] == "needs_user")]
 
 
 def find(context: Context, rows: list[Row]) -> list[Row]:
@@ -198,6 +243,8 @@ def package(context: Context, rows: list[Row]) -> list[Row]:
             names.append(doc.name)
         claim = {
             "draft_id": draft_id,
+            "claim_kind": draft.get("claim_kind", "fsa"),
+            "payer": draft["administrator"],
             "administrator": draft["administrator"],
             "participant": draft["participant"],
             "provider": draft["provider"],
@@ -208,6 +255,7 @@ def package(context: Context, rows: list[Row]) -> list[Row]:
         }
         (folder / "claim.json").write_text(json.dumps(claim, indent=2) + "\n", encoding="utf-8")
         head = {"draft_id": draft_id, "draft_hash": draft_hash, "charge_ids": row["charge_ids"]}
+        head["claim_kind"] = draft.get("claim_kind", "fsa")
         new.append({**head, "event": "packaged", "outbox": str(folder)})
     return new
 
@@ -219,7 +267,7 @@ def watch(context: Context, rows: list[Row]) -> list[Row]:
         if row.get("event") == "drafted":
             drafts[str(row["draft_id"])] = row
     states = ledger.draft_status(rows)
-    open_states = {"packaged", "submitted", "needs_info"}
+    open_states = {"packaged", "filed", "submitted", "needs_info"}
     new: list[Row] = []
     for doc in context.documents:
         if doc.kind != "status" or doc.status is None or doc.message_id in consumed:
@@ -228,12 +276,15 @@ def watch(context: Context, rows: list[Row]) -> list[Row]:
             if state.get("event") not in open_states:
                 continue
             draft = drafts[draft_id]
+            if ledger.claim_kind(draft) != "fsa":
+                continue
             if doc.amount_cents is not None and doc.amount_cents != draft.get("amount_cents"):
                 continue
             approval = json.loads((context.home.approvals / f"{draft_id}.json").read_text(encoding="utf-8"))
             if doc.service_day is not None and str(doc.service_day) != approval["date_of_service"]:
                 continue
             head = {"draft_id": draft_id, "draft_hash": draft["draft_hash"], "charge_ids": draft["charge_ids"]}
+            head["claim_kind"] = "fsa"
             event: Row = {**head, "event": doc.status, "message_id": doc.message_id, "day": str(doc.received)}
             if doc.status == "paid":
                 event["amount_cents"] = doc.amount_cents
@@ -243,14 +294,28 @@ def watch(context: Context, rows: list[Row]) -> list[Row]:
     return new
 
 
+def read_documents(profile: Profile, messages: list[Message], home: Home, run_dir: Path) -> list[Document]:
+    documents: list[Document] = []
+    for message in messages:
+        body = extract(message, profile.status_senders)
+        if body is not None:
+            documents.append(body)
+        for item in message.attachments:
+            read = attachments.read(home.mail.parent, item, run_dir / "sandbox.jsonl")
+            found = None if read.text is None else extract(message, profile.status_senders, read.name, read.text)
+            if read.text is None:
+                documents.append(unreadable(message, read.name))
+            elif found is not None:
+                documents.append(found)
+    return documents
+
+
 def run(home: Home, today: date) -> tuple[Path, list[Row]]:
     profile = load_profile(home)
     run_dir = home.runs / datetime.now().strftime("%Y%m%dT%H%M%S%f")
     if readonly.allow("run_dir", str(run_dir)):
         run_dir.mkdir(parents=True, exist_ok=True)
-    documents = [
-        doc for doc in (extract(message, profile.status_senders) for message in read_messages(home)) if doc is not None
-    ]
+    documents = read_documents(profile, read_messages(home), home, run_dir)
     context = Context(home, profile, today, run_dir, documents)
     rows = ledger.read(home.ledger)
     for step in (find, package, watch):

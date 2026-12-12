@@ -4,7 +4,7 @@ import sys
 from typing import Any, cast
 
 from medbot.eligibility import ELIGIBLE_CATEGORIES, ineligible_services
-from medbot.extract import EOB_AMOUNT, PROVIDER, RECEIPT_AMOUNT, first, service_day
+from medbot.extract import BILLED_AMOUNT, EOB_AMOUNT, PROVIDER, RECEIPT_AMOUNT, first, service_day
 from medbot.sources import cents
 
 ALLOWED_INPUT = frozenset({"draft", "documents", "oracles"})
@@ -18,8 +18,11 @@ def dollars(amount: int | None) -> str:
     return "none" if amount is None else f"{amount / 100:.2f}"
 
 
-def documented(text: str) -> int | None:
-    found = first(EOB_AMOUNT, text) or first(RECEIPT_AMOUNT, text)
+def documented(text: str, claim_kind: str) -> int | None:
+    if claim_kind == "insurance":
+        found = first(BILLED_AMOUNT, text)
+    else:
+        found = first(EOB_AMOUNT, text) or first(RECEIPT_AMOUNT, text)
     return cents(found) if found else None
 
 
@@ -54,7 +57,8 @@ def check_complete(draft: dict[str, Any], documents: list[dict[str, Any]]) -> li
 
 
 def check_amount(draft: dict[str, Any], documents: list[dict[str, Any]]) -> list[Defect]:
-    amounts = [documented(str(doc["text"])) for doc in documents]
+    kind = str(draft.get("claim_kind", "fsa"))
+    amounts = [documented(str(doc["text"]), kind) for doc in documents]
     known = [amount for amount in amounts if amount is not None]
     claimed = int(draft.get("amount_cents") or 0)
     if not known:

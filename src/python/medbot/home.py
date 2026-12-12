@@ -58,6 +58,8 @@ class Profile:
     fsa_cards: frozenset[str]
     status_senders: frozenset[str]
     providers: tuple[Provider, ...]
+    insurance_payer: str = ""
+    member_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -136,6 +138,7 @@ def load_profile(home: Home) -> Profile:
     data = read_toml(home.profile_path)
     person = cast(dict[str, Any], data.get("person", {}))
     fsa = cast(dict[str, Any], data["fsa"])
+    insurance = cast(dict[str, Any], data.get("insurance", {}))
     providers = tuple(
         Provider(
             name=str(item["name"]),
@@ -153,6 +156,8 @@ def load_profile(home: Home) -> Profile:
         fsa_cards=frozenset(str(card) for card in cast(list[Any], fsa.get("card_last4", []))),
         status_senders=frozenset(str(s).lower() for s in cast(list[Any], fsa.get("status_senders", []))),
         providers=providers,
+        insurance_payer=str(insurance.get("payer", "")),
+        member_id=str(insurance.get("member_id", "")),
     )
 
 

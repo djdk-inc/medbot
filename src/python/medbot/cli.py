@@ -15,6 +15,7 @@ from medbot import (
     history,
     ledger,
     live,
+    payers,
     pickups,
     pipeline,
     portal,
@@ -132,7 +133,7 @@ def init() -> None:
     emit({"home": str(root)})
 
 
-for module in (history, cadence, booking, portal, providers, pickups, dryrun, slots, visits, live, sandbox):
+for module in (history, cadence, booking, portal, providers, pickups, dryrun, slots, visits, live, sandbox, payers):
     module.register(app)
 
 

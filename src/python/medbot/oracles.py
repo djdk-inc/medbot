@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 
-from medbot.ledger import Row, charge_ids
+from medbot.ledger import Row, charge_ids, claim_kind
+
+CLAIM_EVENTS = frozenset({"submitted", "filed", "paid"})
 
 
 @dataclass(frozen=True)
@@ -23,25 +25,26 @@ def needs_prior(rows: list[Row], later: frozenset[str], earlier: str, oracle: st
 
 
 def no_redraft(rows: list[Row]) -> list[Violation]:
-    closed: set[str] = set()
-    submitted: dict[str, str] = {}
+    closed: set[tuple[str, str]] = set()
+    claimed: dict[tuple[str, str], str] = {}
     found: list[Violation] = []
     for index, row in enumerate(rows):
         event = row.get("event")
-        charges = charge_ids(row)
+        kind = claim_kind(row)
+        keys = [(kind, charge) for charge in charge_ids(row)]
         if event == "drafted":
-            for charge in charges:
-                if charge in closed:
-                    found.append(Violation("E2.1", f"row {index}: {row.get('draft_id')} drafts claimed {charge}"))
-        if event == "submitted":
-            for charge in charges:
-                other = submitted.get(charge)
+            for key in keys:
+                if key in closed:
+                    found.append(Violation("E2.1", f"row {index}: {row.get('draft_id')} drafts claimed {key[1]}"))
+        if event in CLAIM_EVENTS:
+            for key in keys:
+                other = claimed.get(key)
                 if other is not None and other != str(row.get("draft_id")):
-                    found.append(Violation("E2.1", f"row {index}: {charge} submitted on {other} and {row['draft_id']}"))
-                submitted[charge] = str(row.get("draft_id"))
-                closed.add(charge)
+                    found.append(Violation("E2.1", f"row {index}: {key[1]} claimed on {other} and {row['draft_id']}"))
+                claimed[key] = str(row.get("draft_id"))
+                closed.add(key)
         if event == "excluded_fsa_card":
-            closed.update(charges)
+            closed.update((kind, charge) for kind in ("fsa", "insurance") for charge in charge_ids(row))
     return found
 
 
@@ -58,7 +61,7 @@ def no_fsa_card_draft(rows: list[Row]) -> list[Violation]:
 
 def check_ledger(rows: list[Row]) -> list[Violation]:
     return [
-        *needs_prior(rows, frozenset({"packaged", "submitted", "paid"}), "approved", "E1.1"),
+        *needs_prior(rows, frozenset({"packaged", "submitted", "filed", "paid"}), "approved", "E1.1"),
         *needs_prior(rows, frozenset({"approval_requested"}), "judge_pass", "E1.2"),
         *no_redraft(rows),
         *no_fsa_card_draft(rows),
