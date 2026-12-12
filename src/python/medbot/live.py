@@ -29,7 +29,7 @@ from medbot import (
 )
 from medbot.directory import PublicDirectory, RecordedDirectory
 from medbot.effects import read_jsonl
-from medbot.home import Home, MedbotError, access_token, config, home_root, load_profile
+from medbot.home import Home, MedbotError, Profile, access_token, config, home_root, load_profile
 from medbot.sheet import open_sheet
 
 NEEDS_DAVID = "NEEDS DAVID"
@@ -79,6 +79,12 @@ def fixture(context: Context, name: str) -> Path | None:
     return path
 
 
+def profile(context: Context) -> Profile:
+    if not context.home.profile_path.is_file():
+        raise MedbotError(f"{NEEDS_DAVID}: data home {context.home.root} has no profile.toml; run medbot init")
+    return load_profile(context.home)
+
+
 def require_mailbox(context: Context) -> None:
     if not context.home.mail.is_file():
         raise MedbotError(f"{NEEDS_DAVID}: mailbox: no mail at {context.home.mail}; run medbot gmail-sync")
@@ -91,7 +97,7 @@ def home_mail(context: Context) -> list[mailbox.Mail]:
 
 @step("FR-1", "find off-FSA charges")
 def read_charges(context: Context) -> None:
-    load_profile(context.home)
+    profile(context)
     sources.read_charges(context.home)
 
 
@@ -103,9 +109,9 @@ def read_documents(context: Context) -> None:
 
 @step("FR-3", "classify eligibility")
 def read_eligibility(context: Context) -> None:
-    profile = load_profile(context.home)
+    found_profile = profile(context)
     for charge in sources.read_charges(context.home):
-        found = pipeline.provider_for(profile, charge.merchant)
+        found = pipeline.provider_for(found_profile, charge.merchant)
         eligibility.classify(charge.merchant, found[1] if found else None)
 
 
@@ -116,9 +122,9 @@ def read_approvals(context: Context) -> None:
 
 @step("FR-6", "status mail")
 def read_status_mail(context: Context) -> None:
+    found_profile = profile(context)
     require_mailbox(context)
-    profile = load_profile(context.home)
-    [m for m in sources.read_messages(context.home) if m.sender in profile.status_senders]
+    [m for m in sources.read_messages(context.home) if m.sender in found_profile.status_senders]
 
 
 @step("FR-7", "metric")
@@ -189,14 +195,14 @@ def read_providers(context: Context) -> None:
     if not plan.exists():
         raise MedbotError(f"{NEEDS_DAVID}: plan: put plan.json with directory_url at {plan}")
     directory_url = providers.plan_directory(plan)
-    profile = load_profile(context.home)
+    found_profile = profile(context)
     recorded_directory = fixture(context, "directory.jsonl")
     directory = RecordedDirectory(recorded_directory) if recorded_directory is not None else PublicDirectory()
-    for provider in profile.providers:
+    for provider in found_profile.providers:
         directory.network(directory_url, provider.name)
     recorded_sites = fixture(context, "sites.jsonl")
     if recorded_sites is not None:
-        for provider in profile.providers:
+        for provider in found_profile.providers:
             providers.RecordedSites(recorded_sites, "no site").find(provider.name, "")
         return
     for row in read_jsonl(context.home.root / "sites.jsonl"):
@@ -210,9 +216,7 @@ def read_pickups(context: Context) -> None:
 
 @step("FR-21", "data home")
 def read_data_home(context: Context) -> None:
-    if not context.home.profile_path.is_file():
-        raise MedbotError(f"{NEEDS_DAVID}: data home {context.home.root} has no profile.toml; run medbot init")
-    load_profile(context.home)
+    profile(context)
     missing = [
         name
         for name, path in (("charges", context.home.charges), ("mail", context.home.mail.parent))

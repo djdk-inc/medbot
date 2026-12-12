@@ -176,6 +176,8 @@ def test_fr22_a_home_without_a_profile_still_reports_every_feature(tmp_path: Pat
     rows = by_fr(results(home)[0])
     assert sorted(rows) == sorted(live.REGISTRY)
     assert rows["FR-21"]["result"] == "fail" and "profile.toml" in str(rows["FR-21"]["failed"])
+    for fr in ("FR-1", "FR-3", "FR-6", "FR-15", "FR-21"):
+        assert "NEEDS DAVID" in str(rows[fr].get("needs_david")) and "profile.toml" in str(rows[fr]["failed"]), rows[fr]
 
 
 def test_fr22_a_missing_stand_in_fails_its_feature_and_names_the_file(tmp_path: Path) -> None:
