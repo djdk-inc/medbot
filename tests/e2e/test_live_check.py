@@ -200,18 +200,18 @@ def test_fr22_a_missing_mailbox_fails_the_features_that_read_mail(tmp_path: Path
     assert rows["FR-1"]["result"] == "pass"
 
 
-@pytest.mark.parametrize("bad", ["2026-13-45", "tomorrow", "../../escape"])
-def test_fr22_a_bad_date_is_a_one_line_error_and_writes_nothing(tmp_path: Path, bad: str) -> None:
+def test_fr22_a_bad_date_is_a_one_line_error_and_writes_nothing(tmp_path: Path) -> None:
     home = make_home(tmp_path)
     before = snapshot(home)
     env = {**os.environ, "MEDBOT_HOME": str(home), "PYTHONPATH": str(ROOT / "src" / "python")}
-    done = subprocess.run(
-        [sys.executable, "-m", "medbot", "live-check", "--today", bad],
-        capture_output=True,
-        text=True,
-        env=env,
-        cwd=tmp_path,
-        check=False,
-    )
-    assert done.returncode == 1 and done.stderr.startswith("medbot: ") and "Traceback" not in done.stderr
+    for bad in ("2026-13-45", "tomorrow", "../../escape"):
+        done = subprocess.run(
+            [sys.executable, "-m", "medbot", "live-check", "--today", bad],
+            capture_output=True,
+            text=True,
+            env=env,
+            cwd=tmp_path,
+            check=False,
+        )
+        assert done.returncode == 1 and done.stderr.startswith("medbot: ") and "Traceback" not in done.stderr, bad
     assert snapshot(home) == before
