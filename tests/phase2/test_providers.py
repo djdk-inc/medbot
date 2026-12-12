@@ -114,3 +114,70 @@ def test_fr15_an_html_directory_page_is_unknown_not_a_crash(tmp_path: Path) -> N
         "network": "unknown",
         "network_source": page.as_uri(),
     }
+
+
+def site_check(tmp_path: Path, name: str, page_text: str) -> tuple[int, dict[str, str], str]:
+    directory = tmp_path / "directory.json"
+    directory.write_text(json.dumps([{"provider": "Bright Smile Dental", "network": "in_network"}]), encoding="utf-8")
+    (tmp_path / "plan.json").write_text(json.dumps({"directory_url": directory.as_uri()}), encoding="utf-8")
+    site = tmp_path / f"{name}.html"
+    site.write_text(f"<html><body>{page_text}</body></html>", encoding="utf-8")
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "medbot",
+            "provider-check",
+            "--provider",
+            "Bright Smile Dental",
+            "--service",
+            "dental cleaning",
+            "--plan",
+            str(tmp_path / "plan.json"),
+            "--site-url",
+            site.as_uri(),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    out: dict[str, str] = json.loads(done.stdout.splitlines()[-1]) if done.stdout.strip() else {}
+    return done.returncode, out, site.as_uri()
+
+
+UNCLEAR_PAGES = {
+    "hedged": "Call us to ask whether dental cleaning is available at your visit.",
+    "maybe": "Dental cleaning may be offered at some of our locations.",
+    "question": "Do we do dental cleaning? Contact the front desk.",
+    "silent": "Welcome to Bright Smile Dental. Parking is free and we are open on Saturdays.",
+    "soon": "Dental cleaning is coming soon.",
+}
+
+
+def test_fr30_a_page_that_is_unclear_about_the_service_is_skipped_with_its_source(tmp_path: Path) -> None:
+    for name, text in UNCLEAR_PAGES.items():
+        code, out, url = site_check(tmp_path, name, text)
+        assert code == 0, name
+        assert (out.get("offers"), out.get("skipped"), out.get("offers_source")) == ("skipped", "unclear", url), name
+        assert out.get("network") == "in_network", name
+
+
+CLEAR_PAGES = {
+    "we offer": ("We offer dental cleaning, fillings and x-rays.", "offers"),
+    "service list": ("Our services: dental cleaning, whitening, fillings.", "offers"),
+    "negated": ("We do not offer dental cleaning; we are an orthodontics practice.", "does_not_offer"),
+    "no longer": ("We no longer offer dental cleaning.", "does_not_offer"),
+    "list without it": ("Our services: braces, retainers, aligners.", "does_not_offer"),
+}
+
+
+def test_fr30_pages_that_clearly_say_yes_or_no_keep_todays_answers(tmp_path: Path) -> None:
+    for name, (text, offers) in CLEAR_PAGES.items():
+        code, out, url = site_check(tmp_path, name.replace(" ", "-"), text)
+        assert code == 0, name
+        assert out == {
+            "offers": offers,
+            "offers_source": url,
+            "network": "in_network",
+            "network_source": (tmp_path / "directory.json").as_uri(),
+        }, name

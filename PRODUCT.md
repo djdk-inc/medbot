@@ -694,8 +694,15 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Outcome:** When an appointment's time passes, the user ends up with that visit counted as done and its next due date
   moved forward. When the user says it didn't happen, everything that followed from it is revoked and the visit is
   scheduled again.
-- **Acceptance:** pinned to node ids when built.
-- **Status:** queued
+- **Acceptance:**
+  - `tests/phase2/test_visits.py::test_fr27_an_appointment_whose_end_has_passed_counts_as_done_and_moves_next_due`
+  - `tests/phase2/test_visits.py::test_fr27_an_appointment_that_has_not_ended_before_today_does_not_count`
+  - `tests/phase2/test_visits.py::test_fr27_undo_revokes_everything_derived_and_queues_a_booking_draft`
+  - `tests/phase2/test_visits.py::test_fr27_rerunning_sync_adds_nothing`
+  - `tests/phase2/test_visits.py::test_fr27_rerunning_undo_adds_nothing_and_a_revoked_visit_stays_revoked`
+- **Status:** open (evals pinned, red; build in progress)
+- **PR:** none yet
+- **Eval:** the node ids under Acceptance
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12: proof that a visit happened is too hard to get.
 
@@ -705,8 +712,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Outcome:** When a follow-up is due or the user asks to move a visit, they end up choosing from the provider's open
   slots that are also free on their calendar before medbot books or moves it. Every booking waits for the user's
   approval for now; booking on its own comes later.
-- **Acceptance:** pinned to node ids when built.
-- **Status:** queued
+- **Acceptance:**
+  - `tests/phase2/test_slots.py::test_fr28_slots_lists_the_providers_open_slots_minus_calendar_overlaps`
+  - `tests/phase2/test_slots.py::test_fr28_book_refuses_a_time_outside_the_offered_slots_and_changes_nothing`
+  - `tests/phase2/test_slots.py::test_fr28_reschedule_refuses_a_time_outside_the_offered_slots_and_changes_nothing`
+  - `tests/phase2/test_slots.py::test_fr28_a_booking_from_an_offered_slot_is_a_draft_until_portal_approve`
+- **Status:** open (evals pinned, red; build in progress)
+- **PR:** none yet
+- **Eval:** the node ids under Acceptance
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
 
@@ -725,8 +738,12 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Workflow:** W4
 - **Outcome:** When a provider's page doesn't clearly say whether it offers a service, the user ends up with that
   provider skipped for that service.
-- **Acceptance:** pinned to node ids when built.
-- **Status:** queued
+- **Acceptance:**
+  - `tests/phase2/test_providers.py::test_fr30_a_page_that_is_unclear_about_the_service_is_skipped_with_its_source`
+  - `tests/phase2/test_providers.py::test_fr30_pages_that_clearly_say_yes_or_no_keep_todays_answers`
+- **Status:** open (evals pinned, red; build in progress)
+- **PR:** none yet
+- **Eval:** the node ids under Acceptance
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
 
@@ -766,7 +783,13 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Outcome:** When a record appears in any source (the calendar, an EOB, a visit email, or the medical records the user
   keeps in Google Drive), the user ends up with it in the history sheet without asking, and the sheet keeps hydrating
   itself continuously.
-- **Acceptance:** pinned to node ids when built.
-- **Status:** queued
+- **Acceptance:**
+  - `tests/phase2/test_history_sync.py::test_fr34_sync_writes_each_new_record_from_every_source_once_to_its_tab`
+  - `tests/phase2/test_history_sync.py::test_fr34_a_record_seen_in_several_sources_is_written_once`
+  - `tests/phase2/test_history_sync.py::test_fr34_a_rerun_adds_nothing`
+  - `tests/phase2/test_history_sync.py::test_fr34_the_sync_runs_as_a_scheduled_cloud_run_job_in_djdk_inc`
+- **Status:** open (evals pinned, red; build in progress)
+- **PR:** none yet
+- **Eval:** the node ids under Acceptance
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
