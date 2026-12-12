@@ -880,7 +880,11 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Workflow:** W3
 - **Outcome:** When a provider uses a patient portal, the user ends up with that portal on medbot's portal list. Tebra is
   the only active portal; each new portal is added to the list and built out when it comes up.
-- **Acceptance:** pinned to node ids when built.
+- **Acceptance:**
+  - `tests/phase2/test_portal_list.py::test_fr29_portal_list_has_tebra_as_the_only_active_portal`
+  - `tests/phase2/test_portal_list.py::test_fr29_a_profile_portal_not_on_the_list_is_reported_as_added_planned`
+  - `tests/phase2/test_portal_list.py::test_fr29_an_added_portal_stays_on_the_list_once`
+  - `tests/phase2/test_portal_list.py::test_fr29_a_portal_command_against_a_planned_portal_stops_and_changes_nothing`
 - **Status:** queued
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
@@ -904,7 +908,11 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Workflow:** W5
 - **Outcome:** When the user's prescription changes status, they end up with that status read from Walgreens, the only
   pharmacy for now: through a Walgreens API if one exists, otherwise by navigating the Walgreens app on the user's phone.
-- **Acceptance:** pinned to node ids when built.
+- **Acceptance:**
+  - `tests/phase2/test_rx.py::test_fr31_each_status_reads_with_its_date`
+  - `tests/phase2/test_rx.py::test_fr31_status_prints_one_line_per_prescription_then_a_json_line`
+  - `tests/phase2/test_rx.py::test_fr31_a_status_outside_the_four_stops`
+  - `tests/phase2/test_rx.py::test_fr31_the_live_backend_is_a_failed_receipt_not_a_crash`
 - **Status:** queued
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
@@ -913,7 +921,13 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 - **Workflow:** W5
 - **Outcome:** When a refill is ready but not picked up, the user ends up with a nudge to pick it up.
-- **Acceptance:** pinned to node ids when built.
+- **Acceptance:**
+  - `tests/phase2/test_rx.py::test_fr32_a_ready_refill_is_nudged_only_after_ready_nudge_days`
+  - `tests/phase2/test_rx.py::test_fr32_a_refill_not_waiting_at_the_counter_is_never_nudged`
+  - `tests/phase2/test_rx.py::test_fr32_once_picked_up_the_nudge_is_gone`
+  - `tests/phase2/test_rx.py::test_fr32_one_ready_refill_yields_one_nudge_in_the_due_list`
+  - `tests/phase2/test_rx.py::test_fr32_the_report_carries_one_nudge_line_per_ready_refill`
+  - `tests/phase2/test_rx.py::test_fr32_a_nudge_sends_nothing`
 - **Status:** queued
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
@@ -924,7 +938,18 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Outcome:** When a refill comes due, the user ends up with that month's prescription at the pharmacy and picked up:
   medbot messages the provider to send it to the pharmacy, verifies the pharmacy has it, nudges pickup and closes the
   loop once it is picked up. The message is a draft for the user's approval for now; it sends on its own later.
-- **Acceptance:** pinned to node ids when built.
+- **Acceptance:**
+  - `tests/phase2/test_refill.py::test_fr33_a_due_refill_drafts_one_portal_message_to_the_prescriber`
+  - `tests/phase2/test_refill.py::test_fr33_a_refill_not_yet_due_drafts_nothing`
+  - `tests/phase2/test_refill.py::test_fr33_the_draft_waits_for_approval`
+  - `tests/phase2/test_refill.py::test_fr33_approve_sends_the_draft_once`
+  - `tests/phase2/test_refill.py::test_fr33_one_draft_per_refill_cycle`
+  - `tests/phase2/test_refill.py::test_fr33_the_loop_advances_on_read_status`
+  - `tests/phase2/test_refill.py::test_fr33_a_status_from_before_the_cycle_does_not_advance_it`
+  - `tests/phase2/test_refill.py::test_fr33_a_ready_refill_left_too_long_is_nudged`
+  - `tests/phase2/test_refill.py::test_fr33_picked_up_closes_the_loop_with_one_ledger_row`
+  - `tests/phase2/test_refill.py::test_fr33_the_next_cycle_drafts_again_after_pickup`
+  - `tests/phase2/test_refill.py::test_fr33_a_rerun_adds_nothing`
 - **Status:** queued
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
