@@ -18,6 +18,7 @@ STATUS_AMOUNT = re.compile(
 @dataclass(frozen=True)
 class Document:
     message_id: str
+    subject: str
     received: date
     kind: str
     provider: str | None
@@ -81,6 +82,7 @@ def extract(message: Message, status_senders: frozenset[str]) -> Document | None
         return None
     return Document(
         message_id=message.id,
+        subject=message.subject,
         received=message.day,
         kind=kind,
         provider=first(PROVIDER, message.body),

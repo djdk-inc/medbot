@@ -7,8 +7,12 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any, cast
 
-from medbot.home import Home, MedbotError
+from medbot.home import Home, MedbotError, Profile
 
+PROCESSOR_PREFIX = re.compile(
+    r"^\s*(?:" + "|".join(re.escape(p) for p in ("SQ", "SQU", "TST", "SP", "PAYPAL", "PP", "CLV")) + r")\s*\*\s*",
+    re.IGNORECASE,
+)
 DATE_FORMATS = (re.compile(r"(\d{4})-(\d{2})-(\d{2})"), re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})"))
 
 
@@ -54,15 +58,40 @@ def normalize(text: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", text.upper())
 
 
-def charge_id(source: str, txn_id: str, day: date, amount_cents: int, merchant: str) -> str:
-    key = f"{source}\0{txn_id}" if txn_id else f"{source}\0{day}\0{amount_cents}\0{normalize(merchant)}"
-    return "C-" + hashlib.sha256(key.encode()).hexdigest()[:16]
+def merchant_key(merchant: str) -> str:
+    return normalize(PROCESSOR_PREFIX.sub("", merchant))
+
+
+def provider_for(profile: Profile, merchant: str) -> tuple[str, str] | None:
+    key = merchant_key(merchant)
+    for provider in profile.providers:
+        names = (provider.name, *provider.aliases)
+        if any(normalize(name) and normalize(name) in key for name in names):
+            return provider.name, provider.category
+    return None
+
+
+def same_merchant(profile: Profile, left: str, right: str) -> bool:
+    if merchant_key(left) == merchant_key(right):
+        return True
+    provider = provider_for(profile, left)
+    return provider is not None and provider == provider_for(profile, right)
+
+
+def stable_id(*parts: object) -> str:
+    return "C-" + hashlib.sha256("\0".join(str(part) for part in parts).encode()).hexdigest()[:16]
+
+
+def card_charge_id(txn_id: str, card_last4: str, day: date, amount_cents: int, merchant: str) -> str:
+    if txn_id:
+        return stable_id("card", txn_id, card_last4)
+    return stable_id("card", day, amount_cents, merchant_key(merchant), card_last4)
 
 
 def read_charges(home: Home) -> list[Charge]:
     if not home.charges.is_dir():
         raise MedbotError(f"no charges folder at {home.charges}")
-    charges: list[Charge] = []
+    charges: dict[str, Charge] = {}
     for path in sorted(home.charges.glob("*.csv")):
         with path.open(newline="", encoding="utf-8") as handle:
             for line in csv.DictReader(handle):
@@ -72,18 +101,10 @@ def read_charges(home: Home) -> list[Charge]:
                 amount = cents(line["amount"])
                 txn = (line.get("txn_id") or "").strip()
                 merchant = line["merchant"].strip()
-                charges.append(
-                    Charge(
-                        charge_id=charge_id(path.stem, txn, day, amount, merchant),
-                        source=path.stem,
-                        txn_id=txn,
-                        day=day,
-                        amount_cents=amount,
-                        merchant=merchant,
-                        card_last4=(line.get("card_last4") or "").strip(),
-                    )
-                )
-    return charges
+                last4 = (line.get("card_last4") or "").strip()
+                key = card_charge_id(txn, last4, day, amount, merchant)
+                charges.setdefault(key, Charge(key, path.stem, txn, day, amount, merchant, last4))
+    return list(charges.values())
 
 
 def read_messages(home: Home) -> list[Message]:

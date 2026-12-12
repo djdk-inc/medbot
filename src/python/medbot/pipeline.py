@@ -12,7 +12,8 @@ from medbot.eligibility import classify, looks_medical
 from medbot.extract import Document, extract
 from medbot.home import ROOT, Home, Profile, load_profile
 from medbot.ledger import Row
-from medbot.sources import Charge, normalize, read_charges, read_messages
+from medbot.reconcile import anchor, reconcile
+from medbot.sources import Charge, normalize, provider_for, read_charges, read_messages
 
 SERVICE_WINDOW_BEFORE = timedelta(days=120)
 SERVICE_WINDOW_AFTER = timedelta(days=7)
@@ -26,15 +27,6 @@ class Context:
     today: date
     run_dir: Path
     documents: list[Document]
-
-
-def provider_for(profile: Profile, merchant: str) -> tuple[str, str] | None:
-    key = normalize(merchant)
-    for provider in profile.providers:
-        names = (provider.name, *provider.aliases)
-        if any(normalize(name) and normalize(name) in key for name in names):
-            return provider.name, provider.category
-    return None
 
 
 def documents_for(context: Context, charge: Charge, provider: str | None) -> list[Document]:
@@ -160,7 +152,8 @@ def find(context: Context, rows: list[Row]) -> list[Row]:
     status = ledger.charge_status(rows)
     drafted = {str(row["draft_hash"]) for row in rows if row.get("event") == "drafted"}
     new: list[Row] = []
-    for charge in read_charges(context.home):
+    charges = anchor(context.profile, reconcile(context.profile, read_charges(context.home), context.documents), rows)
+    for charge in charges:
         is_provider = provider_for(context.profile, charge.merchant) is not None
         if not (is_provider or looks_medical(charge.merchant)):
             continue
