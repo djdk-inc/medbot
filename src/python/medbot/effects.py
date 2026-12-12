@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from medbot import readonly
+
 Result = Literal["Applied", "AlreadyApplied", "Failed"]
 
 
@@ -31,7 +33,7 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 
 def append_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
-    if not rows:
+    if not rows or not readonly.allow("append", str(path)):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as out:

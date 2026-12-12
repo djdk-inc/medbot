@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from medbot import ledger
+from medbot import ledger, readonly
 from medbot.home import Home, Profile
 from medbot.ledger import Row
 from medbot.oracles import check_ledger
@@ -75,14 +75,16 @@ def write(home: Home, profile: Profile, run_dir: Path, rows: list[Row], today: d
     if violations:
         lines += ["", "Ledger oracle violations:", *(f"- {v.oracle}: {v.evidence}" for v in violations)]
     text = "\n".join(lines) + "\n"
-    home.reports.mkdir(parents=True, exist_ok=True)
-    (home.reports / "latest.md").write_text(text, encoding="utf-8")
-    (run_dir / "report.md").write_text(text, encoding="utf-8")
     summary: dict[str, Any] = {
         "unclaimed_fsa_usd_gt30d": total / 100,
         "open_items": len(items),
         "violations": [v.oracle for v in violations],
         "report": str(home.reports / "latest.md"),
     }
+    if not readonly.allow("report", str(home.reports / "latest.md")):
+        return summary
+    home.reports.mkdir(parents=True, exist_ok=True)
+    (home.reports / "latest.md").write_text(text, encoding="utf-8")
+    (run_dir / "report.md").write_text(text, encoding="utf-8")
     (run_dir / "report.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary

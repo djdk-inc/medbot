@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Protocol, cast
 
+from medbot import readonly
 from medbot.home import access_token, resolve_home
 
 EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
@@ -76,6 +77,8 @@ class RecordedCalendar:
         return cast(list[dict[str, Any]], data.get("events", []))
 
     def save(self, events: list[dict[str, Any]]) -> None:
+        if not readonly.allow("calendar_write", str(self.path)):
+            return
         self.path.write_text(json.dumps({"events": events}) + "\n", encoding="utf-8")
 
     def events(self) -> list[Event]:
@@ -112,10 +115,14 @@ class LiveCalendar:
 
     def place_hold(self, event_id: str, service: str, provider: str, at: str) -> None:
         body = hold_event(event_id, service, provider, at)
+        if not readonly.allow("calendar_hold", f"{service} at {at}"):
+            return
         self.call("POST", EVENTS, {**{k: v for k, v in body.items() if k != "id"}, "end": body["start"]})
 
     def move_hold(self, event_id: str, at: str) -> None:
         window = {"start": {"dateTime": at}, "end": {"dateTime": at}}
+        if not readonly.allow("calendar_move", f"{event_id} to {at}"):
+            return
         self.call("PATCH", f"{EVENTS}/{urllib.parse.quote(event_id)}", window)
 
 

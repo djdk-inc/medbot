@@ -18,6 +18,7 @@ from medbot import (
     pipeline,
     portal,
     providers,
+    readonly,
     report,
 )
 from medbot.cleanse import scan_repo
@@ -41,7 +42,8 @@ def run(today: Annotated[str | None, typer.Option(help="Run as of this date (YYY
     as_of = day(today)
     run_dir, rows = pipeline.run(home, as_of)
     summary = report.write(home, load_profile(home), run_dir, rows, as_of)
-    sys.stdout.write((home.reports / "latest.md").read_text(encoding="utf-8"))
+    if not readonly.active():
+        sys.stdout.write((home.reports / "latest.md").read_text(encoding="utf-8"))
     emit(summary)
 
 
@@ -108,6 +110,8 @@ def cleanse() -> None:
 @app.command()
 def init() -> None:
     root = home_root()
+    if readonly.active():
+        raise MedbotError(f"read-only: init would create {root}; nothing was changed")
     if (root / "profile.toml").exists():
         raise MedbotError(f"data home {root} already has a profile.toml; nothing was changed")
     for name in ("charges", "mail", "secrets"):
@@ -134,3 +138,6 @@ def main() -> None:
     except MedbotError as error:
         sys.stderr.write(f"medbot: {error}\n")
         raise SystemExit(1) from error
+    finally:
+        if readonly.active():
+            emit({"read_only": True, "planned": readonly.planned()})

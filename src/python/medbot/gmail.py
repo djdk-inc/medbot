@@ -6,6 +6,7 @@ import urllib.request
 from datetime import UTC, datetime
 from typing import Any, cast
 
+from medbot import readonly
 from medbot.home import Home, access_token
 
 ADDRESS = re.compile(r"<([^>]+)>")
@@ -59,6 +60,8 @@ def sync(home: Home, base_url: str, query: str) -> int:
         if not page:
             break
     new = [to_message(fetch(f"{root}/{mid}?format=full", token)) for mid in ids if mid not in known]
+    if not readonly.allow("mail_append", str(home.mail)):
+        return len(new)
     home.mail.parent.mkdir(parents=True, exist_ok=True)
     with home.mail.open("a", encoding="utf-8") as handle:
         handle.write("".join(json.dumps(message) + "\n" for message in new))

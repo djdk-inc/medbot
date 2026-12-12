@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, cast
 
+from medbot import readonly
 from medbot.home import USER_CONFIG, MedbotError, access_token, config, resolve_home
 
 VALUES = "https://sheets.googleapis.com/v4/spreadsheets"
@@ -28,6 +29,8 @@ class RecordedSheet:
         return self.load().get(tab, [])
 
     def append(self, tab: str, row: list[str]) -> None:
+        if not readonly.allow("sheet_row", f"{self.path} {tab}"):
+            return
         tabs = self.load()
         tabs[tab] = [*tabs.get(tab, []), row]
         self.path.write_text(json.dumps({"tabs": tabs}) + "\n", encoding="utf-8")
@@ -56,6 +59,8 @@ class LiveSheet:
         return [[str(cell) for cell in row] for row in cast(list[list[object]], listing.get("values", []))]
 
     def append(self, tab: str, row: list[str]) -> None:
+        if not readonly.allow("sheet_row", tab):
+            return
         query = urllib.parse.urlencode({"valueInputOption": "RAW", "insertDataOption": "INSERT_ROWS"})
         self.call("POST", self.range_url(tab, f":append?{query}"), {"values": [row]})
 

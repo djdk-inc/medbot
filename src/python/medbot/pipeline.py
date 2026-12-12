@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from medbot import ledger
+from medbot import ledger, readonly
 from medbot.eligibility import classify, looks_medical
 from medbot.extract import Document, extract
 from medbot.home import ROOT, Home, Profile, load_profile
@@ -96,6 +96,8 @@ def run_judge(context: Context, draft: Row, doc: Document) -> dict[str, Any]:
     )
     record = {"input": payload, "output": verdict, "judge_pid": process.pid, "producer_pid": os.getpid()}
     path = context.run_dir / "judge" / f"{draft['draft_id']}.json"
+    if not readonly.allow("judge_record", str(path)):
+        return verdict
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return verdict
@@ -107,8 +109,9 @@ def judged_rows(context: Context, draft: Row, doc: Document, charge: Charge) -> 
     verdict = run_judge(context, draft, doc)
     if verdict.get("verdict") == "PASS":
         approval = context.home.approvals / f"{draft['draft_id']}.json"
-        approval.parent.mkdir(parents=True, exist_ok=True)
-        approval.write_text(json.dumps(draft, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        if readonly.allow("approval_request", str(approval)):
+            approval.parent.mkdir(parents=True, exist_ok=True)
+            approval.write_text(json.dumps(draft, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         rows.append({**head, "event": "judge_pass"})
         rows.append({**head, "event": "approval_requested", "amount_cents": draft["amount_cents"]})
         return rows
@@ -192,6 +195,8 @@ def package(context: Context, rows: list[Row]) -> list[Row]:
             continue
         draft: Row = json.loads((context.home.approvals / f"{draft_id}.json").read_text(encoding="utf-8"))
         folder = context.home.outbox / draft_id
+        if not readonly.allow("package_claim", str(folder)):
+            continue
         folder.mkdir(parents=True, exist_ok=True)
         names: list[str] = []
         for attachment in draft["attachments"]:
@@ -248,12 +253,15 @@ def watch(context: Context, rows: list[Row]) -> list[Row]:
 def run(home: Home, today: date) -> tuple[Path, list[Row]]:
     profile = load_profile(home)
     run_dir = home.runs / datetime.now().strftime("%Y%m%dT%H%M%S%f")
-    run_dir.mkdir(parents=True, exist_ok=True)
+    if readonly.allow("run_dir", str(run_dir)):
+        run_dir.mkdir(parents=True, exist_ok=True)
     documents = [
         doc for doc in (extract(message, profile.status_senders) for message in read_messages(home)) if doc is not None
     ]
     context = Context(home, profile, today, run_dir, documents)
+    rows = ledger.read(home.ledger)
     for step in (find, package, watch):
-        rows = ledger.read(home.ledger)
-        ledger.append(home.ledger, step(context, rows))
-    return run_dir, ledger.read(home.ledger)
+        new = step(context, rows)
+        ledger.append(home.ledger, new)
+        rows = [*rows, *new] if readonly.active() else ledger.read(home.ledger)
+    return run_dir, rows
