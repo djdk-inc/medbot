@@ -1,3 +1,4 @@
+import fcntl
 import functools
 import json
 import os
@@ -42,8 +43,7 @@ def run(args: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(args, cwd=ROOT, env=clean_env(), capture_output=True, text=True, check=False)
 
 
-@functools.cache
-def exam_results() -> dict[str, bool]:
+def run_exam() -> dict[str, bool]:
     env = {**clean_env(), "EXAM_JUDGE_MODEL": "offline/judge"}
     result = subprocess.run(
         [sys.executable, "exam.py", "run"], cwd=ROOT, env=env, capture_output=True, text=True, check=False
@@ -51,6 +51,21 @@ def exam_results() -> dict[str, bool]:
     lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
     assert lines, result.stdout[-2000:] + result.stderr[-2000:]
     return {str(key): bool(value) for key, value in json.loads(lines[-1]).items()}
+
+
+@functools.cache
+def exam_results() -> dict[str, bool]:
+    run_id = os.environ.get("PYTEST_XDIST_TESTRUNUID")
+    if not run_id:
+        return run_exam()
+    shared = ROOT / "work" / "exam"
+    shared.mkdir(parents=True, exist_ok=True)
+    saved = shared / f"{run_id}.json"
+    with (shared / f"{run_id}.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not saved.exists():
+            saved.write_text(json.dumps(run_exam()))
+        return {str(key): bool(value) for key, value in json.loads(saved.read_text()).items()}
 
 
 def test_every_shipped_fr_names_its_acceptance() -> None:
