@@ -185,3 +185,14 @@ HOW TO USE THIS FILE
 - `medbot init` (FR-21, prepare = yes) was merged as the recommended default under the "logins, secrets and money" rule.
 - `examkit.py` copies the repo once per oracle. The first version copied `work/` (pytest's basetemp, `tests/conftest.py`) and built a venv into every copy and never removed them, which filled the disk (~200 GB). Copies now skip `work/` and `dist/`, reuse the running venv (`UV_PROJECT_ENVIRONMENT`, `UV_NO_SYNC`) and are removed at exit; a 44/44 run now leaves no copy behind.
 - `test_fr_acceptance.py` runs the exam once per pytest run, shared across xdist workers through a lock in `work/exam/`. Each worker running its own exam took the gate to 92 s against the 60 s budget in `budgets.toml`; one shared run takes it to 24 s.
+
+## The history sheet id is a user setting (2026-12-12)
+
+`src/python/medbot/sheet.py`, `src/python/medbot/history.py`, `config/default.toml`
+
+- The live sheet read `history_sheet_id` from config, but no shipped config, example or doc named it, so `history add`
+  failed with a bare `MedbotError` and nothing said what to set. The id is the user's own sheet, so it stays in the user
+  config, outside the repo; `config/default.toml` ships the key empty so it is discoverable.
+- The check stays in `LiveSheet.call`, after the Google token is resolved, so a missing login is still reported first
+  (exam oracle O27).
+

@@ -38,7 +38,10 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
   `profile.toml` uses `gcloud auth application-default print-access-token`. With neither, a Calendar or Sheets command
   stops with *"medbot: NEEDS DAVID: Google login: run `gcloud auth application-default login --scopes=...`"*.
 - The medical history sheet is the spreadsheet named by `history_sheet_id` in the user config
-  (`~/.config/medbot/config.toml`).
+  (`~/.config/medbot/config.toml`; `config/default.toml` ships it empty). The sheet needs the tabs `vaccines`,
+  `prescriptions`, `dental records` and `physicals`. With the id unset, `history show` stops and `history add` prints a
+  Failed receipt, both saying *"NEEDS DAVID: history sheet: set history_sheet_id in ~/.config/medbot/config.toml to
+  the sheet's id"*.
 - `medbot init` creates the data home: `profile.toml` copied from the example, and empty `charges/`, `mail/` and
   `secrets/` (mode 700). It never writes a token and refuses a home that already has a `profile.toml`:
   *"medbot: data home <path> already has a profile.toml; nothing was changed"*. It prints the next steps.
@@ -182,8 +185,6 @@ classified eligible. From `exam.py run`: 44/44 oracles pass on fixtures.
 
 On live services (found 2026-12-12 by reading the code and running it outside the fixtures):
 
-- FR-11: `history_sheet_id` is in no shipped config or example. With it unset, `history show` stops with *"no history
-  sheet id configured"* and `history add` prints a Failed receipt that says only `MedbotError`.
 - FR-14: the live Tebra and athenahealth portals fail every read and send (*"has no public patient API; the stored
   session is not used"*). Only recorded portals work. The planned source is the user's signed-in Chrome session.
 - FR-15: the live directory has to answer JSON. An HTML directory page stops `provider-check` with a
@@ -348,8 +349,9 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O11`
   - `exam.py::O27`
   - `exam.py::O34`
+  - `tests/phase2/test_history.py::test_fr11_an_unset_sheet_id_names_the_setting_and_where_it_goes`
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run; blocked: `history_sheet_id` is unset (section 10)
+- **Live:** not run; needs `history_sheet_id` set on the user's machine (section 1)
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-12: Follow-up cadences and the due list

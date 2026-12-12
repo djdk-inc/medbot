@@ -7,6 +7,7 @@ import typer
 
 from medbot.effects import Receipt, append_jsonl, effect_id, emit, read_jsonl
 from medbot.gcalendar import Event, open_calendar
+from medbot.home import MedbotError
 from medbot.sheet import SheetStore, open_sheet
 
 TAB_FOR_KIND = {
@@ -79,7 +80,8 @@ def apply_record(store: SheetStore, record: Record) -> Outcome:
 
 
 def failed(error: Exception) -> Receipt:
-    return Receipt("Failed", expected="history row written", actual=type(error).__name__)
+    actual = str(error) if isinstance(error, MedbotError) else type(error).__name__
+    return Receipt("Failed", expected="history row written", actual=actual)
 
 
 def register(app: typer.Typer) -> None:

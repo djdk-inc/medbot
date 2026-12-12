@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, cast
 
-from medbot.home import MedbotError, access_token, config, resolve_home
+from medbot.home import USER_CONFIG, MedbotError, access_token, config, resolve_home
 
 VALUES = "https://sheets.googleapis.com/v4/spreadsheets"
 
@@ -40,7 +40,7 @@ class LiveSheet:
 
     def call(self, method: str, url: str, body: dict[str, object] | None = None) -> dict[str, object]:
         if not self.sheet_id:
-            raise MedbotError("no history sheet id configured (history_sheet_id)")
+            raise MedbotError(f"NEEDS DAVID: history sheet: set history_sheet_id in {USER_CONFIG} to the sheet's id")
         data = json.dumps(body).encode("utf-8") if body is not None else None
         headers = {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"}
         request = urllib.request.Request(url, data=data, method=method, headers=headers)

@@ -10,7 +10,9 @@ macOS or Linux, Python 3.12 and uv.
 2. Make the data home (default `~/DATA/medbot`, or set `MEDBOT_HOME`): copy `docs/profile.example.toml` to
    `profile.toml` there and fill it in; put card exports in `charges/*.csv`.
 3. For mail, put a Gmail read-only OAuth access token in `secrets/gmail_token`, then `uv run medbot gmail-sync`.
-4. `uv run medbot run`, then `uv run medbot pending` and `uv run medbot approve <draft>`.
+4. For the medical history sheet, put its id in `~/.config/medbot/config.toml` as `history_sheet_id = "..."`; the sheet
+   needs the tabs `vaccines`, `prescriptions`, `dental records` and `physicals`.
+5. `uv run medbot run`, then `uv run medbot pending` and `uv run medbot approve <draft>`.
 
 ## What it does
 
