@@ -639,7 +639,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 - **Workflow:** W8
 - **Outcome:** When the nightly live check runs, the user ends up with a pass or fail per feature, with what failed, from every read step of every workflow against their real Gmail, Calendar, history sheet, portals, provider sites and directory; every write is refused and the output stays under `runs/live/<date>/` in the data home.
-- **Acceptance:** pinned to node ids when built.
+- **Acceptance:**
+  - `tests/e2e/test_live_check.py::test_fr22_one_command_runs_every_read_step_with_read_only_forced`
+  - `tests/e2e/test_live_check.py::test_fr22_output_goes_only_under_runs_live_date_ending_in_one_summary`
+  - `tests/e2e/test_live_check.py::test_fr22_a_write_during_the_check_is_refused_and_fails_that_feature`
+  - `tests/e2e/test_live_check.py::test_fr22_a_missing_login_fails_only_that_feature_with_needs_david`
+  - `tests/conformance/test_live_registry.py::test_fr22_every_done_fr_has_a_read_step_or_a_stated_reason`
+  - `tests/e2e/test_live_check.py::test_fr22_a_fixture_run_says_so_never_passes_and_leaves_product_md_alone`
+  - `tests/e2e/test_live_check.py::test_fr22_the_nightly_run_is_a_command_of_the_root_app_with_no_schedule_in_the_repo`
 - **Status:** queued
 - **Live:** not run
 - **Source:** owner, 2026-12-12: tests on fixtures are not enough; it has to run against real logins, real portals and
