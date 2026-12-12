@@ -204,3 +204,15 @@ HOW TO USE THIS FILE
   with a traceback. Reading a provider name off an HTML page could not tell in-network from out-of-network, so a page
   that isn't JSON gives `unknown`, the default the product already promises, and the source is still named.
 
+## Read-only mode skips writes at the point of writing (2026-12-12)
+
+`src/python/medbot/readonly.py` and every module that writes
+
+- The owner asked (2026-12-12) for acceptance against real logins, portals and data that executes nothing. A flag
+  checked only at the command layer would miss writes buried in shared helpers (`append_jsonl`, `ledger.append`, the
+  judge record, approval files), so each write site asks `readonly.allow(kind, target)` and records what it would have
+  done instead. Live and recorded stand-ins are guarded alike, so tests prove the live path's behavior on files.
+- `pipeline.run` keeps the new rows in memory in read-only mode, because it otherwise re-reads the ledger it was not
+  allowed to write, and the summary would come out empty.
+- The flag is an environment variable so the judge subprocess and any child process inherit it.
+

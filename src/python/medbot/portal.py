@@ -7,7 +7,7 @@ from typing import Annotated, Any, Protocol, cast
 
 import typer
 
-from medbot import mailbox
+from medbot import mailbox, readonly
 from medbot.effects import Receipt, Result, append_jsonl, applied_ids, effect_id, emit, read_jsonl
 from medbot.home import MedbotError, resolve_home
 from medbot.outbox import Draft, drafts
@@ -76,6 +76,8 @@ class RecordedPortal:
         return cast(list[dict[str, Any]], load_recorded(self.path).get("sent", []))
 
     def send(self, draft: Draft) -> None:
+        if not readonly.allow("portal_send", f"{self.name} {draft.id}"):
+            return
         data = load_recorded(self.path)
         data["sent"] = [*self.sent(), {"id": draft.id, "to": draft.provider, "kind": draft.kind, "text": draft.text}]
         self.path.write_text(json.dumps(data) + "\n", encoding="utf-8")
@@ -99,7 +101,8 @@ class LivePortal:
         raise self.unavailable()
 
     def send(self, draft: Draft) -> None:
-        del draft
+        if not readonly.allow("portal_send", f"{self.name} {draft.id}"):
+            return
         raise self.unavailable()
 
 

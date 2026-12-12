@@ -5,6 +5,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
+from medbot import readonly
+
 Row = dict[str, Any]
 
 CHARGE_EVENTS = frozenset({"candidate", "excluded_fsa_card", "ineligible", "needs_user", "declined"})
@@ -43,7 +45,7 @@ def read(path: Path) -> list[Row]:
 
 def append(path: Path, rows: Iterable[Row]) -> None:
     stamped = [{"ts": datetime.now(UTC).isoformat(), **row} for row in rows]
-    if not stamped:
+    if not stamped or not readonly.allow("ledger_append", str(path)):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:

@@ -218,6 +218,12 @@ medbot works on the user's real accounts.
 - Read-only means every read hits the real service and every write is planned and printed, never executed: no calendar
   hold, sheet row, outbox draft, portal send, ledger row, approval or claim package. Code enforces it: in read-only mode
   every write path refuses (FR-22).
+- **Read-only mode.** With `MEDBOT_READ_ONLY=1`, any medbot command reads as usual and every write is skipped and
+  recorded instead: ledger rows, approvals, judge records, claim packages, reports, mail appends, traces, outbox drafts,
+  calendar holds and moves, sheet rows and portal sends, for live services and stand-in files alike. The command ends
+  with one more JSON line, `{"read_only": true, "planned": [{"would", "target"}, ...]}`. `medbot run` still prints its
+  summary, computed in memory; `medbot init` refuses: *"medbot: read-only: init would create <path>; nothing was
+  changed"*.
 - A live check keeps its output in the data home under `runs/live/<date>/`, never in this repo.
 - A **Live** line reads `not run`, `pass (YYYY-MM-DD)` or `fail (YYYY-MM-DD): <what failed>`, and may add what blocks
   the check.
