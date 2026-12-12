@@ -4,6 +4,7 @@ import re
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
+from pathlib import PurePosixPath
 from typing import Any, cast
 
 from medbot import readonly
@@ -27,6 +28,44 @@ def plain_text(part: dict[str, Any]) -> str | None:
         if found is not None:
             return found
     return None
+
+
+def attachment_parts(part: dict[str, Any]) -> list[dict[str, Any]]:
+    body = cast(dict[str, Any], part.get("body", {}))
+    found = [part] if part.get("filename") and body.get("attachmentId") else []
+    for child in cast(list[dict[str, Any]], part.get("parts", [])):
+        found += attachment_parts(child)
+    return found
+
+
+def safe_name(name: str, taken: set[str]) -> str:
+    base = PurePosixPath(name.replace("\\", "/")).name.strip().lstrip(".") or "attachment"
+    chosen = base
+    counter = 1
+    while chosen in taken:
+        counter += 1
+        chosen = f"{counter}-{base}"
+    taken.add(chosen)
+    return chosen
+
+
+def save_attachments(home: Home, root: str, token: str, raw: dict[str, Any]) -> list[dict[str, str]]:
+    message_id = re.sub(r"[^A-Za-z0-9_.-]", "_", str(raw["id"]))
+    taken: set[str] = set()
+    saved: list[dict[str, str]] = []
+    for part in attachment_parts(cast(dict[str, Any], raw["payload"])):
+        body = cast(dict[str, Any], part["body"])
+        fetched = fetch(f"{root}/{raw['id']}/attachments/{body['attachmentId']}", token)
+        data = str(fetched.get("data", ""))
+        content = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+        name = safe_name(str(part["filename"]), taken)
+        relative = f"attachments/{message_id}/{name}"
+        target = home.mail.parent / relative
+        if readonly.allow("mail_attachment", str(target)):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+        saved.append({"name": name, "mime_type": str(part.get("mimeType", "")), "path": relative})
+    return saved
 
 
 def to_message(raw: dict[str, Any]) -> dict[str, str]:
@@ -59,7 +98,16 @@ def sync(home: Home, base_url: str, query: str) -> int:
         page = str(listing.get("nextPageToken", ""))
         if not page:
             break
-    new = [to_message(fetch(f"{root}/{mid}?format=full", token)) for mid in ids if mid not in known]
+    new: list[dict[str, Any]] = []
+    for mid in ids:
+        if mid in known:
+            continue
+        raw = fetch(f"{root}/{mid}?format=full", token)
+        message: dict[str, Any] = dict(to_message(raw))
+        attachments = save_attachments(home, root, token, raw)
+        if attachments:
+            message["attachments"] = attachments
+        new.append(message)
     if not readonly.allow("mail_append", str(home.mail)):
         return len(new)
     home.mail.parent.mkdir(parents=True, exist_ok=True)

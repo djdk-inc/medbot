@@ -21,6 +21,7 @@ from medbot import (
     providers,
     readonly,
     report,
+    sandbox,
     slots,
     visits,
 )
@@ -131,7 +132,7 @@ def init() -> None:
     emit({"home": str(root)})
 
 
-for module in (history, cadence, booking, portal, providers, pickups, dryrun, slots, visits, live):
+for module in (history, cadence, booking, portal, providers, pickups, dryrun, slots, visits, live, sandbox):
     module.register(app)
 
 
