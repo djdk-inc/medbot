@@ -1,6 +1,8 @@
+import json
 import os
 import subprocess
 import tomllib
+import urllib.request
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -17,6 +19,7 @@ GOOGLE_SCOPES = ",".join(
         "https://www.googleapis.com/auth/gmail.readonly",
     ]
 )
+METADATA_TOKEN = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
 GCLOUD_TOKEN = ("gcloud", "auth", "application-default", "print-access-token")
 
 
@@ -99,6 +102,8 @@ def config() -> dict[str, Any]:
     merged = read_toml(DEFAULT_CONFIG)
     if USER_CONFIG.exists():
         merged.update(read_toml(USER_CONFIG))
+    if os.environ.get("MEDBOT_HISTORY_SHEET_ID"):
+        merged["history_sheet_id"] = os.environ["MEDBOT_HISTORY_SHEET_ID"]
     return merged
 
 
@@ -138,6 +143,8 @@ def load_profile(home: Home) -> Profile:
 
 
 def google_auth(home: Home) -> str:
+    if not home.profile_path.is_file():
+        return "token_file"
     google = cast(dict[str, Any], read_toml(home.profile_path).get("google", {}))
     return str(google.get("auth", "token_file"))
 
@@ -153,7 +160,18 @@ def gcloud_token() -> str:
     return done.stdout.strip()
 
 
+def metadata_token() -> str:
+    request = urllib.request.Request(METADATA_TOKEN, headers={"Metadata-Flavor": "Google"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return str(json.loads(response.read().decode("utf-8"))["access_token"])
+    except (OSError, ValueError, KeyError) as error:
+        raise MedbotError(f"NEEDS DAVID: Google login: metadata server unavailable ({type(error).__name__})") from None
+
+
 def access_token(home: Home, token_file: Path, label: str) -> str:
+    if os.environ.get("MEDBOT_GOOGLE_AUTH") == "metadata":
+        return metadata_token()
     if token_file.exists():
         return token_file.read_text(encoding="utf-8").strip()
     if google_auth(home) == "gcloud":

@@ -129,4 +129,27 @@ def register(app: typer.Typer) -> None:
             if found is not None:
                 emit({"kind": found.kind, "date": found.date, "provider": found.provider, "source": found.source})
 
+    @group.command("sync")
+    def sync(
+        today: Annotated[str | None, typer.Option()] = None,
+        calendar: Annotated[Path | None, typer.Option()] = None,
+        mail: Annotated[Path | None, typer.Option()] = None,
+        drive: Annotated[Path | None, typer.Option()] = None,
+        sheet: Annotated[Path | None, typer.Option()] = None,
+        trace: Annotated[Path, typer.Option()] = Path("traces.jsonl"),
+    ) -> None:
+        from medbot import historysync
+
+        as_of = date.fromisoformat(today) if today else date.today()
+        historysync.run(as_of, calendar, mail, drive, sheet, trace)
+
+    @group.command("schedule")
+    def schedule(out: Annotated[Path, typer.Option()]) -> None:
+        from medbot import cloudrun
+
+        job_path, scheduler_path, commands = cloudrun.render(out)
+        for command in commands:
+            typer.echo(command)
+        emit({"job": str(job_path), "scheduler": str(scheduler_path)})
+
     app.add_typer(group, name="history")

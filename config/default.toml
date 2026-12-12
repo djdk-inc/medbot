@@ -2,3 +2,13 @@ data_home = "~/DATA/medbot"
 gmail_base_url = "https://gmail.googleapis.com"
 history_sheet_id = ""
 gmail_query = "newer_than:400d (\"explanation of benefits\" OR receipt OR claim OR invoice OR statement OR pharmacy)"
+records_folder_id = ""
+
+[history_sync]
+project = "djdk-inc"
+region = "us-central1"
+job = "medbot-history-sync"
+schedule = "0 */6 * * *"
+time_zone = "America/Los_Angeles"
+image = "us-central1-docker.pkg.dev/djdk-inc/medbot/medbot:latest"
+service_account = "medbot-history@djdk-inc.iam.gserviceaccount.com"
