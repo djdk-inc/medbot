@@ -118,7 +118,7 @@ def test_files(root: Path) -> list[str]:
 def suite(files: list[str]) -> tuple[tuple[Step, ...], tuple[Step, ...]]:
     parallel = [f for f in files if not BUDGET.search(f)]
     serial = [f for f in files if BUDGET.search(f)]
-    steps = (Step("tests", (*PYTEST, *parallel)),) if parallel else ()
+    steps = (Step("tests", (*PYTEST, "-n", "auto", "--dist", "loadfile", *parallel)),) if parallel else ()
     after = (Step("budget-tests", (*PYTEST, *serial)),) if serial else ()
     return steps, after
 

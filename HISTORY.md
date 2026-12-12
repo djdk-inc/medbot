@@ -268,3 +268,35 @@ HOW TO USE THIS FILE
 - The nightly run belongs on the user's Mac (directive 33's exception: real logins and signed-in Chrome), as a command
   of the single root app (directive 32). Wiring the schedule is a Mac step, so no launchd or cron file ships here.
 
+## Lane A: reconciled charges, PDF and scanned EOBs, two claims, and a throwaway sandbox (FR-23..FR-26, 2026-12-12)
+
+`src/python/medbot/{reconcile,sources,extract,pipeline,judge,oracles,ledger,approvals,payers,gmail,attachments,sandbox,sandbox_worker,sandbox_cloud}.py`, `tests/e2e/test_{reconcile,attachments,claims,sandbox}.py`
+
+- Asked for at the workflow workshop (2026-12-12) so W1 runs end to end: a payment can show up as a card row, an
+  email receipt or both, EOBs arrive as PDFs and scans, and the user owes both an insurance claim and an FSA claim.
+- **One charge per payment (FR-23).** A card row's id no longer includes the export's file name, so a renamed or
+  overlapping export cannot create a second charge. Email receipts are charges too; a receipt and a card row merge when
+  amount and merchant (processor prefixes like `SQ *` stripped, profile aliases applied) agree within 3 days. Matching
+  is one-to-one, closest date first. Known ledger candidates are anchors, so a card row arriving after its receipt
+  reuses the receipt's charge instead of adding a second candidate. Existing data homes get new card-row ids; the
+  anchor maps them back to the old candidate when amount, merchant and date agree.
+- **Attachments are opened only in the sandbox (FR-24, FR-26).** `gmail-sync` fetches each attachment once, with the
+  new message, by GET only, and keeps the bytes under `mail/attachments/`. A run reads them through `sandbox.py`: a
+  fresh temp dir per job, a separate worker process whose sockets are refused except to a per-job allowlisting proxy
+  (attachments get no network at all), JSON back, the dir removed after. Each job is logged in
+  `runs/<run>/sandbox.jsonl`. OCR is rapidocr-onnxruntime: a pip dependency with bundled models, so it installs
+  through `uv.lock` on the Mac and in the cloud alike, where tesseract would need a system package outside the
+  toolchain. OCR drops spaces ("Date ofservice:"), so the label patterns allow optional whitespace. An unreadable
+  attachment makes the charge needs-user, naming the file, never a guessed amount.
+- **Insurance and FSA (FR-25).** An EOB that says the provider did not bill insurance yields two drafts, insurance
+  for the amount billed and FSA for the patient responsibility, each judged and approved on its own; absent that line
+  the provider is taken to have billed (the old one-claim behavior). `claim_kind` is part of the draft hash, E2.1 and
+  the Metric count claims per kind, and only FSA claims leave Unclaimed FSA $. `medbot submit` goes through one adapter
+  per payer; the recorded backend stands in for tests, and the live submit stays the user's step (it needs their login).
+- **Cloud sandbox.** `sandbox_cloud.render` defines the Cloud Run job in project djdk-inc: all egress through the VPC,
+  deny-all egress except to a Secure Web Proxy whose allowlist holds the one site. Deploying it needs GCP credentials,
+  so it is the owner's step; the test reads the rendered config.
+- The test step of the gate runs on xdist (`-n auto --dist loadfile`): the new end-to-end files pushed the
+  single-process run to 61 s, over `gate.full_seconds`; with xdist the full gate is 34 s.
+- The FR-10 history scan read git's `index <hash>..<hash> 100644` diff lines as card numbers whenever a 7-digit
+  abbreviated hash and the file mode passed Luhn, which depends on the clone. Those lines are dropped before the scan.
