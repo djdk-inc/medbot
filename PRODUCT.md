@@ -203,10 +203,13 @@ Parsing and scope:
 
 ## 11. Roadmap
 
-Phase 2 (FR-11 to FR-17, `packet.md`) is built on fixtures. Next: close the live gaps in section 10 and build the live
-read-only check (FR-22). Later: end-to-end automation that sends approved kinds of message without a per-message
-approval. Not built yet: form filling, calls and email to providers (packet decision D2), and submitting through the
-administrator's portal or API once its access is known.
+Phase 2 (FR-11 to FR-17, `packet.md`) is built on fixtures. Next: the queue from the workflow workshop of 2026-12-12,
+FR-22 to FR-34, mapped to the workflows in section 13: the nightly live read-only check (FR-22), reconciled charges and
+PDF EOBs feeding end-to-end insurance and FSA filing (FR-23 to FR-25), the throwaway sandbox for untrusted content
+(FR-26), visits that count as done and slot picking (FR-27, FR-28), the portal list (FR-29), skipping unclear providers
+(FR-30), Walgreens status, pickup nudges and the refill loop (FR-31 to FR-33), and a history sheet that keeps itself
+current (FR-34). Later: bookings and refill messages that go out without a per-message approval. Not built yet: form
+filling, and calls and email to providers (packet decision D2).
 
 ## 12. Acceptance against real services, read-only
 
@@ -230,6 +233,160 @@ medbot works on the user's real accounts.
 - A **Live** line reads `not run`, `pass (YYYY-MM-DD)` or `fail (YYYY-MM-DD): <what failed>`, and may add what blocks
   the check.
 
+## 13. User workflows
+
+Every FR belongs to one of the user workflows below (its **Workflow** line). Each diagram tags a step with the FRs that
+own it and labels each arrow with the data passed along it. Two FRs cut across every workflow: FR-10 (no personal data
+in the repo) and FR-26 (untrusted content is opened only in a throwaway sandbox).
+
+### W1: Get reimbursed by insurance and the FSA
+
+- **Starts:** the user pays for medical care with a non-FSA card.
+- **Ends:** the insurance claim and the FSA claim are both filed and paid, each charge once, and Unclaimed FSA $ reads $0.
+- **FRs:** FR-1 to FR-9, FR-23, FR-24, FR-25.
+
+```mermaid
+flowchart TD
+  pay(["User pays with a non-FSA card"]) --> card["Card export"]
+  pay --> rcpt["Email receipt"]
+  card -->|date, amount, merchant, card last 4| find["Find and reconcile charges<br/>FR-1, FR-23"]
+  rcpt -->|date, amount, merchant| find
+  gmail["Gmail"] -->|messages and attachments| sync["Sync mail<br/>FR-9"]
+  sync -->|text, PDFs, scans| read["Read EOBs and receipts in a sandbox<br/>FR-24, FR-26"]
+  find -->|one charge per payment| cls["Classify eligibility<br/>FR-3"]
+  cls -->|eligible charge| match["Match document and amount<br/>FR-2"]
+  read -->|provider, date of service, amounts| match
+  match -->|claim draft| judge["Blind judge<br/>FR-4"]
+  judge -->|FAIL and defects| user(["User"])
+  judge -->|PASS draft| approve["User approves the draft<br/>FR-5"]
+  approve -->|approved draft and documents| file["File the insurance and FSA claims<br/>FR-25"]
+  file -->|filed claims| watch["Watch status mail<br/>FR-6"]
+  watch -->|submitted, paid, denied, needs-info| report["Report and metric<br/>FR-7, FR-8"]
+  report -->|open items, Unclaimed FSA $| user
+```
+
+### W2: Keep up with checkups
+
+- **Starts:** a follow-up's interval runs out, or the user asks to move a visit.
+- **Ends:** the visit's time passes and it counts as done, which moves the next due date forward; if the user says it
+  didn't happen, what followed is revoked and the visit is retried.
+- **FRs:** FR-12, FR-13, FR-27, FR-28; uses W3 to send and W4 to choose the provider.
+
+```mermaid
+flowchart TD
+  cad["Cadences file"] -->|service, interval, last done| due["Next due and due list<br/>FR-12"]
+  cal["Google Calendar"] -->|past visits, holds, events| due
+  due -->|due service| prov["Provider check<br/>W4: FR-15, FR-30"]
+  move(["User asks to move a visit"]) -->|service, current hold| slots
+  prov -->|provider that offers it| slots["Find open slots free on the calendar<br/>FR-28"]
+  cal -->|busy times| slots
+  slots -->|open slots| pick(["User picks a slot"])
+  pick -->|chosen time| book["Draft the request and place or move a hold<br/>FR-13"]
+  book -->|approved draft| send["Send through the portal<br/>W3: FR-14"]
+  send -->|appointment time| done["Time passes: visit counts as done<br/>FR-27"]
+  done -->|new last done| due
+  done -->|user says it didn't happen| revoke["Revoke what followed and retry<br/>FR-27"]
+  revoke -->|due service| slots
+```
+
+### W3: Hear from my doctors
+
+- **Starts:** a provider writes through a patient portal, or appointment mail arrives.
+- **Ends:** each message is stored once, waiting notifications are listed, appointments are known, and any reply the
+  user approved is sent once.
+- **FRs:** FR-14, FR-29.
+
+```mermaid
+flowchart TD
+  list["Portal list: Tebra active<br/>FR-29"] -->|active portal| portal["Patient portal"]
+  portal -->|messages| sync["Sync in a sandbox, once per message<br/>FR-14, FR-26"]
+  sync -->|stored messages| user(["User"])
+  mail["Gmail"] -->|notification mail, relayed or not| wait["List waiting notifications<br/>FR-14"]
+  wait -->|portal, provider, no body| user
+  mail -->|appointment mail| appt["Turn mail into appointments<br/>FR-14"]
+  appt -->|provider, time with offset, status| user
+  user -->|approved draft| send["Send once<br/>FR-14"]
+  send -->|sent message| portal
+```
+
+### W4: Check a provider
+
+- **Starts:** the user, or W2, asks whether a provider offers a service and is in network.
+- **Ends:** an answer for each, with its source; a provider whose page is unclear about the service is skipped.
+- **FRs:** FR-15, FR-30.
+
+```mermaid
+flowchart TD
+  ask(["Provider and service"]) -->|provider, service, plan| site["Read the provider's site in a sandbox<br/>FR-15, FR-26"]
+  ask -->|provider, directory url| dir["Read the plan's public directory<br/>FR-15"]
+  site -->|offers or does not offer| out(["Answer with sources"])
+  site -->|unclear| skip["Skip this provider<br/>FR-30"]
+  dir -->|in network, out of network, unknown| out
+```
+
+### W5: Track my prescriptions
+
+- **Starts:** a prescription is sent to Walgreens, ordered, ready or due for refill.
+- **Ends:** the user knows its status, and a refill that is ready but not picked up gets a nudge.
+- **FRs:** FR-16, FR-31, FR-32.
+
+```mermaid
+flowchart TD
+  wmail["Walgreens mail"] -->|sent, ordered, ready, refill due| status["Status per pharmacy<br/>FR-16"]
+  api["Walgreens API, or the Walgreens app on the user's phone"] -->|prescription status| status2["Read status from Walgreens<br/>FR-31"]
+  status -->|status, pickup time, last refill| user(["User"])
+  status2 -->|status, pickup time| user
+  status2 -->|ready, not picked up| nudge["Nudge to pick up<br/>FR-32"]
+  nudge -->|reminder| user
+```
+
+### W6: Refill loop
+
+- **Starts:** a refill comes due.
+- **Ends:** that month's prescription is at the pharmacy and picked up, and the loop is closed.
+- **FRs:** FR-33; uses FR-14 to send, FR-31 to verify and FR-32 to nudge.
+
+```mermaid
+flowchart TD
+  due["Refill due<br/>FR-16, FR-31"] -->|medication, prescriber, pharmacy| draft["Draft a message to the provider<br/>FR-33"]
+  draft -->|draft| ok(["User approves"])
+  ok -->|approved draft| send["Send through the portal<br/>FR-14"]
+  send -->|request| verify["Verify the pharmacy has it<br/>FR-31, FR-33"]
+  verify -->|ready, not picked up| nudge["Nudge pickup<br/>FR-32"]
+  verify -->|picked up| close["Close the loop<br/>FR-33"]
+  nudge -->|picked up| close
+```
+
+### W7: Keep my medical history
+
+- **Starts:** a record appears in any source: the calendar, an EOB, a visit email or the medical records in the user's
+  Google Drive.
+- **Ends:** it is a row in the history sheet, kept current without the user asking.
+- **FRs:** FR-11, FR-34.
+
+```mermaid
+flowchart TD
+  cal["Google Calendar"] -->|past medical events| ex["Extract records in a sandbox<br/>FR-26, FR-34"]
+  eob["EOBs"] -->|services, dates, providers| ex
+  visit["Visit emails"] -->|visits, vaccines, prescriptions| ex
+  drive["Medical records in Google Drive"] -->|documents| ex
+  ex -->|kind, name, date| sheet["One row per record in its tab<br/>FR-11"]
+  sheet -->|history| user(["User"])
+```
+
+### W8: Set up and prove it on the real accounts
+
+- **Starts:** the user installs medbot.
+- **Ends:** every feature passes the nightly read-only live check.
+- **FRs:** FR-17, FR-21, FR-22.
+
+```mermaid
+flowchart TD
+  init["Create the data home<br/>FR-21"] -->|profile, folders| dry["Dry run<br/>FR-17"]
+  dry -->|planned reads and writes| live["Nightly read-only live check<br/>FR-22"]
+  live -->|pass or fail per feature| lines["Live lines in this file"]
+```
+
 ---
 
 ## Feature requests
@@ -241,7 +398,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-1: Find off-FSA medical charges
 
-- **Outcome:** every medical charge paid off-FSA becomes a candidate; FSA-card charges are excluded; others ignored.
+- **Workflow:** W1
+- **Outcome:** When the user pays for medical care with a non-FSA card, they end up with that charge listed as a candidate for reimbursement; charges on an FSA card are excluded and non-medical ones ignored.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr2_fr3_a_run_finds_documents_and_classifies_every_off_fsa_medical_charge`
   - `tests/e2e/test_fsa_flow.py::test_fr1_a_missing_data_home_fails_loudly_with_its_name`
@@ -252,7 +410,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-2: Match documentation and the claim amount
 
-- **Outcome:** each candidate is matched to its EOB or receipt; the claimed amount is the documented one.
+- **Workflow:** W1
+- **Outcome:** When a candidate charge has an EOB or itemized receipt in mail, the user ends up with a claim amount taken from that document, never from the card charge.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr2_fr3_a_run_finds_documents_and_classifies_every_off_fsa_medical_charge`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-2: <node id>` by `tests/conformance/test_fr_acceptance.py`
@@ -261,7 +420,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-3: Classify eligibility
 
-- **Outcome:** ineligible services are never drafted; unknown merchants go to the user.
+- **Workflow:** W1
+- **Outcome:** When a charge is classified, the user ends up never seeing an ineligible service drafted, and a merchant medbot doesn't know comes to them to decide.
 - **Acceptance:**
   - `evals/run.py`
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr2_fr3_a_run_finds_documents_and_classifies_every_off_fsa_medical_charge`
@@ -271,7 +431,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-4: Blind runtime judge
 
-- **Outcome:** a separate process grades each draft from outputs only, names defects, and routes FAILs back.
+- **Workflow:** W1
+- **Outcome:** When a claim is drafted, the user ends up with a grade from a separate blind process that names each defect, and a failing draft comes back to them.
 - **Acceptance:**
   - `tests/e2e/test_judge.py::test_fr4_ej1_the_judge_refuses_input_carrying_producer_reasoning`
   - `tests/e2e/test_judge.py::test_fr4_ej1_ej3_the_pipeline_judges_blind_in_a_separate_process`
@@ -285,7 +446,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-5: Per-draft approval before any claim leaves
 
-- **Outcome:** nothing is packaged without the user approving that exact draft.
+- **Workflow:** W1
+- **Outcome:** When a draft passes the judge, the user ends up deciding on that exact draft before anything is packaged.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr5_nothing_is_packaged_without_approval_and_approval_packages_exactly_that_draft`
   - `tests/e2e/test_fsa_flow.py::test_fr5_approving_an_unknown_or_changed_draft_is_refused`
@@ -297,7 +459,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-6: Watch the administrator's status mail
 
-- **Outcome:** claims move to submitted, paid, denied or needs-info from the administrator's mail.
+- **Workflow:** W1
+- **Outcome:** When the administrator mails about a claim, the user ends up with that claim shown as submitted, paid, denied or needs-info.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr6_fr7_status_mail_moves_the_claim_and_the_metric_reads_the_administrator`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-6: <node id>` by `tests/conformance/test_fr_acceptance.py`
@@ -306,8 +469,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-7: The Metric and the report
 
-- **Outcome:** every run reports Unclaimed FSA $ older than 30 days, read from administrator confirmations, and every
-  open item.
+- **Workflow:** W1
+- **Outcome:** When medbot runs, the user ends up with a report that opens with Unclaimed FSA $ older than 30 days, read from the administrator's confirmations, followed by every open item.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr6_fr7_status_mail_moves_the_claim_and_the_metric_reads_the_administrator`
   - `tests/e2e/test_fsa_flow.py::test_fr7_fr8_declined_charges_leave_the_metric_and_are_never_redrafted`
@@ -318,7 +481,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-8: No duplicates, declines stick
 
-- **Outcome:** repeated runs add nothing; declined charges and rejected drafts are never drafted again.
+- **Workflow:** W1
+- **Outcome:** When medbot runs again, the user ends up with no duplicate rows, and a charge they declined or a draft they rejected never comes back.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr8_repeated_runs_add_no_duplicate_rows`
   - `tests/e2e/test_fsa_flow.py::test_fr7_fr8_declined_charges_leave_the_metric_and_are_never_redrafted`
@@ -329,7 +493,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-9: Gmail sync
 
-- **Outcome:** receipts, EOBs and status mail flow from Gmail into the data home, once per message.
+- **Workflow:** W1
+- **Outcome:** When receipts, EOBs and status mail arrive in Gmail, the user ends up with each one in the data home exactly once.
 - **Acceptance:**
   - `tests/e2e/test_gmail_sync.py::test_fr9_gmail_sync_appends_plain_text_messages_once`
   - `tests/e2e/test_gmail_sync.py::test_fr9_gmail_sync_without_a_login_names_the_missing_token`
@@ -339,7 +504,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-10: No personal data in the repo
 
-- **Outcome:** the tree and history hold no personal item; tests run on synthetic fixtures.
+- **Workflow:** all workflows
+- **Outcome:** When code lands, the user ends up with no personal item in the repo's tree or history; tests run on synthetic fixtures.
 - **Acceptance:**
   - `tests/conformance/test_clean_separation.py::test_fr10_e5_1_this_repo_holds_no_personal_item_in_tree_or_history`
   - `tests/conformance/test_clean_separation.py::test_fr10_e5_1_a_planted_identifier_in_history_is_named_and_a_clean_repo_passes`
@@ -350,7 +516,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-11: Medical history sheet
 
-- **Outcome:** vaccines, prescriptions, dental records and physicals live in one Google Sheet, one row per record, in their own tabs; past medical calendar events are suggested as records.
+- **Workflow:** W7
+- **Outcome:** When the user adds records, they end up with one row per vaccine, prescription, dental record or physical in its own tab of one Google Sheet, and past medical calendar events offered as records.
 - **Acceptance:**
   - `exam.py::O9`
   - `exam.py::O10`
@@ -364,7 +531,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-12: Follow-up cadences and the due list
 
-- **Outcome:** each follow-up's next due date is known (a past confirmed visit counts), and every one due within 30 days with nothing on the calendar is listed.
+- **Workflow:** W2
+- **Outcome:** When a follow-up's interval runs out, the user ends up knowing its next due date (a past confirmed visit counts) and seeing every follow-up due within 30 days that has nothing on the calendar.
 - **Acceptance:**
   - `exam.py::O1`
   - `exam.py::O2`
@@ -383,7 +551,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-13: Booking and rescheduling drafts with calendar holds
 
-- **Outcome:** a due follow-up gets a drafted request queued for approval and a tentative calendar hold; a move redrafts and moves the hold; medbot never emails, phones or invites a provider.
+- **Workflow:** W2
+- **Outcome:** When a follow-up is due or the user asks to move a visit, they end up with a drafted request queued for their approval and a tentative hold on their calendar; medbot never emails, phones or invites a provider.
 - **Acceptance:**
   - `exam.py::O17`
   - `exam.py::O18`
@@ -399,7 +568,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-14: Patient portals and appointment mail
 
-- **Outcome:** portal messages (Tebra first, then athenahealth) are read once each, relayed and contentless notifications are attributed and marked waiting, appointment mail becomes appointments, and a drafted message is sent once, only after approval; the user's session never leaks.
+- **Workflow:** W3
+- **Outcome:** When a portal message or appointment mail arrives, the user ends up with each message stored once (Tebra first, then athenahealth), relayed and contentless notifications attributed and marked waiting, appointment mail turned into appointments, and a drafted message sent once, only after approval; the user's session never leaks.
 - **Acceptance:**
   - `exam.py::O19`
   - `exam.py::O25`
@@ -414,7 +584,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-15: Provider services and network status
 
-- **Outcome:** for a provider and a service, medbot says whether the provider offers it (from its site) and whether it is in-network (from the insurer's public directory, unknown by default), naming each source.
+- **Workflow:** W4
+- **Outcome:** When the user asks about a provider and a service, they end up knowing whether the provider offers it (from its site) and whether it is in network (from the insurer's public directory, unknown by default), with each source named.
 - **Acceptance:**
   - `exam.py::O12`
   - `exam.py::O13`
@@ -428,7 +599,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-16: Prescription pickup
 
-- **Outcome:** for each pharmacy, medbot says whether a prescription was sent, ordered (with its pickup time), ready or due for refill, and flags the last refill; a pharmacy with no mail is unknown.
+- **Workflow:** W5
+- **Outcome:** When pharmacy mail arrives, the user ends up knowing for each pharmacy whether a prescription was sent, ordered (with its pickup time), ready or due for refill, with the last refill flagged; a pharmacy with no mail is unknown.
 - **Acceptance:**
   - `exam.py::O37`
   - `exam.py::O38`
@@ -443,7 +615,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-17: Read-only dry run
 
-- **Outcome:** medbot can walk every read and plan step against live mail, calendar and portals while writing nothing, so real traces sharpen the oracles.
+- **Workflow:** W8
+- **Outcome:** When the user asks for a dry run, they end up seeing every read and plan step against live mail, calendar and portals, with nothing written, so real traces sharpen the oracles.
 - **Acceptance:**
   - `exam.py::O44`
   - `tests/phase2/test_dryrun.py::test_fr17_dry_run_uses_the_home_and_reports_the_live_portal_blocked`
@@ -453,8 +626,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-21: Create the data home
 
-- **Outcome:** `medbot init` creates the data home with a sample `profile.toml` and empty `charges/`, `mail/` and
-  `secrets/`, never writes a token, and never overwrites an existing profile.
+- **Workflow:** W8
+- **Outcome:** When the user sets up medbot, they end up with a data home holding a sample `profile.toml` and empty `charges/`, `mail/` and `secrets/`; no token is written and an existing profile is never overwritten.
 - **Acceptance:**
   - `tests/e2e/test_init.py::test_init_builds_an_empty_data_home_that_runs_and_holds_no_secret`
   - `tests/e2e/test_init.py::test_init_never_overwrites_an_existing_profile`
@@ -464,11 +637,136 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 
 ### FR-22: Live read-only check
 
-- **Outcome:** one command runs every read step of phases 1 and 2 against the user's real Gmail, Calendar, history
-  sheet, portals, provider sites and directory, refuses every write, keeps its output under `runs/live/<date>/` in the
-  data home, and prints a pass or fail per feature with what failed.
+- **Workflow:** W8
+- **Outcome:** When the nightly live check runs, the user ends up with a pass or fail per feature, with what failed, from every read step of every workflow against their real Gmail, Calendar, history sheet, portals, provider sites and directory; every write is refused and the output stays under `runs/live/<date>/` in the data home.
 - **Acceptance:** pinned to node ids when built.
 - **Status:** queued
 - **Live:** not run
 - **Source:** owner, 2026-12-12: tests on fixtures are not enough; it has to run against real logins, real portals and
-  real data, read-only.
+  real data, read-only. Workflow workshop, 2026-12-12: it runs nightly.
+
+### FR-23: Reconcile charges from card exports and email receipts
+
+- **Workflow:** W1
+- **Outcome:** When a payment shows up in a card export, an email receipt or both, the user ends up with one charge for
+  it (same amount, same merchant, dates within a few days of each other), filed once, even across overlapping or
+  renamed exports.
+- **Acceptance:** pinned to node ids when built.
+- **Status:** queued
+- **Live:** not run
+- **Source:** owner, workflow workshop, 2026-12-12.
+
+### FR-24: Read PDF and scanned EOBs
+
+- **Workflow:** W1
+- **Outcome:** When an EOB or receipt arrives as a PDF attachment or a scanned image, the user ends up with its provider,
+  date of service and amounts read as if it were plain text: medbot fetches the attachment and reads scanned pages with
+  OCR.
+- **Acceptance:** pinned to node ids when built.
+- **Status:** queued
+- **Live:** not run
+- **Source:** owner, workflow workshop, 2026-12-12.
+
+### FR-25: File the insurance and FSA claims end to end
+
+- **Workflow:** W1
+- **Outcome:** When the user pays for medical care with a non-FSA card, they end up with both the insurance claim and the
+  FSA claim filed: medbot catches the charge, fetches the EOB, reads the right amounts and files both claims.
+- **Acceptance:** pinned to node ids when built.
+- **Status:** queued
+- **Live:** not run
+- **Source:** owner, workflow workshop, 2026-12-12.
+
+### FR-26: Open untrusted content only in a throwaway sandbox
+
+- **Workflow:** all workflows
+- **Outcome:** When medbot opens untrusted content (an email attachment, a link, a patient portal), the user ends up with
+  only the extracted data back: each job runs in its own throwaway cloud sandbox, as air-gapped as possible, with the
+  network open only to that one site, and the sandbox is destroyed after the job.
+- **Acceptance:** pinned to node ids when built.
+- **Status:** queued
+- **Live:** not run
+- **Source:** owner, workflow workshop, 2026-12-12.
+
+### FR-27: A visit counts as done once its time passes
+
+- **Workflow:** W2
+- **Outcome:** When an appointment's time passes, the user ends up with that visit counted as done and its next due date
+  moved forward. When the user says it didn't happen, everything that followed from it is revoked and the visit is
+  scheduled again.
+- **Acceptance:** pinned to node ids when built.
+- **Status:** queued
+- **Live:** not run
+- **Source:** owner, workflow workshop, 2026-12-12: proof that a visit happened is too hard to get.
+
+### FR-28: Pick from open slots before booking or moving a visit
+
+- **Workflow:** W2
+- **Outcome:** When a follow-up is due or the user asks to move a visit, they end up choosing from the provider's open
+  slots that are also free on their calendar before medbot books or moves it. Every booking waits for the user's
+  approval for now; booking on its own comes later.
+- **Acceptance:** pinned to node ids when built.
+- **Status:** queued
+- **Live:** not run
+- **Source:** owner, workflow workshop, 2026-12-12.
+
+### FR-29: A list of portals, built out as they come up
+
+- **Workflow:** W3
+- **Outcome:** When a provider uses a patient portal, the user ends up with that portal on medbot's portal list. Tebra is
+  the only active portal; each new portal is added to the list and built out when it comes up.
+- **Acceptance:** pinned to node ids when built.
+- **Status:** queued
+- **Live:** not run
+- **Source:** owner, workflow workshop, 2026-12-12.
+
+### FR-30: Skip a provider whose page is unclear
+
+- **Workflow:** W4
+- **Outcome:** When a provider's page doesn't clearly say whether it offers a service, the user ends up with that
+  provider skipped for that service.
+- **Acceptance:** pinned to node ids when built.
+- **Status:** queued
+- **Live:** not run
+- **Source:** owner, workflow workshop, 2026-12-12.
+
+### FR-31: Read prescription status from Walgreens
+
+- **Workflow:** W5
+- **Outcome:** When the user's prescription changes status, they end up with that status read from Walgreens, the only
+  pharmacy for now: through a Walgreens API if one exists, otherwise by navigating the Walgreens app on the user's phone.
+- **Acceptance:** pinned to node ids when built.
+- **Status:** queued
+- **Live:** not run
+- **Source:** owner, workflow workshop, 2026-12-12.
+
+### FR-32: Nudge when a refill is ready but not picked up
+
+- **Workflow:** W5
+- **Outcome:** When a refill is ready but not picked up, the user ends up with a nudge to pick it up.
+- **Acceptance:** pinned to node ids when built.
+- **Status:** queued
+- **Live:** not run
+- **Source:** owner, workflow workshop, 2026-12-12.
+
+### FR-33: Refill loop
+
+- **Workflow:** W6
+- **Outcome:** When a refill comes due, the user ends up with that month's prescription at the pharmacy and picked up:
+  medbot messages the provider to send it to the pharmacy, verifies the pharmacy has it, nudges pickup and closes the
+  loop once it is picked up. The message is a draft for the user's approval for now; it sends on its own later.
+- **Acceptance:** pinned to node ids when built.
+- **Status:** queued
+- **Live:** not run
+- **Source:** owner, workflow workshop, 2026-12-12.
+
+### FR-34: The history sheet keeps itself current
+
+- **Workflow:** W7
+- **Outcome:** When a record appears in any source (the calendar, an EOB, a visit email, or the medical records the user
+  keeps in Google Drive), the user ends up with it in the history sheet without asking, and the sheet keeps hydrating
+  itself continuously.
+- **Acceptance:** pinned to node ids when built.
+- **Status:** queued
+- **Live:** not run
+- **Source:** owner, workflow workshop, 2026-12-12.
