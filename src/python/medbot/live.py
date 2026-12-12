@@ -191,6 +191,7 @@ def read_portals(context: Context) -> None:
 
 @step("FR-15", "providers and network")
 def read_providers(context: Context) -> None:
+    found_profile = profile(context)
     plan = context.home.root / "plan.json"
     if not plan.exists():
         raise MedbotError(f"{NEEDS_DAVID}: plan: put plan.json with directory_url at {plan}")
