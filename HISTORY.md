@@ -173,3 +173,14 @@ HOW TO USE THIS FILE
 
 - After phase 1 landed, no data home existed on the Mac, so medbot had never run on real data. Building it by hand meant reading PRODUCT.md section 1 for five paths. `medbot init` makes the skeleton from `docs/profile.example.toml` and prints what is left, all of it the user's: their own profile values, card exports, and the Gmail token (a login and a secret, so medbot never writes one).
 - It refuses a home that already has `profile.toml` instead of merging, so a second run can never overwrite edited values. `home_root()` is the path half of `resolve_home()`, so `init` honours `MEDBOT_HOME` and `data_home` the same way every other command does.
+
+## medbot phase 2: care beyond FSA (FR-11..FR-17)
+
+`src/python/medbot/{effects,mailbox,gcalendar,outbox,history,sheet,cadence,booking,portal,providers,directory,pickups,dryrun}.py`, `tests/phase2/`, `exam.py`, `examkit.py`, `samples.jsonl`, `fixtures.sh`
+
+- Asked for (2026-12-11): rescheduling, follow-up cadences (dental cleaning every few months), whether a provider offers a service, in-network status, a medical history Google Sheet, patient portal read and send (providers answer through portals, not email), and prescription pickup. `packet.md` holds FR-11..FR-17 and 44 oracles in `samples.jsonl`; `exam.py run` grades them and `tests/conformance/test_fr_acceptance.py` runs each `exam.py::ON` acceptance line.
+- The oracles were sharpened against read-only traces of the user's real mail, calendar, a Tebra portal and a Walgreens account; nothing was written. Portal mail arrives as contentless notifications, often through iCloud Hide My Email relays, so `mailbox.py` decodes a relay address back to the sender's domain and portal notifications are marked waiting instead of parsed. Real data stays out of the repo; fixtures are synthetic and `config/cleanse.toml` allows only the synthetic relay pattern.
+- Every write is an effect with a stable id (`effects.py`), so a rerun returns AlreadyApplied, never a second hold, draft or sheet row. Booking and portal sends stop at a draft in the outbox until approved; medbot never emails, phones or invites a provider.
+- Google auth: a token file under `secrets/` wins; otherwise `[google] auth = "gcloud"` in `profile.toml` uses `gcloud auth application-default print-access-token`. The user chose gcloud (2026-12-11). Portal sessions are to come from the user's signed-in Chrome; until that is wired the live portal returns Failed.
+- `medbot init` (FR-21, prepare = yes) was merged as the recommended default under the "logins, secrets and money" rule.
+- `examkit.py` copies the repo once per oracle. The first version copied `work/` (pytest's basetemp, `tests/conftest.py`) and built a venv into every copy and never removed them, which filled the disk (~200 GB). Copies now skip `work/` and `dist/`, reuse the running venv (`UV_PROJECT_ENVIRONMENT`, `UV_NO_SYNC`) and are removed at exit; a 44/44 run now leaves no copy behind.
