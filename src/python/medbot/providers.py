@@ -1,4 +1,5 @@
 import json
+import re
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,7 +11,35 @@ from medbot.directory import Directory, Network, PublicDirectory, RecordedDirect
 from medbot.effects import emit, read_jsonl
 from medbot.home import MedbotError
 
-Offers = Literal["offers", "does_not_offer", "unknown"]
+Offers = Literal["offers", "does_not_offer", "unknown", "unclear"]
+
+NEGATIONS = ("not offer", "do not", "don't", "does not", "no longer", "not available", "not provide")
+HEDGES = (
+    "may",
+    "might",
+    "ask whether",
+    "ask if",
+    "call to ask",
+    "check with",
+    "contact us to",
+    "coming soon",
+    "not sure",
+    "some locations",
+)
+SERVICES_LIST = re.compile(r"\bservices\s*:")
+
+
+def classify(page: str, service: str) -> Offers:
+    text = re.sub(r"<[^>]*>", " ", page).lower()
+    wanted = norm(service)
+    mentions = [norm(sentence) for sentence in re.findall(r"[^.!?;\n]+[.!?;]?", text) if wanted in norm(sentence)]
+    if any(any(n in m for n in NEGATIONS) for m in mentions):
+        return "does_not_offer"
+    if any(m.endswith("?") or any(h in m for h in HEDGES) for m in mentions):
+        return "unclear"
+    if mentions:
+        return "offers"
+    return "does_not_offer" if SERVICES_LIST.search(norm(text)) else "unclear"
 
 
 @dataclass(frozen=True)
@@ -46,7 +75,7 @@ class PublicSite:
             return SiteFinding("unknown", "no site url given")
         with urllib.request.urlopen(self.url, timeout=30) as response:
             page = response.read().decode("utf-8", errors="replace")
-        return SiteFinding("offers" if norm(service) in norm(page) else "does_not_offer", self.url)
+        return SiteFinding(classify(page, service), self.url)
 
 
 def plan_directory(plan: Path) -> str:
@@ -59,6 +88,14 @@ def plan_directory(plan: Path) -> str:
 def check(sites: Sites, directory: Directory, directory_url: str, provider: str, service: str) -> dict[str, str]:
     found = sites.find(provider, service)
     network: Network = directory.network(directory_url, provider)
+    if found.offers == "unclear":
+        return {
+            "offers": "skipped",
+            "skipped": "unclear",
+            "offers_source": found.source,
+            "network": network,
+            "network_source": directory_url,
+        }
     return {
         "offers": found.offers,
         "offers_source": found.source,
