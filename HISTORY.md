@@ -196,3 +196,11 @@ HOW TO USE THIS FILE
 - The check stays in `LiveSheet.call`, after the Google token is resolved, so a missing login is still reported first
   (exam oracle O27).
 
+## A directory that isn't JSON is unknown (2026-12-12)
+
+`src/python/medbot/directory.py`
+
+- `PublicDirectory` parsed every directory response as JSON, so an insurer's HTML search page stopped `provider-check`
+  with a traceback. Reading a provider name off an HTML page could not tell in-network from out-of-network, so a page
+  that isn't JSON gives `unknown`, the default the product already promises, and the source is still named.
+

@@ -41,6 +41,10 @@ class PublicDirectory:
     def network(self, directory_url: str, provider: str) -> Network:
         request = urllib.request.Request(directory_url, headers={"Accept": "application/json"})
         with urllib.request.urlopen(request, timeout=30) as response:
-            body = json.loads(response.read().decode("utf-8"))
+            raw = response.read()
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except ValueError:
+            return "unknown"
         rows = cast(list[dict[str, Any]], body if isinstance(body, list) else body.get("providers", []))
         return pick(rows, directory_url, provider)
