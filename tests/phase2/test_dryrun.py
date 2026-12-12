@@ -78,3 +78,28 @@ def test_dry_run_skips_history_already_in_the_sheet(home: Path) -> None:
     sheet = {**TABS, "physicals": [["r1", "physical", "Physical", "2026-12-01"]]}
     (home / "sheet.json").write_text(json.dumps({"tabs": sheet}))
     assert not [plan for plan in dry_run(home) if plan.get("would") == "add_history"]
+
+
+def test_fr17_dry_run_uses_the_home_and_reports_the_live_portal_blocked(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (home / "profile.toml").write_text("[fsa]\nplan_year_start = 2026-01-01\nplan_year_end = 2026-12-31\n")
+    (home / "mail").mkdir()
+    (home / "mail" / "messages.jsonl").write_text(json.dumps(MAIL) + "\n")
+    monkeypatch.setenv("MEDBOT_HOME", str(home))
+    args = [
+        "dry-run",
+        "--today",
+        "2026-12-11",
+        "--calendar",
+        str(home / "cal.json"),
+        "--sheet",
+        str(home / "sheet.json"),
+    ]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    plans = [json.loads(line) for line in result.stdout.splitlines()]
+    sync = [plan for plan in plans if plan.get("would") == "sync"]
+    assert sync and sync[0]["portal"] == "tebra" and "portal session" in str(sync[0]["blocked"])
+    assert {"would": "book", "service": "dental cleaning", "next_due": "2026-11-01"} in plans
+    assert any(plan.get("source") == "w1" for plan in plans)

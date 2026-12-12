@@ -162,9 +162,12 @@ directory).
 - **Prescription pickup (FR-16).** `medbot pickups [--mail <file>] [--pharmacy <name>...]` prints one line per
   pharmacy: `sent`, `ordered` with its pickup time, `ready`, `refill_due` or `unknown`, with `last_refill` flagged. The
   latest mail decides. The default mail is the data home's mailbox.
-- **Dry run (FR-17).** `medbot dry-run --today <date> --cadences <file> --mail <file> [--calendar] [--sheet]
+- **Dry run (FR-17).** `medbot dry-run --today <date> [--cadences <file>] [--mail <file>] [--calendar] [--sheet]
   [--recorded] [--portal]` prints what a real pass would do (`would: book`, `would: add_history`, `would: sync`, waiting
-  portal mail, appointments, pickups) and writes nothing: no sheet row, hold, outbox draft or trace line.
+  portal mail, appointments, pickups) and writes nothing: no sheet row, hold, outbox draft or trace line. Cadences
+  default to `cadences.jsonl` in the data home and mail to the home mailbox. Without `--recorded` it tries the live
+  portal, and a portal it cannot read shows as `{"would": "sync", "portal": ..., "blocked": <reason>}` instead of being
+  skipped; a missing cadences file shows as a blocked `book`.
 
 ## 9. Privacy and permissions
 
@@ -189,7 +192,6 @@ On live services (found 2026-12-12 by reading the code and running it outside th
   session is not used"*). Only recorded portals work. The planned source is the user's signed-in Chrome session.
 - FR-15: in-network status is known only from a directory that answers JSON; most insurer directories are search web
   pages and give `unknown`.
-- FR-17: `dry-run` reads mail only from `--mail` and skips the live portal unless `--recorded` is given.
 - No feature has passed a live read-only check yet (section 12, FR-22).
 
 Parsing and scope:
@@ -444,8 +446,9 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Outcome:** medbot can walk every read and plan step against live mail, calendar and portals while writing nothing, so real traces sharpen the oracles.
 - **Acceptance:**
   - `exam.py::O44`
+  - `tests/phase2/test_dryrun.py::test_fr17_dry_run_uses_the_home_and_reports_the_live_portal_blocked`
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run; blocked: dry-run skips live mail and portals (section 10)
+- **Live:** not run
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-21: Create the data home
