@@ -1,3 +1,5 @@
+import functools
+import json
 import os
 import re
 import subprocess
@@ -14,6 +16,7 @@ BLOCK = re.compile(r"^### (FR-\d+):(.*?)(?=^#{1,3} |\Z)", flags=re.MULTILINE | r
 ACCEPTANCE = re.compile(r"^- \*\*Acceptance:\*\*(.*?)(?=^- \*\*|\Z)", flags=re.MULTILINE | re.DOTALL)
 NODE = re.compile(r"^`(tests/[\w/]+\.py::\w+)`$")
 EVAL = "`evals/run.py`"
+EXAM = re.compile(r"^`exam\.py::(O\d+)`$")
 
 
 def acceptance(product: str) -> dict[str, list[str]]:
@@ -39,6 +42,17 @@ def run(args: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(args, cwd=ROOT, env=clean_env(), capture_output=True, text=True, check=False)
 
 
+@functools.cache
+def exam_results() -> dict[str, bool]:
+    env = {**clean_env(), "EXAM_JUDGE_MODEL": "offline/judge"}
+    result = subprocess.run(
+        [sys.executable, "exam.py", "run"], cwd=ROOT, env=env, capture_output=True, text=True, check=False
+    )
+    lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
+    assert lines, result.stdout[-2000:] + result.stderr[-2000:]
+    return {str(key): bool(value) for key, value in json.loads(lines[-1]).items()}
+
+
 def test_every_shipped_fr_names_its_acceptance() -> None:
     assert [fr for fr in PHASE_ONE if fr not in LINES] == []
     assert [fr for fr, lines in LINES.items() if not lines] == []
@@ -47,11 +61,15 @@ def test_every_shipped_fr_names_its_acceptance() -> None:
 @pytest.mark.parametrize(("fr", "line"), CASES, ids=[f"{fr}: {line.replace('`', '')}" for fr, line in CASES])
 def test_fr_acceptance_line_passes(fr: str, line: str) -> None:
     node = NODE.match(line)
+    oracle = EXAM.match(line)
+    if oracle:
+        assert exam_results().get(oracle.group(1)) is True, f"{fr}: {oracle.group(1)} fails in exam.py run"
+        return
     if line == EVAL:
         result = run([sys.executable, "evals/run.py"])
         assert result.returncode == 0, result.stdout + result.stderr
         return
-    assert node, f"{fr} acceptance names files plus prose, not one pytest node id or {EVAL}: {line}"
+    assert node, f"{fr} acceptance names files plus prose, not one pytest node id or {EVAL} or exam.py::O<n>: {line}"
     result = run([sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-rA", node.group(1)])
     assert result.returncode == 0, result.stdout[-2000:]
     assert re.search(rf"^PASSED {re.escape(node.group(1))}$", result.stdout, flags=re.MULTILINE), result.stdout[-2000:]

@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Protocol, cast
 
-from medbot.home import MedbotError, resolve_home
+from medbot.home import access_token, resolve_home
 
 EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 
@@ -123,6 +123,4 @@ def open_calendar(path: Path | None) -> Calendar:
     if path is not None:
         return RecordedCalendar(path)
     home = resolve_home()
-    if not home.google_token.exists():
-        raise MedbotError(f"NEEDS DAVID: Google login: put an OAuth access token at {home.google_token} (google_token)")
-    return LiveCalendar(home.google_token.read_text(encoding="utf-8").strip())
+    return LiveCalendar(access_token(home, home.google_token, "Google"))

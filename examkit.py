@@ -1,4 +1,5 @@
 import asyncio
+import atexit
 import json
 import os
 import re
@@ -43,7 +44,7 @@ UNCOVERED = 2
 JUDGE_MODEL = "claude-cli/opus"
 NO_MODEL = "none/none"
 ANY = ConfigDict(arbitrary_types_allowed=True)
-SKIP = shutil.ignore_patterns(".git", ".venv", "__pycache__", "*_cache", "logs", "traces.jsonl")
+SKIP = shutil.ignore_patterns(".git", ".venv", "__pycache__", "*_cache", "logs", "traces.jsonl", "work", "dist")
 
 
 @dataclass(frozen=True)
@@ -160,7 +161,7 @@ def execute(command: Command, cwd: Path, traces: Path) -> Run:
         capture_output=True,
         text=True,
         cwd=cwd,
-        env={**os.environ, "PATH": path},
+        env={**os.environ, "PATH": path, "UV_PROJECT_ENVIRONMENT": sys.prefix, "UV_NO_SYNC": "1"},
         check=False,
     )
     written = cwd / traces
@@ -169,7 +170,9 @@ def execute(command: Command, cwd: Path, traces: Path) -> Run:
 
 
 def fresh(root: Path) -> Path:
-    copy = Path(tempfile.mkdtemp(prefix="exam_")) / root.name
+    scratch = Path(tempfile.mkdtemp(prefix="exam_"))
+    atexit.register(shutil.rmtree, scratch, True)
+    copy = scratch / root.name
     shutil.copytree(root, copy, ignore=SKIP)
     return copy
 

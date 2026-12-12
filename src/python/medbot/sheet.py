@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, cast
 
-from medbot.home import MedbotError, config, resolve_home
+from medbot.home import MedbotError, access_token, config, resolve_home
 
 VALUES = "https://sheets.googleapis.com/v4/spreadsheets"
 
@@ -64,7 +64,5 @@ def open_sheet(path: Path | None) -> SheetStore:
     if path is not None:
         return RecordedSheet(path)
     home = resolve_home()
-    if not home.google_token.exists():
-        raise MedbotError(f"NEEDS DAVID: Google login: put an OAuth access token at {home.google_token} (google_token)")
-    sheet_id = str(config().get("history_sheet_id", ""))
-    return LiveSheet(home.google_token.read_text(encoding="utf-8").strip(), sheet_id)
+    token = access_token(home, home.google_token, "Google")
+    return LiveSheet(token, str(config().get("history_sheet_id", "")))

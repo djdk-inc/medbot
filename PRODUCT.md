@@ -244,7 +244,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O11`
   - `exam.py::O27`
   - `exam.py::O34`
-- **Status:** open; the oracles are in `samples.jsonl` and run by `uv run python exam.py run`
+- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-12: Follow-up cadences and the due list
@@ -262,7 +262,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O31`
   - `exam.py::O32`
   - `exam.py::O33`
-- **Status:** open; the oracles are in `samples.jsonl` and run by `uv run python exam.py run`
+- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-13: Booking and rescheduling drafts with calendar holds
@@ -277,7 +277,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O23`
   - `exam.py::O24`
   - `exam.py::O30`
-- **Status:** open; the oracles are in `samples.jsonl` and run by `uv run python exam.py run`
+- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-14: Patient portals and appointment mail
@@ -291,7 +291,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O29`
   - `exam.py::O35`
   - `exam.py::O36`
-- **Status:** open; the oracles are in `samples.jsonl` and run by `uv run python exam.py run`
+- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-15: Provider services and network status
@@ -303,7 +303,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O14`
   - `exam.py::O15`
   - `exam.py::O16`
-- **Status:** open; the oracles are in `samples.jsonl` and run by `uv run python exam.py run`
+- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-16: Prescription pickup
@@ -317,7 +317,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O41`
   - `exam.py::O42`
   - `exam.py::O43`
-- **Status:** open; the oracles are in `samples.jsonl` and run by `uv run python exam.py run`
+- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-17: Read-only dry run
@@ -325,5 +325,5 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Outcome:** medbot can walk every read and plan step against live mail, calendar and portals while writing nothing, so real traces sharpen the oracles.
 - **Acceptance:**
   - `exam.py::O44`
-- **Status:** open; the oracles are in `samples.jsonl` and run by `uv run python exam.py run`
+- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
