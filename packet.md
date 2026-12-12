@@ -267,10 +267,13 @@ class AppendItems:
     id: EffectId
     items: tuple[ChatItem, ...]
 
+
 Effect = AppendItems | WriteTrace
 Receipt = Applied | AlreadyApplied | Failed
 
+
 def plan(log: list[ChatItem]) -> list[Effect]: ...
+
 
 def apply(effect: Effect, ledger: Ledger) -> Receipt:
     if effect.id in ledger:
