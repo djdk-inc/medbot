@@ -11,6 +11,9 @@ version = "0.1.1"
 description = "Personal medical admin bot: finds medical charges paid off-FSA and gets them reimbursed."
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "pillow>=13.0.0",
+    "pypdf>=7.3.1",
+    "rapidocr-onnxruntime>=1.4.4",
     "typer>=0.29.3",
 ]
 

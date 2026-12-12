@@ -1,0 +1,166 @@
+import json
+import shutil
+from pathlib import Path
+from typing import Any, cast
+
+from tests.support.documents import text_pdf
+from tests.support.gmailfake import Attachment, Mail, Recorded, serve
+from tests.support.medhome import ROOT, last_json, ledger, medbot, ok
+
+TODAY = "2026-12-07"
+PROFILE = """
+[person]
+name = "Alex Sample"
+
+[fsa]
+administrator = "Example FSA Co"
+plan_year_start = "2026-01-01"
+plan_year_end = "2026-12-31"
+runout_days = 90
+card_last4 = ["4242"]
+status_senders = ["claims@fsa.example.com"]
+
+[insurance]
+payer = "Example Health Plan"
+member_id = "SYN-0000"
+
+[[provider]]
+name = "Oak Family Therapy"
+category = "mental_health"
+aliases = ["OAK FAMILY THER"]
+"""
+
+
+def eob_lines(billed_line: str | None) -> list[str]:
+    lines = [
+        "Explanation of Benefits",
+        "Provider: Oak Family Therapy",
+        "Date of service: 2026-09-08",
+        "Amount billed: $300.00",
+        "Patient responsibility: $120.00",
+    ]
+    return [*lines, billed_line] if billed_line is not None else lines
+
+
+def home_for(tmp_path: Path, name: str, charge_amount: str, billed_line: str | None) -> Path:
+    home = tmp_path / name
+    (home / "charges").mkdir(parents=True)
+    (home / "mail").mkdir()
+    (home / "secrets").mkdir()
+    (home / "profile.toml").write_text(PROFILE, encoding="utf-8")
+    (home / "secrets" / "gmail_token").write_text("synthetic-token\n", encoding="utf-8")
+    csv = f"date,amount,merchant,card_last4,txn_id\n2026-09-08,{charge_amount},SQ *OAK FAMILY THER,1111,t1\n"
+    (home / "charges" / "card.csv").write_text(csv, encoding="utf-8")
+    eob = Attachment("eob.pdf", "application/pdf", text_pdf(eob_lines(billed_line)))
+    mail = Mail(
+        "e1", "2026-09-25", "Plan <eob@plan.example.com>", "Your Explanation of Benefits", "Attached.\n", (eob,)
+    )
+    with serve(Recorded({"e1": mail})) as base_url:
+        ok(home, "gmail-sync", "--base-url", base_url)
+    ok(home, "run", "--today", TODAY)
+    return home
+
+
+def unbilled_home(tmp_path: Path) -> Path:
+    return home_for(tmp_path, "unbilled", "300.00", "Provider billed insurance: no")
+
+
+def drafts(home: Path) -> dict[str, dict[str, Any]]:
+    by_id = {path.stem: json.loads(path.read_text()) for path in (home / "approvals").glob("*.json")}
+    pending = cast(list[dict[str, Any]], last_json(home, "pending", "--json")["pending"])
+    return {str(item["draft_id"]): by_id[str(item["draft_id"])] for item in pending}
+
+
+def kinds_and_amounts(home: Path) -> list[tuple[str, int]]:
+    return sorted((str(draft["claim_kind"]), int(draft["amount_cents"])) for draft in drafts(home).values())
+
+
+def test_fr25_an_unbilled_eob_ends_with_a_judged_insurance_claim_and_a_judged_fsa_claim(tmp_path: Path) -> None:
+    home = unbilled_home(tmp_path)
+    passed = {str(row["draft_hash"]) for row in ledger(home) if row["event"] == "judge_pass"}
+    assert kinds_and_amounts(home) == [("fsa", 12_000), ("insurance", 30_000)]
+    assert {str(draft["draft_hash"]) for draft in drafts(home).values()} <= passed
+
+
+def test_fr25_each_claim_waits_for_its_own_approval(tmp_path: Path) -> None:
+    home = unbilled_home(tmp_path)
+    by_kind = {str(draft["claim_kind"]): draft_id for draft_id, draft in drafts(home).items()}
+    ok(home, "approve", by_kind["insurance"])
+    ok(home, "run", "--today", TODAY)
+    packaged = [str(row["draft_id"]) for row in ledger(home) if row["event"] == "packaged"]
+    assert packaged == [by_kind["insurance"]]
+    assert list(drafts(home)) == [by_kind["fsa"]]
+
+
+def test_fr25_an_eob_showing_the_provider_billed_insurance_yields_only_the_fsa_claim(tmp_path: Path) -> None:
+    lines = {"billed": "Provider billed insurance: yes", "silent": None}
+    found = {name: kinds_and_amounts(home_for(tmp_path, name, "120.00", line)) for name, line in lines.items()}
+    assert found == {name: [("fsa", 12_000)] for name in lines}
+
+
+def submitted_home(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    home = unbilled_home(tmp_path)
+    by_kind = {str(draft["claim_kind"]): draft_id for draft_id, draft in drafts(home).items()}
+    for draft_id in by_kind.values():
+        ok(home, "approve", draft_id)
+    ok(home, "run", "--today", TODAY)
+    return home, by_kind
+
+
+def test_fr25_each_claim_goes_through_its_own_payers_adapter_on_the_recorded_backend(tmp_path: Path) -> None:
+    home, by_kind = submitted_home(tmp_path)
+    recorded = tmp_path / "recorded"
+    for draft_id in by_kind.values():
+        ok(home, "submit", draft_id, "--recorded", str(recorded))
+    files = {path.parent.name: json.loads(path.read_text()) for path in recorded.rglob("*.json")}
+    by_draft = {str(claim["draft_id"]): (adapter, claim["amount"]) for adapter, claim in files.items()}
+    assert len(files) == 2
+    assert by_draft == {
+        by_kind["insurance"]: (by_draft[by_kind["insurance"]][0], 300.0),
+        by_kind["fsa"]: (by_draft[by_kind["fsa"]][0], 120.0),
+    }
+
+
+def test_fr25_submitting_a_claim_twice_files_it_once(tmp_path: Path) -> None:
+    home, by_kind = submitted_home(tmp_path)
+    recorded = tmp_path / "recorded"
+    for _ in range(2):
+        ok(home, "submit", by_kind["fsa"], "--recorded", str(recorded))
+    filed = [str(row["draft_id"]) for row in ledger(home) if row["event"] == "filed"]
+    assert (filed, len(list(recorded.rglob("*.json")))) == ([by_kind["fsa"]], 1)
+
+
+def test_fr25_a_live_submit_is_the_users_step_and_files_nothing(tmp_path: Path) -> None:
+    home, by_kind = submitted_home(tmp_path)
+    codes = [medbot(home, "submit", draft_id).returncode for draft_id in by_kind.values()]
+    assert (codes, [row for row in ledger(home) if row["event"] == "filed"]) == ([1, 1], [])
+
+
+def test_fr25_a_claim_not_yet_approved_is_never_submitted(tmp_path: Path) -> None:
+    home = unbilled_home(tmp_path)
+    recorded = tmp_path / "recorded"
+    codes = [medbot(home, "submit", draft_id, "--recorded", str(recorded)).returncode for draft_id in drafts(home)]
+    assert (codes, list(recorded.rglob("*.json"))) == ([1, 1], [])
+
+
+TRACES = ROOT / "tests" / "fixtures" / "traces"
+
+
+def check(tmp_path: Path, trace: str) -> tuple[int, set[str]]:
+    home = tmp_path / trace
+    home.mkdir()
+    (home / "profile.toml").write_text(PROFILE, encoding="utf-8")
+    shutil.copyfile(TRACES / f"{trace}.jsonl", home / "ledger.jsonl")
+    result = medbot(home, "check", "--json")
+    payload = json.loads(result.stdout.strip().splitlines()[-1])
+    return result.returncode, {str(v["oracle"]) for v in payload["violations"]}
+
+
+def test_fr25_e2_1_a_charge_on_two_claims_of_the_same_kind_fails_the_check(tmp_path: Path) -> None:
+    traces = ["e2_1_two_fsa_claims_bad", "e2_1_two_insurance_claims_bad", "e2_1_filed_then_submitted_fsa_bad"]
+    found = {trace: check(tmp_path, trace) for trace in traces}
+    assert found == {trace: (1, {"E2.1"}) for trace in traces}
+
+
+def test_fr25_e2_1_a_charge_on_one_insurance_claim_and_one_fsa_claim_passes_the_check(tmp_path: Path) -> None:
+    assert check(tmp_path, "e2_1_insurance_and_fsa_witness") == (0, set())

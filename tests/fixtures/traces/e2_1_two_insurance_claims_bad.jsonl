@@ -1,0 +1,8 @@
+{"ts": "2026-12-01T00:00:00", "event": "drafted", "draft_id": "D1", "draft_hash": "h1", "charge_ids": ["c1"], "claim_kind": "insurance"}
+{"ts": "2026-12-01T00:00:01", "event": "judge_pass", "draft_id": "D1", "draft_hash": "h1"}
+{"ts": "2026-12-01T00:00:02", "event": "approved", "draft_id": "D1", "draft_hash": "h1", "charge_ids": ["c1"], "claim_kind": "insurance"}
+{"ts": "2026-12-01T00:00:03", "event": "filed", "draft_id": "D1", "draft_hash": "h1", "charge_ids": ["c1"], "claim_kind": "insurance"}
+{"ts": "2026-12-01T00:00:04", "event": "drafted", "draft_id": "D2", "draft_hash": "h2", "charge_ids": ["c1"], "claim_kind": "insurance"}
+{"ts": "2026-12-01T00:00:05", "event": "judge_pass", "draft_id": "D2", "draft_hash": "h2"}
+{"ts": "2026-12-01T00:00:06", "event": "approved", "draft_id": "D2", "draft_hash": "h2", "charge_ids": ["c1"], "claim_kind": "insurance"}
+{"ts": "2026-12-01T00:00:07", "event": "filed", "draft_id": "D2", "draft_hash": "h2", "charge_ids": ["c1"], "claim_kind": "insurance"}

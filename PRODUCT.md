@@ -714,8 +714,17 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Outcome:** When a payment shows up in a card export, an email receipt or both, the user ends up with one charge for
   it (same amount, same merchant, dates within a few days of each other), filed once, even across overlapping or
   renamed exports.
-- **Acceptance:** pinned to node ids when built.
-- **Status:** queued
+- **Acceptance:**
+  - `tests/e2e/test_reconcile.py::test_fr23_a_card_row_and_an_email_receipt_for_one_payment_become_one_charge`
+  - `tests/e2e/test_reconcile.py::test_fr23_an_email_receipt_alone_is_a_charge`
+  - `tests/e2e/test_reconcile.py::test_fr23_overlapping_or_renamed_exports_yield_each_charge_once`
+  - `tests/e2e/test_reconcile.py::test_fr23_overlapping_exports_without_transaction_ids_yield_each_charge_once`
+  - `tests/e2e/test_reconcile.py::test_fr23_a_rerun_over_reconciled_charges_adds_nothing_to_the_ledger`
+  - `tests/e2e/test_reconcile.py::test_fr23_the_same_amount_and_merchant_more_than_three_days_apart_stay_two_charges`
+  - `tests/e2e/test_reconcile.py::test_fr23_two_card_rows_for_the_same_amount_and_merchant_ten_days_apart_stay_two_charges`
+- **Status:** open (evals written, red; build in progress)
+- **PR:** none yet
+- **Eval:** `tests/e2e/test_reconcile.py`
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
 
@@ -725,8 +734,16 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Outcome:** When an EOB or receipt arrives as a PDF attachment or a scanned image, the user ends up with its provider,
   date of service and amounts read as if it were plain text: medbot fetches the attachment and reads scanned pages with
   OCR.
-- **Acceptance:** pinned to node ids when built.
-- **Status:** queued
+- **Acceptance:**
+  - `tests/e2e/test_attachments.py::test_fr24_a_text_layer_pdf_eob_reads_like_the_plain_text_eob`
+  - `tests/e2e/test_attachments.py::test_fr24_a_scanned_eob_reads_through_ocr_like_the_plain_text_eob`
+  - `tests/e2e/test_attachments.py::test_fr24_an_unreadable_attachment_makes_the_charge_needs_user_never_a_guessed_amount`
+  - `tests/e2e/test_attachments.py::test_fr24_gmail_sync_fetches_each_attachment_once_per_message_id`
+  - `tests/e2e/test_attachments.py::test_fr24_gmail_sync_keeps_each_attachments_bytes_in_the_data_home`
+  - `tests/e2e/test_attachments.py::test_fr24_gmail_sync_only_reads_from_gmail`
+- **Status:** open (evals written, red; build in progress)
+- **PR:** none yet
+- **Eval:** `tests/e2e/test_attachments.py`
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
 
@@ -735,8 +752,19 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Workflow:** W1
 - **Outcome:** When the user pays for medical care with a non-FSA card, they end up with both the insurance claim and the
   FSA claim filed: medbot catches the charge, fetches the EOB, reads the right amounts and files both claims.
-- **Acceptance:** pinned to node ids when built.
-- **Status:** queued
+- **Acceptance:**
+  - `tests/e2e/test_claims.py::test_fr25_an_unbilled_eob_ends_with_a_judged_insurance_claim_and_a_judged_fsa_claim`
+  - `tests/e2e/test_claims.py::test_fr25_each_claim_waits_for_its_own_approval`
+  - `tests/e2e/test_claims.py::test_fr25_an_eob_showing_the_provider_billed_insurance_yields_only_the_fsa_claim`
+  - `tests/e2e/test_claims.py::test_fr25_each_claim_goes_through_its_own_payers_adapter_on_the_recorded_backend`
+  - `tests/e2e/test_claims.py::test_fr25_submitting_a_claim_twice_files_it_once`
+  - `tests/e2e/test_claims.py::test_fr25_a_live_submit_is_the_users_step_and_files_nothing`
+  - `tests/e2e/test_claims.py::test_fr25_a_claim_not_yet_approved_is_never_submitted`
+  - `tests/e2e/test_claims.py::test_fr25_e2_1_a_charge_on_two_claims_of_the_same_kind_fails_the_check`
+  - `tests/e2e/test_claims.py::test_fr25_e2_1_a_charge_on_one_insurance_claim_and_one_fsa_claim_passes_the_check`
+- **Status:** open (evals written, red; build in progress)
+- **PR:** none yet
+- **Eval:** `tests/e2e/test_claims.py`
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
 
@@ -746,8 +774,16 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Outcome:** When medbot opens untrusted content (an email attachment, a link, a patient portal), the user ends up with
   only the extracted data back: each job runs in its own throwaway cloud sandbox, as air-gapped as possible, with the
   network open only to that one site, and the sandbox is destroyed after the job.
-- **Acceptance:** pinned to node ids when built.
-- **Status:** queued
+- **Acceptance:**
+  - `tests/e2e/test_sandbox.py::test_fr26_the_attachment_reader_opens_every_attachment_through_the_sandbox`
+  - `tests/e2e/test_sandbox.py::test_fr26_each_job_gets_a_fresh_sandbox_that_is_gone_after_the_job`
+  - `tests/e2e/test_sandbox.py::test_fr26_a_link_job_reads_its_one_allowed_site`
+  - `tests/e2e/test_sandbox.py::test_fr26_a_job_reaching_any_host_but_its_allowed_site_is_refused`
+  - `tests/e2e/test_sandbox.py::test_fr26_the_cloud_sandbox_is_a_cloud_run_job_in_djdk_inc_with_all_egress_through_the_vpc`
+  - `tests/e2e/test_sandbox.py::test_fr26_the_cloud_sandbox_egress_allows_only_its_one_site`
+- **Status:** open (evals written, red; build in progress)
+- **PR:** none yet
+- **Eval:** `tests/e2e/test_sandbox.py`
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
 

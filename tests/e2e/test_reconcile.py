@@ -1,0 +1,150 @@
+from collections import Counter
+from datetime import date, timedelta
+from pathlib import Path
+
+from tests.support.medhome import TODAY, build_home, ledger, ok, write_messages
+
+PROFILE = """
+[person]
+name = "Alex Sample"
+
+[fsa]
+administrator = "Example FSA Co"
+plan_year_start = "2026-01-01"
+plan_year_end = "2026-12-31"
+runout_days = 90
+card_last4 = ["4242"]
+status_senders = ["claims@fsa.example.com"]
+
+[[provider]]
+name = "Elm Street Primary Care"
+category = "medical"
+aliases = ["ELM ST PRIMARY"]
+
+[[provider]]
+name = "Dr Smith DDS"
+category = "dental"
+aliases = []
+"""
+
+ALIAS_PAIRS = [
+    ("SQ *DR SMITH DDS", "Dr Smith DDS"),
+    ("SQ *ELM ST PRIMARY", "Elm Street Primary Care"),
+    ("TST* ELM ST PRIMARY", "Elm Street Primary Care"),
+    ("DR SMITH DDS", "Dr. Smith, DDS"),
+]
+OFFSETS = [-3, -2, 0, 1, 3]
+PAID = date(2026, 9, 15)
+HEADER = "date,amount,merchant,card_last4,txn_id\n"
+
+
+def home_with(tmp_path: Path, card_rows: list[str], receipts: list[dict[str, str]]) -> Path:
+    home = tmp_path / "home"
+    (home / "charges").mkdir(parents=True)
+    (home / "mail").mkdir()
+    (home / "profile.toml").write_text(PROFILE, encoding="utf-8")
+    (home / "charges" / "card.csv").write_text(HEADER + "".join(card_rows), encoding="utf-8")
+    write_messages(home, receipts)
+    return home
+
+
+def receipt(message_id: str, day: date, provider: str, amount_cents: int) -> dict[str, str]:
+    return {
+        "id": message_id,
+        "date": day.isoformat(),
+        "from": "receipts@pay.example.com",
+        "subject": f"Your receipt from {provider}",
+        "body": f"Provider: {provider}\nAmount paid: ${amount_cents / 100:.2f}\n",
+    }
+
+
+def candidates_by_amount(home: Path) -> Counter[int]:
+    return Counter(int(str(row["amount_cents"])) for row in ledger(home) if row["event"] == "candidate")
+
+
+def payments(pairs: list[tuple[str, str]], offsets: list[int]) -> list[tuple[str, str, int, int]]:
+    cases: list[tuple[str, str, int, int]] = []
+    for pair_index, (card_merchant, receipt_merchant) in enumerate(pairs):
+        for offset_index, offset in enumerate(offsets):
+            amount = 10_000 + pair_index * 1_000 + offset_index * 7
+            cases.append((card_merchant, receipt_merchant, offset, amount))
+    return cases
+
+
+def test_fr23_a_card_row_and_an_email_receipt_for_one_payment_become_one_charge(tmp_path: Path) -> None:
+    cases = payments(ALIAS_PAIRS, OFFSETS)
+    rows = [f"{PAID},{amount / 100:.2f},{card},1111,t{i}\n" for i, (card, _, _, amount) in enumerate(cases)]
+    mails = [
+        receipt(f"r{i}", PAID + timedelta(days=offset), merchant, amount)
+        for i, (_, merchant, offset, amount) in enumerate(cases)
+    ]
+    home = home_with(tmp_path, rows, mails)
+    ok(home, "run", "--today", TODAY)
+    counts = candidates_by_amount(home)
+    assert {amount: counts[amount] for _, _, _, amount in cases} == {amount: 1 for _, _, _, amount in cases}
+
+
+def test_fr23_an_email_receipt_alone_is_a_charge(tmp_path: Path) -> None:
+    amounts = [12_345, 23_456]
+    mails = [receipt(f"r{i}", PAID, "Dr Smith DDS", amount) for i, amount in enumerate(amounts)]
+    home = home_with(tmp_path, [], mails)
+    ok(home, "run", "--today", TODAY)
+    assert candidates_by_amount(home) == Counter(amounts)
+
+
+def test_fr23_overlapping_or_renamed_exports_yield_each_charge_once(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    original = (home / "charges" / "card.csv").read_text(encoding="utf-8")
+    ok(home, "run", "--today", TODAY)
+    (home / "charges" / "card.csv").rename(home / "charges" / "export-2026-12.csv")
+    overlap = original.splitlines()[0] + "\n" + "\n".join(original.splitlines()[3:]) + "\n"
+    overlap += "2026-11-25,41.00,ELM ST PRIMARY,1111,t7\n"
+    (home / "charges" / "statement-nov.csv").write_text(overlap, encoding="utf-8")
+    ok(home, "run", "--today", TODAY)
+    counts = Counter(str(row["source_txn_id"]) for row in ledger(home) if row["event"] == "candidate")
+    assert counts == Counter({"t1": 1, "t3": 1, "t4": 1, "t6": 1, "t7": 1})
+
+
+def test_fr23_overlapping_exports_without_transaction_ids_yield_each_charge_once(tmp_path: Path) -> None:
+    rows = [f"2026-09-{day:02d},{amount / 100:.2f},ELM ST PRIMARY,1111,\n" for day, amount in ((3, 4_000), (20, 5_500))]
+    home = home_with(tmp_path, rows, [])
+    (home / "charges" / "copy-of-card.csv").write_text(HEADER + "".join(rows), encoding="utf-8")
+    ok(home, "run", "--today", TODAY)
+    assert candidates_by_amount(home) == Counter({4_000: 1, 5_500: 1})
+
+
+def test_fr23_a_rerun_over_reconciled_charges_adds_nothing_to_the_ledger(tmp_path: Path) -> None:
+    cases = payments(ALIAS_PAIRS[:2], [-3, 0, 3])
+    rows = [f"{PAID},{amount / 100:.2f},{card},1111,t{i}\n" for i, (card, _, _, amount) in enumerate(cases)]
+    mails = [
+        receipt(f"r{i}", PAID + timedelta(days=offset), merchant, amount)
+        for i, (_, merchant, offset, amount) in enumerate(cases)
+    ]
+    home = home_with(tmp_path, rows[:3], mails)
+    ok(home, "run", "--today", TODAY)
+    (home / "charges" / "later.csv").write_text(HEADER + "".join(rows), encoding="utf-8")
+    ok(home, "run", "--today", TODAY)
+    settled = (home / "ledger.jsonl").read_text(encoding="utf-8")
+    ok(home, "run", "--today", TODAY)
+    assert (home / "ledger.jsonl").read_text(encoding="utf-8") == settled
+    assert set(candidates_by_amount(home).values()) == {1}
+
+
+def test_fr23_the_same_amount_and_merchant_more_than_three_days_apart_stay_two_charges(tmp_path: Path) -> None:
+    gaps = [4, 10, 30]
+    amounts = [7_000 + gap for gap in gaps]
+    rows = [f"{PAID},{amount / 100:.2f},SQ *DR SMITH DDS,1111,t{i}\n" for i, amount in enumerate(amounts)]
+    mails = [
+        receipt(f"r{i}", PAID + timedelta(days=gap), "Dr Smith DDS", amount)
+        for i, (gap, amount) in enumerate(zip(gaps, amounts, strict=True))
+    ]
+    home = home_with(tmp_path, rows, mails)
+    ok(home, "run", "--today", TODAY)
+    assert candidates_by_amount(home) == Counter({amount: 2 for amount in amounts})
+
+
+def test_fr23_two_card_rows_for_the_same_amount_and_merchant_ten_days_apart_stay_two_charges(tmp_path: Path) -> None:
+    rows = [f"{PAID + timedelta(days=days)},85.00,SQ *DR SMITH DDS,1111,t{days}\n" for days in (0, 10)]
+    home = home_with(tmp_path, rows, [])
+    ok(home, "run", "--today", TODAY)
+    assert candidates_by_amount(home) == Counter({8_500: 2})
