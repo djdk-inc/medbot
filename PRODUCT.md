@@ -230,7 +230,8 @@ directory).
   portal. A `[[provider]]` in `profile.toml` whose `portal = "..."` is on no list is added to the data home's
   `portals.toml` as planned and reported once with `"added": true` and the provider. `portal sync`, `sent` and
   `approve` against a planned portal stop with *"medbot: <portal> is listed but not built yet; nothing was changed
-  ..."* and change nothing; a portal on no list stops the same way.
+  ..."* and change nothing; a portal on no list stops with *"medbot: <portal> is not on the portal list; run medbot
+  portal list"*. Portal names match regardless of case.
 - **Prescription status (FR-31).** `medbot rx status [--recorded <file>]` reads each prescription as `sent`,
   `in_progress`, `ready` or `picked_up` with its date, prints one line each, then
   `{"prescriptions": [{rx, drug, status, date}, ...]}`. A recorded file is `{"pharmacy", "prescriptions": [{rx, drug,
@@ -909,6 +910,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_portal_list.py::test_fr29_a_profile_portal_not_on_the_list_is_reported_as_added_planned`
   - `tests/phase2/test_portal_list.py::test_fr29_an_added_portal_stays_on_the_list_once`
   - `tests/phase2/test_portal_list.py::test_fr29_a_portal_command_against_a_planned_portal_stops_and_changes_nothing`
+  - `tests/phase2/test_portal_list.py::test_fr29_portal_names_match_regardless_of_case`
 - **Status:** queued
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
@@ -937,6 +939,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_rx.py::test_fr31_status_prints_one_line_per_prescription_then_a_json_line`
   - `tests/phase2/test_rx.py::test_fr31_a_status_outside_the_four_stops`
   - `tests/phase2/test_rx.py::test_fr31_the_live_backend_is_a_failed_receipt_not_a_crash`
+  - `tests/phase2/test_rx.py::test_fr31_a_malformed_recording_stops`
 - **Status:** queued
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
@@ -974,6 +977,11 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_refill.py::test_fr33_picked_up_closes_the_loop_with_one_ledger_row`
   - `tests/phase2/test_refill.py::test_fr33_the_next_cycle_drafts_again_after_pickup`
   - `tests/phase2/test_refill.py::test_fr33_a_rerun_adds_nothing`
+  - `tests/phase2/test_refill.py::test_fr33_a_rerun_adds_nothing_when_the_status_moved_before_the_first_run`
+  - `tests/phase2/test_refill.py::test_fr33_repeated_refill_rows_run_one_loop`
+  - `tests/phase2/test_refill.py::test_fr33_the_nudge_dates_from_the_first_ready_read`
+  - `tests/phase2/test_refill.py::test_fr33_a_malformed_refill_row_stops_and_writes_nothing`
+  - `tests/phase2/test_refill.py::test_fr33_a_garbage_refills_line_stops`
 - **Status:** queued
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.

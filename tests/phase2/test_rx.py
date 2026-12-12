@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from medbot.cli import app
+from medbot.home import MedbotError
 from typer.testing import CliRunner
 
 RUNNER = CliRunner()
@@ -126,3 +127,13 @@ def test_fr32_a_nudge_sends_nothing(tmp_path: Path) -> None:
     assert written <= {"profile.toml", "rx", "reports", "runs", "ledger.jsonl"}
     assert not (tmp_path / "traces.jsonl").exists()
     assert not list(tmp_path.glob("outbox*"))
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["{not json", json.dumps({"prescriptions": [{"rx": "RX-1", "status": "ready", "date": "2026-12-01"}]}), "[]"],
+)
+def test_fr31_a_malformed_recording_stops(tmp_path: Path, text: str) -> None:
+    (tmp_path / "rx.json").write_text(text, encoding="utf-8")
+    result = RUNNER.invoke(app, ["rx", "status", "--recorded", str(tmp_path / "rx.json")])
+    assert isinstance(result.exception, MedbotError)

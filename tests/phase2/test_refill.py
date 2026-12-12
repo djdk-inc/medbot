@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from medbot.cli import app
+from medbot.home import MedbotError
 from typer.testing import CliRunner
 
 RUNNER = CliRunner()
@@ -170,3 +171,58 @@ def test_fr33_a_rerun_adds_nothing(loop: Loop, state: str | None) -> None:
     before = loop.state()
     loop.run(later)
     assert loop.state() == before
+
+
+@pytest.mark.parametrize("state", ["sent", "in_progress", "ready", "picked_up"])
+def test_fr33_a_rerun_adds_nothing_when_the_status_moved_before_the_first_run(loop: Loop, state: str) -> None:
+    loop.pharmacy_shows(state, DUE + timedelta(days=1))
+    later = DUE + timedelta(days=5)
+    loop.run(later)
+    before = loop.state()
+    loop.run(later)
+    assert loop.state() == before
+
+
+@pytest.mark.parametrize("copies", [2, 3])
+def test_fr33_repeated_refill_rows_run_one_loop(loop: Loop, copies: int) -> None:
+    loop.refills.write_text((json.dumps(REFILL) + "\n") * copies, encoding="utf-8")
+    loop.run(DUE)
+    loop.pharmacy_shows("ready", DUE + timedelta(days=1))
+    rows = loop.run(DUE + timedelta(days=6))
+    assert len([row for row in rows if row.get("nudge") == "pickup"]) == 1
+    assert len([row for row in rows if row.get("rx") == RX and "step" in row]) == 1
+
+
+def test_fr33_the_nudge_dates_from_the_first_ready_read(loop: Loop) -> None:
+    loop.run(DUE)
+    first, second = DUE + timedelta(days=1), DUE + timedelta(days=2)
+    loop.read_as([{"rx": RX, "drug": "d", "status": "ready", "date": day.isoformat()} for day in (first, second)])
+    rows = loop.run(DUE + timedelta(days=8))
+    assert [row["ready_since"] for row in rows if row.get("nudge") == "pickup"] == [first.isoformat()]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"days_supply": -5},
+        {"days_supply": 0},
+        {"days_supply": "thirty"},
+        {"last_fill": "11/01/2026"},
+        {"rx": None},
+    ],
+)
+def test_fr33_a_malformed_refill_row_stops_and_writes_nothing(loop: Loop, change: dict[str, object]) -> None:
+    row = {key: value for key, value in {**REFILL, **change}.items() if value is not None}
+    loop.refills.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    args = ["rx", "refill", "--today", DUE.isoformat(), "--refills", str(loop.refills), "--rx", str(loop.status)]
+    args += ["--outbox", str(loop.outbox), "--trace", str(loop.trace), "--ledger", str(loop.ledger)]
+    result = RUNNER.invoke(app, args)
+    assert isinstance(result.exception, MedbotError)
+    assert not loop.outbox.exists() and not loop.trace.exists()
+
+
+def test_fr33_a_garbage_refills_line_stops(loop: Loop) -> None:
+    loop.refills.write_text("{not json\n", encoding="utf-8")
+    args = ["rx", "refill", "--today", DUE.isoformat(), "--refills", str(loop.refills), "--rx", str(loop.status)]
+    args += ["--outbox", str(loop.outbox), "--trace", str(loop.trace), "--ledger", str(loop.ledger)]
+    assert isinstance(RUNNER.invoke(app, args).exception, MedbotError)

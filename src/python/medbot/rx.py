@@ -62,14 +62,22 @@ class RecordedBackend:
     def prescriptions(self) -> list[Prescription]:
         if not self.path.is_file():
             raise MedbotError(f"prescription status file {self.path} does not exist")
-        data = cast(dict[str, Any], json.loads(self.path.read_text(encoding="utf-8")))
-        raw = cast(list[dict[str, Any]], data.get("prescriptions", []))
-        keys = ("rx", "drug", "status", "date")
-        return validated([Prescription(*(str(row[key]) for key in keys)) for row in raw])
+        try:
+            data: Any = json.loads(self.path.read_text(encoding="utf-8"))
+        except ValueError as error:
+            raise MedbotError(f"prescription status file {self.path} is not JSON") from error
+        raw: Any = cast(dict[str, Any], data).get("prescriptions") if isinstance(data, dict) else None
+        if not isinstance(raw, list):
+            raise MedbotError(f"prescription status file {self.path} has no prescriptions list")
+        return validated([prescription(row) for row in cast(list[Any], raw)])
 
-    def pharmacy(self) -> str:
-        data = cast(dict[str, Any], json.loads(self.path.read_text(encoding="utf-8")))
-        return str(data.get("pharmacy", ""))
+
+def prescription(row: Any) -> Prescription:
+    keys = ("rx", "drug", "status", "date")
+    if not isinstance(row, dict) or any(key not in row for key in keys):
+        raise MedbotError(f"prescription {json.dumps(row)} needs {', '.join(keys)}")
+    found = cast(dict[str, Any], row)
+    return Prescription(*(str(found[key]) for key in keys))
 
 
 class WalgreensAppBackend:
@@ -116,10 +124,38 @@ def nudge_lines(path: Path, today: date) -> list[str]:
     ]
 
 
+REFILL_TEXT = ("rx", "drug", "prescriber", "portal", "pharmacy")
+
+
+def refill_row(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise MedbotError(f"refill {json.dumps(raw)} is not an object")
+    row = cast(dict[str, Any], raw)
+    for key in REFILL_TEXT:
+        if not isinstance(row.get(key), str) or not str(row[key]).strip():
+            raise MedbotError(f"refill {json.dumps(row)} needs {key}")
+    supply = row.get("days_supply")
+    if isinstance(supply, bool) or not isinstance(supply, int) or supply < 1:
+        raise MedbotError(f"refill {row['rx']} days_supply must be a positive whole number of days")
+    try:
+        date.fromisoformat(str(row.get("last_fill")))
+    except ValueError as error:
+        raise MedbotError(f"refill {row['rx']} last_fill must be YYYY-MM-DD") from error
+    return row
+
+
 def refill_rows(path: Path) -> list[dict[str, Any]]:
     if not path.is_file():
         raise MedbotError(f"refills file {path} does not exist")
-    return read_jsonl(path)
+    try:
+        raw = read_jsonl(path)
+    except ValueError as error:
+        raise MedbotError(f"refills file {path} has a line that is not JSON") from error
+    unique: dict[str, dict[str, Any]] = {}
+    for item in raw:
+        row = refill_row(item)
+        unique.setdefault(str(row["rx"]), row)
+    return list(unique.values())
 
 
 def cycle_state(trace: list[dict[str, Any]], rx: str) -> tuple[str | None, list[dict[str, Any]]]:
@@ -185,7 +221,7 @@ def advance(
     elif newest.status == "ready":
         done = apply_effect(trace_path, applied, "refill_ready", rx, cycle, {})
         out.append(step_line(row, cycle, "ready", "Applied" if done else "AlreadyApplied", draft_id))
-        out += nudges([newest], today, nudge_days())
+        out += nudges(counting, today, nudge_days())
     else:
         extra = {"picked_up": newest.date}
         done = apply_effect(trace_path, applied, "refill_closed", rx, cycle, extra)
@@ -212,7 +248,9 @@ def refill_one(
     due = max(fills) + timedelta(days=int(row["days_supply"]))
     if today < due:
         return [{"rx": rx, "cycle": due.isoformat(), "step": "not_due"}]
-    return [draft_cycle(row, due, outbox, trace_path)]
+    drafted = draft_cycle(row, due, outbox, trace_path)
+    moved = advance(row, due.isoformat(), items, today, ledger_path, trace_path)
+    return moved if moved[0]["step"] != "drafted" else [drafted]
 
 
 rx_app = typer.Typer(add_completion=False, no_args_is_help=True, help="Prescriptions.")
@@ -240,7 +278,10 @@ def refill(
     trace: Annotated[Path, typer.Option("--trace")] = TRACE_DEFAULT,
     ledger_file: Annotated[Path | None, typer.Option("--ledger")] = None,
 ) -> None:
-    as_of = date.fromisoformat(today)
+    try:
+        as_of = date.fromisoformat(today)
+    except ValueError as error:
+        raise MedbotError(f"--today must be YYYY-MM-DD, not {today!r}") from error
     items = RecordedBackend(rx).prescriptions()
     ledger_path = ledger_file if ledger_file is not None else resolve_home().ledger
     for row in refill_rows(refills):

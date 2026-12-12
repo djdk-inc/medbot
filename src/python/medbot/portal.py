@@ -133,10 +133,10 @@ def portal_list(home: Home | None) -> list[Listed]:
 
 
 def check_listed(name: str) -> None:
-    found = {item.name: item.state for item in portal_list(optional_home())}
-    if name not in found:
+    found = {item.name.casefold(): item.state for item in portal_list(optional_home())}
+    if name.casefold() not in found:
         raise MedbotError(f"{name} is not on the portal list; run medbot portal list")
-    if found[name] != "active":
+    if found[name.casefold()] != "active":
         raise MedbotError(
             f"{name} is listed but not built yet; nothing was changed. "
             'Build it out, then set state = "active" in config/portals.toml'
@@ -257,14 +257,14 @@ def list_portals() -> None:
         emit({"portal": item.name, "state": item.state})
     if home is None:
         return
-    names = {item.name for item in known}
+    names = {item.name.casefold() for item in known}
     path = home.root / "portals.toml"
     providers = cast(list[dict[str, Any]], read_toml(home.profile_path).get("provider", []))
     for provider in providers:
         name = provider.get("portal")
-        if not isinstance(name, str) or name in names:
+        if not isinstance(name, str) or name.casefold() in names:
             continue
-        names.add(name)
+        names.add(name.casefold())
         if readonly.allow("portal_list_add", str(path)):
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("a", encoding="utf-8") as out:

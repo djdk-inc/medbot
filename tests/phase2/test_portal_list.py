@@ -85,3 +85,9 @@ def test_fr29_a_portal_command_against_a_planned_portal_stops_and_changes_nothin
     assert result.exit_code == 1
     assert not [line for line in result.stdout.splitlines() if line.startswith("{")]
     assert snapshot(tmp_path) == before
+
+
+@pytest.mark.parametrize("portal", ["Tebra", "TEBRA", "AthenaHealth"])
+def test_fr29_portal_names_match_regardless_of_case(tmp_path: Path, portal: str) -> None:
+    rows = listed(profile(tmp_path, {"Example Clinic": portal}))
+    assert not [row for row in rows if row.get("added")]
