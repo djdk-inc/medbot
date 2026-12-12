@@ -167,3 +167,51 @@ def test_fr22_the_nightly_run_is_a_command_of_the_root_app_with_no_schedule_in_t
     tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     assert not [name for name in tracked.splitlines() if name.endswith(".plist") or "crontab" in name]
     assert "live-check" in CliRunner().invoke(app, ["--help"]).stdout
+
+
+def test_fr22_a_home_without_a_profile_still_reports_every_feature(tmp_path: Path) -> None:
+    home = tmp_path / "empty-home"
+    home.mkdir()
+    live_check(home, tmp_path)
+    rows = by_fr(results(home)[0])
+    assert sorted(rows) == sorted(live.REGISTRY)
+    assert rows["FR-21"]["result"] == "fail" and "profile.toml" in str(rows["FR-21"]["failed"])
+
+
+def test_fr22_a_missing_stand_in_fails_its_feature_and_names_the_file(tmp_path: Path) -> None:
+    home = make_home(tmp_path)
+    fixtures = make_fixtures(tmp_path)
+    (fixtures / "gmail.jsonl").unlink()
+    (fixtures / "directory.jsonl").unlink()
+    live_check(home, tmp_path, "--fixtures", str(fixtures))
+    rows = by_fr(results(home)[0])
+    assert rows["FR-9"]["result"] == "fail" and "gmail.jsonl" in str(rows["FR-9"]["failed"])
+    assert rows["FR-15"]["result"] == "fail" and "directory.jsonl" in str(rows["FR-15"]["failed"])
+    assert rows["FR-16"]["result"] == "fixture_pass"
+
+
+def test_fr22_a_missing_mailbox_fails_the_features_that_read_mail(tmp_path: Path) -> None:
+    home = make_home(tmp_path)
+    (home / "mail" / "messages.jsonl").unlink()
+    live_check(home, tmp_path)
+    rows = by_fr(results(home)[0])
+    for fr in ("FR-2", "FR-6", "FR-16"):
+        assert rows[fr]["result"] == "fail" and "NEEDS DAVID: mailbox" in str(rows[fr]["needs_david"]), rows[fr]
+    assert rows["FR-1"]["result"] == "pass"
+
+
+@pytest.mark.parametrize("bad", ["2026-13-45", "tomorrow", "../../escape"])
+def test_fr22_a_bad_date_is_a_one_line_error_and_writes_nothing(tmp_path: Path, bad: str) -> None:
+    home = make_home(tmp_path)
+    before = snapshot(home)
+    env = {**os.environ, "MEDBOT_HOME": str(home), "PYTHONPATH": str(ROOT / "src" / "python")}
+    done = subprocess.run(
+        [sys.executable, "-m", "medbot", "live-check", "--today", bad],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=tmp_path,
+        check=False,
+    )
+    assert done.returncode == 1 and done.stderr.startswith("medbot: ") and "Traceback" not in done.stderr
+    assert snapshot(home) == before
