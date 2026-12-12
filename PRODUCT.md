@@ -174,8 +174,10 @@ directory).
   `sites.jsonl` and `portals/<name>.json` in that folder. It also reads `cadences.jsonl`, `plan.json` (with
   `directory_url`) and the optional `sites.jsonl` from the data home; a missing login or file fails only that feature
   with a `NEEDS DAVID:` line. Output is `runs/live/<date>/results.jsonl` in the data home (overwritten each run): one
-  line per feature (`fr`, `feature`, `result`, `sources`, and `failed` and `needs_david` on a failure), then one summary
-  line. `result` is `pass` or `fail` for a live run and `fixture_pass` or `fail` for a fixture run, which never reports
+  line per feature (`fr`, `feature`, `result`, `sources`, `failed` on a failure, and `needs_david` when the failure
+  needs the user), then one summary line. In a fixture run a missing stand-in fails its feature and names the file; a
+  missing home mailbox fails the features that read mail; a home with no `profile.toml` still reports every feature.
+  A `--today` that is not `YYYY-MM-DD` stops with a one-line `medbot:` error and writes nothing. `result` is `pass` or `fail` for a live run and `fixture_pass` or `fail` for a fixture run, which never reports
   `pass`. A write attempted during a step is refused and fails that feature. The exit code is 1 when any feature
   failed. Each feature registers with `live.step("FR-NN", "...")`; a done FR with no read step must have a reason in
   `live.NOT_READ`.
@@ -659,6 +661,10 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/conformance/test_live_registry.py::test_fr22_every_done_fr_has_a_read_step_or_a_stated_reason`
   - `tests/e2e/test_live_check.py::test_fr22_a_fixture_run_says_so_never_passes_and_leaves_product_md_alone`
   - `tests/e2e/test_live_check.py::test_fr22_the_nightly_run_is_a_command_of_the_root_app_with_no_schedule_in_the_repo`
+  - `tests/e2e/test_live_check.py::test_fr22_a_home_without_a_profile_still_reports_every_feature`
+  - `tests/e2e/test_live_check.py::test_fr22_a_missing_stand_in_fails_its_feature_and_names_the_file`
+  - `tests/e2e/test_live_check.py::test_fr22_a_missing_mailbox_fails_the_features_that_read_mail`
+  - `tests/e2e/test_live_check.py::test_fr22_a_bad_date_is_a_one_line_error_and_writes_nothing`
 - **Status:** done (2026-12-12); proven by the node ids under Acceptance, each run as `FR-22: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** set at landing (the landed commit on main)
 - **Eval:** `tests/e2e/test_live_check.py`

@@ -29,7 +29,7 @@ from medbot import (
 )
 from medbot.directory import PublicDirectory, RecordedDirectory
 from medbot.effects import read_jsonl
-from medbot.home import Home, MedbotError, access_token, config, load_profile, resolve_home
+from medbot.home import Home, MedbotError, access_token, config, home_root, load_profile
 from medbot.sheet import open_sheet
 
 NEEDS_DAVID = "NEEDS DAVID"
@@ -71,11 +71,22 @@ def step(fr: str, feature: str) -> Callable[[Callable[[Context], None]], Callabl
 
 
 def fixture(context: Context, name: str) -> Path | None:
-    return context.fixtures / name if context.fixtures is not None else None
+    if context.fixtures is None:
+        return None
+    path = context.fixtures / name
+    if not path.is_file():
+        raise MedbotError(f"fixture stand-in missing: {path}")
+    return path
+
+
+def require_mailbox(context: Context) -> None:
+    if not context.home.mail.is_file():
+        raise MedbotError(f"{NEEDS_DAVID}: mailbox: no mail at {context.home.mail}; run medbot gmail-sync")
 
 
 def home_mail(context: Context) -> list[mailbox.Mail]:
-    return mailbox.load(context.home.mail) if context.home.mail.exists() else []
+    require_mailbox(context)
+    return mailbox.load(context.home.mail)
 
 
 @step("FR-1", "find off-FSA charges")
@@ -86,6 +97,7 @@ def read_charges(context: Context) -> None:
 
 @step("FR-2", "match documentation")
 def read_documents(context: Context) -> None:
+    require_mailbox(context)
     sources.read_messages(context.home)
 
 
@@ -104,6 +116,7 @@ def read_approvals(context: Context) -> None:
 
 @step("FR-6", "status mail")
 def read_status_mail(context: Context) -> None:
+    require_mailbox(context)
     profile = load_profile(context.home)
     [m for m in sources.read_messages(context.home) if m.sender in profile.status_senders]
 
@@ -160,9 +173,12 @@ def read_portals(context: Context) -> None:
             portal.open_portal(name, fixture(context, f"portals/{name}.json")).inbox()
         except Exception as error:
             problems.append(str(error) if isinstance(error, MedbotError) else f"{type(error).__name__}: {error}")
-    mails = home_mail(context)
-    portal.waiting_notifications(mails)
-    portal.appointments_from(mails)
+    try:
+        mails = home_mail(context)
+        portal.waiting_notifications(mails)
+        portal.appointments_from(mails)
+    except MedbotError as error:
+        problems.append(str(error))
     if problems:
         raise MedbotError("; ".join(sorted(problems, key=lambda problem: not problem.startswith(NEEDS_DAVID))))
 
@@ -189,11 +205,13 @@ def read_providers(context: Context) -> None:
 
 @step("FR-16", "pickups")
 def read_pickups(context: Context) -> None:
-    pickups.track(mailbox.load(context.home.mail), [])
+    pickups.track(home_mail(context), [])
 
 
 @step("FR-21", "data home")
 def read_data_home(context: Context) -> None:
+    if not context.home.profile_path.is_file():
+        raise MedbotError(f"{NEEDS_DAVID}: data home {context.home.root} has no profile.toml; run medbot init")
     load_profile(context.home)
     missing = [
         name
@@ -245,8 +263,12 @@ def register(app: typer.Typer) -> None:
         ] = None,
     ) -> None:
         os.environ[readonly.ENV] = "1"
-        home = resolve_home()
-        day = date.fromisoformat(today)
+        try:
+            day = date.fromisoformat(today)
+        except ValueError:
+            raise MedbotError(f"live-check: --today must be a date as YYYY-MM-DD, not {today!r}") from None
+        today = day.isoformat()
+        home = Home(home_root())
         sources_name = "fixtures" if fixtures is not None else "live"
         context = Context(home, day, fixtures)
         lines = [
