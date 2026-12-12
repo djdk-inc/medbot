@@ -95,6 +95,25 @@ def test_live_failure_prints_failed_and_never_the_token(tmp_path: Path, monkeypa
     assert not trace.exists()
 
 
+def test_fr11_an_unset_sheet_id_names_the_setting_and_where_it_goes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    (home / "secrets").mkdir(parents=True)
+    (home / "profile.toml").write_text("", encoding="utf-8")
+    (home / "secrets" / "google_token").write_text("ya29.CANARY", encoding="utf-8")
+    monkeypatch.setenv("MEDBOT_HOME", str(home))
+    monkeypatch.setattr("medbot.home.USER_CONFIG", tmp_path / "no-user-config.toml")
+    added = CliRunner().invoke(
+        app, ["history", "add", str(make_records(tmp_path, "vaccine")), "--trace", str(tmp_path / "t")]
+    )
+    assert "NEEDS DAVID: history sheet: set history_sheet_id in" in added.output
+    assert "CANARY" not in added.output
+    shown = CliRunner().invoke(app, ["history", "show", "--tab", "vaccines"])
+    assert shown.exit_code != 0
+    assert "NEEDS DAVID: history sheet" in str(shown.exception)
+
+
 @pytest.mark.parametrize(
     ("summary", "start", "status", "expected"),
     [
