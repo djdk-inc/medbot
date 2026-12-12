@@ -157,8 +157,8 @@ directory).
 - **Provider services and network (FR-15).** `medbot provider-check --provider --service --plan <plan.json> [--sources
   <dir> | --site-url <url>]` prints `{offers, offers_source, network, network_source}`: whether the provider offers the
   service, from its site, and whether it is in network, from the plan's public directory (`directory_url` in the plan
-  file), each `unknown` by default and each naming its source. The directory is read with no credentials. An
-  unreachable page prints a Failed receipt.
+  file), each `unknown` by default and each naming its source. The directory is read with no credentials. A directory
+  that doesn't answer JSON, such as a search web page, gives `unknown`. An unreachable page prints a Failed receipt.
 - **Prescription pickup (FR-16).** `medbot pickups [--mail <file>] [--pharmacy <name>...]` prints one line per
   pharmacy: `sent`, `ordered` with its pickup time, `ready`, `refill_due` or `unknown`, with `last_refill` flagged. The
   latest mail decides. The default mail is the data home's mailbox.
@@ -187,8 +187,8 @@ On live services (found 2026-12-12 by reading the code and running it outside th
 
 - FR-14: the live Tebra and athenahealth portals fail every read and send (*"has no public patient API; the stored
   session is not used"*). Only recorded portals work. The planned source is the user's signed-in Chrome session.
-- FR-15: the live directory has to answer JSON. An HTML directory page stops `provider-check` with a
-  `JSONDecodeError` traceback.
+- FR-15: in-network status is known only from a directory that answers JSON; most insurer directories are search web
+  pages and give `unknown`.
 - FR-17: `dry-run` reads mail only from `--mail` and skips the live portal unless `--recorded` is given.
 - No feature has passed a live read-only check yet (section 12, FR-22).
 
@@ -413,8 +413,9 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O14`
   - `exam.py::O15`
   - `exam.py::O16`
+  - `tests/phase2/test_providers.py::test_fr15_an_html_directory_page_is_unknown_not_a_crash`
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run; blocked: an HTML directory crashes `provider-check` (section 10)
+- **Live:** not run
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-16: Prescription pickup

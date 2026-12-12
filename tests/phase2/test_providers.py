@@ -80,3 +80,37 @@ def test_provider_check(sources: Path, provider: str, offers: str, network: str)
 
 def test_key_order(sources: Path) -> None:
     assert list(run(sources, "Bright")) == ["offers", "offers_source", "network", "network_source"]
+
+
+def test_fr15_an_html_directory_page_is_unknown_not_a_crash(tmp_path: Path) -> None:
+    page = tmp_path / "directory.html"
+    page.write_text("<html><body>Find a doctor: Bright Smile Dental</body></html>", encoding="utf-8")
+    site = tmp_path / "site.html"
+    site.write_text("<html><body>We offer dental cleaning.</body></html>", encoding="utf-8")
+    (tmp_path / "plan.json").write_text(json.dumps({"directory_url": page.as_uri()}), encoding="utf-8")
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "medbot",
+            "provider-check",
+            "--provider",
+            "Bright Smile Dental",
+            "--service",
+            "dental cleaning",
+            "--plan",
+            str(tmp_path / "plan.json"),
+            "--site-url",
+            site.as_uri(),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == {
+        "offers": "offers",
+        "offers_source": site.as_uri(),
+        "network": "unknown",
+        "network_source": page.as_uri(),
+    }
