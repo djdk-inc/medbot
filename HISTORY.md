@@ -312,3 +312,29 @@ HOW TO USE THIS FILE
 - `gate.full_seconds` is 90 s, up from 60 s, by David's decision (2026-12-13). The 55 s above was measured on the Mac;
   on a 4-core cloud VM main's own full gate takes 70.5 s and lane C's takes 69-74 s, so every cloud push and land
   failed the budget with all other steps green.
+## Lane C: portal list, Walgreens status, pickup nudge, refill loop (FR-29, FR-31, FR-32, FR-33) (2026-12-12)
+
+`config/portals.toml`, `src/python/medbot/portal.py`, `src/python/medbot/rx.py`, `src/python/medbot/cadence.py`,
+`src/python/medbot/report.py`, `tests/phase2/test_portal_list.py`, `tests/phase2/test_rx.py`, `tests/phase2/test_refill.py`
+
+- Asked for in the workflow workshop (2026-12-12) and built as lane C. Every FR was pinned to red tests before any code.
+- **Portal list (FR-29).** Only Tebra is wired, but providers keep naming other portals. A shipped list with a state per
+  portal (`active` or `planned`) makes "listed, not built yet" a stop that changes nothing, instead of a half-working
+  sync. A provider's portal that is on no list is added to the data home's `portals.toml`, not to the repo, because the
+  provider list is the user's data (directive 15).
+- **Walgreens has no prescription status API (FR-31).** Research on 2026-12-12: the Walgreens developer portal's Rx API
+  (Refill and Transfer) only returns a checkout `landingUrl` and a callback saying how checkout ended (`done`,
+  `cancel`, `error`); it reports nothing on fill status, and it needs an API key and affiliate id. The portal's other
+  products are photo, offers and rewards. Status reaches the patient through the Walgreens app, the website, and SMS,
+  email or push notifications. Sources: https://developer.walgreens.com/api/rx/rest, https://developer.walgreens.com,
+  https://apis.io/apis/walgreens/walgreens-refills-api/ (unofficial catalog, may be stale). The current API version
+  was not confirmed (docs are undated). So the live backend is the Walgreens app on the user's phone, a Mac-only step:
+  the status interface, a recorded-fixture backend and the app adapter stub are built; the stub prints a Failed receipt
+  until the phone step is wired.
+- **Nudge, not message (FR-32).** A refill ready longer than `ready_nudge_days` (default 2) shows one line in the report
+  and the due list, deduped by prescription. It sends nothing, because the reminder is for the user, not the pharmacy.
+- **Refill loop (FR-33).** The trace is the loop's memory: the cycle is keyed by its due date (last fill plus days
+  supply, where the last fill moves to the pickup date once a cycle closes), and each step (drafted, at pharmacy, ready,
+  closed) is an effect, so a rerun adds nothing. A status dated before the cycle's due date belongs to the previous fill
+  and is ignored. The request to the prescriber is a portal draft that waits for `medbot portal approve`, so nothing
+  reaches a provider without approval.

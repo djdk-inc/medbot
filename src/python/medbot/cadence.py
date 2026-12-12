@@ -8,6 +8,7 @@ from typing import Annotated, Any
 import typer
 
 from medbot import gcalendar
+from medbot import rx as rxmod
 from medbot.effects import emit, read_jsonl
 from medbot.home import MedbotError, parse_day
 
@@ -126,9 +127,13 @@ def register(app: typer.Typer) -> None:
         cadences: Annotated[Path, typer.Option("--cadences")],
         calendar: Annotated[Path | None, typer.Option("--calendar")] = None,
         trace: Annotated[Path, typer.Option("--trace")] = Path("traces.jsonl"),
+        rx: Annotated[Path | None, typer.Option("--rx")] = None,
     ) -> None:
         as_of = parse_day(today, "--today")
         loaded = load_cadences(cadences)
         events = gcalendar.open_calendar(calendar).events()
         for item in due_list(loaded, events, as_of, revoked_ids(trace)):
             emit({"service": item.service, "next_due": item.next_due.isoformat()})
+        if rx is not None:
+            for row in rxmod.nudge_rows(rx, as_of):
+                emit(row)

@@ -78,10 +78,12 @@ def open_items(home: Home, profile: Profile, rows: list[Row], today: date) -> li
     return items
 
 
-def write(home: Home, profile: Profile, run_dir: Path, rows: list[Row], today: date) -> dict[str, Any]:
+def write(
+    home: Home, profile: Profile, run_dir: Path, rows: list[Row], today: date, extra: list[str] | None = None
+) -> dict[str, Any]:
     total, _ = unclaimed(rows, today)
     violations = check_ledger(rows)
-    items = open_items(home, profile, rows, today)
+    items = [*open_items(home, profile, rows, today), *(extra or [])]
     lines = [f"Unclaimed FSA $ (older than 30 days): {money(total)}", f"Run: {today}", ""]
     lines += items or ["Nothing needs you."]
     if violations:

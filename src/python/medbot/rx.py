@@ -1,0 +1,252 @@
+import json
+from dataclasses import dataclass
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Annotated, Any, Protocol, cast
+
+import typer
+
+from medbot import ledger
+from medbot.effects import Receipt, append_jsonl, applied_ids, effect_id, emit, read_jsonl
+from medbot.home import MedbotError, config, resolve_home
+from medbot.outbox import Draft, queue
+
+Day = date
+STATUSES = ("sent", "in_progress", "ready", "picked_up")
+TRACE_DEFAULT = Path("traces.jsonl")
+AT_PHARMACY = frozenset({"sent", "in_progress"})
+
+
+class RxUnavailable(Exception):
+    def __init__(self, expected: str, actual: str) -> None:
+        super().__init__(actual)
+        self.expected = expected
+        self.actual = actual
+
+
+@dataclass(frozen=True)
+class Prescription:
+    rx: str
+    drug: str
+    status: str
+    date: str
+
+    def when(self) -> Day:
+        try:
+            return date.fromisoformat(self.date)
+        except ValueError as error:
+            raise MedbotError(f"prescription {self.rx} has a bad date {self.date!r}") from error
+
+    def payload(self) -> dict[str, str]:
+        return {"rx": self.rx, "drug": self.drug, "status": self.status, "date": self.date}
+
+
+class RxBackend(Protocol):
+    def prescriptions(self) -> list[Prescription]: ...
+
+
+def validated(items: list[Prescription]) -> list[Prescription]:
+    for item in items:
+        if item.status not in STATUSES:
+            raise MedbotError(
+                f"prescription {item.rx} has status {item.status!r}; expected one of {', '.join(STATUSES)}"
+            )
+        item.when()
+    return items
+
+
+class RecordedBackend:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def prescriptions(self) -> list[Prescription]:
+        if not self.path.is_file():
+            raise MedbotError(f"prescription status file {self.path} does not exist")
+        data = cast(dict[str, Any], json.loads(self.path.read_text(encoding="utf-8")))
+        raw = cast(list[dict[str, Any]], data.get("prescriptions", []))
+        keys = ("rx", "drug", "status", "date")
+        return validated([Prescription(*(str(row[key]) for key in keys)) for row in raw])
+
+    def pharmacy(self) -> str:
+        data = cast(dict[str, Any], json.loads(self.path.read_text(encoding="utf-8")))
+        return str(data.get("pharmacy", ""))
+
+
+class WalgreensAppBackend:
+    def prescriptions(self) -> list[Prescription]:
+        raise RxUnavailable(
+            "Walgreens prescription status",
+            "no Walgreens status API; the Walgreens app on the phone is a Mac-only step not wired yet",
+        )
+
+
+def latest(items: list[Prescription]) -> dict[str, Prescription]:
+    found: dict[str, Prescription] = {}
+    for item in items:
+        known = found.get(item.rx)
+        if known is None or item.when() >= known.when():
+            found[item.rx] = item
+    return found
+
+
+def nudges(items: list[Prescription], today: date, days: int) -> list[dict[str, str]]:
+    rows: list[dict[str, str]] = []
+    for rx, newest in latest(items).items():
+        if newest.status != "ready":
+            continue
+        ready = [item for item in items if item.rx == rx and item.status == "ready"]
+        since = min(ready, key=lambda item: item.when())
+        if (today - since.when()).days > days:
+            rows.append({"nudge": "pickup", "rx": rx, "drug": since.drug, "ready_since": since.date})
+    return rows
+
+
+def nudge_days() -> int:
+    return int(config()["ready_nudge_days"])
+
+
+def nudge_rows(path: Path, today: date) -> list[dict[str, str]]:
+    return nudges(RecordedBackend(path).prescriptions(), today, nudge_days())
+
+
+def nudge_lines(path: Path, today: date) -> list[str]:
+    return [
+        f"- pick up: {row['rx']} {row['drug']} ready at the pharmacy since {row['ready_since']}"
+        for row in nudge_rows(path, today)
+    ]
+
+
+def refill_rows(path: Path) -> list[dict[str, Any]]:
+    if not path.is_file():
+        raise MedbotError(f"refills file {path} does not exist")
+    return read_jsonl(path)
+
+
+def cycle_state(trace: list[dict[str, Any]], rx: str) -> tuple[str | None, list[dict[str, Any]]]:
+    mine = [row for row in trace if row.get("rx") == rx and row.get("result") == "Applied"]
+    closed = [row for row in mine if row.get("kind") == "refill_closed"]
+    closed_cycles = {str(row["cycle"]) for row in closed}
+    open_cycles = [str(row["cycle"]) for row in mine if row.get("kind") == "refill_requested"]
+    open_cycles = [cycle for cycle in open_cycles if cycle not in closed_cycles]
+    return (open_cycles[-1] if open_cycles else None), closed
+
+
+def step_line(row: dict[str, Any], cycle: str, step: str, result: str, draft_id: str | None) -> dict[str, Any]:
+    line: dict[str, Any] = {"rx": str(row["rx"]), "cycle": cycle, "step": step, "result": result}
+    if draft_id is not None:
+        line["draft_id"] = draft_id
+    return line
+
+
+def apply_effect(
+    trace_path: Path, applied: frozenset[str], kind: str, rx: str, cycle: str, extra: dict[str, Any]
+) -> bool:
+    identity = effect_id(kind, rx, cycle)
+    if identity in applied:
+        return False
+    append_jsonl(
+        trace_path,
+        [{"id": identity, "kind": kind, "rx": rx, "cycle": cycle, **extra, "result": "Applied"}],
+    )
+    return True
+
+
+def draft_cycle(row: dict[str, Any], due: date, outbox: Path, trace_path: Path) -> dict[str, Any]:
+    rx = str(row["rx"])
+    drug = str(row["drug"])
+    identity = effect_id("refill_requested", rx, due.isoformat())
+    text = f"Please send a refill of {drug} to {row['pharmacy']}. Prescription {rx}."
+    draft = Draft(identity, "refill", str(row["portal"]), str(row["prescriber"]), drug, due.isoformat(), text)
+    queue(outbox, draft)
+    extra = {"draft_id": identity}
+    apply_effect(trace_path, frozenset(), "refill_requested", rx, due.isoformat(), extra)
+    return step_line(row, due.isoformat(), "drafted", "Applied", identity)
+
+
+def advance(
+    row: dict[str, Any],
+    cycle: str,
+    items: list[Prescription],
+    today: date,
+    ledger_path: Path,
+    trace_path: Path,
+) -> list[dict[str, Any]]:
+    rx = str(row["rx"])
+    draft_id = effect_id("refill_requested", rx, cycle)
+    counting = [item for item in items if item.rx == rx and item.when() >= date.fromisoformat(cycle)]
+    newest = latest(counting).get(rx)
+    if newest is None:
+        return [step_line(row, cycle, "drafted", "AlreadyApplied", draft_id)]
+    applied = applied_ids(trace_path)
+    out: list[dict[str, Any]] = []
+    if newest.status in AT_PHARMACY:
+        done = apply_effect(trace_path, applied, "refill_at_pharmacy", rx, cycle, {})
+        out.append(step_line(row, cycle, "at_pharmacy", "Applied" if done else "AlreadyApplied", draft_id))
+    elif newest.status == "ready":
+        done = apply_effect(trace_path, applied, "refill_ready", rx, cycle, {})
+        out.append(step_line(row, cycle, "ready", "Applied" if done else "AlreadyApplied", draft_id))
+        out += nudges([newest], today, nudge_days())
+    else:
+        extra = {"picked_up": newest.date}
+        done = apply_effect(trace_path, applied, "refill_closed", rx, cycle, extra)
+        if done:
+            ledger.append(ledger_path, [{"event": "refill_closed", "rx": rx, "cycle": cycle, "picked_up": newest.date}])
+        out.append(step_line(row, cycle, "closed", "Applied" if done else "AlreadyApplied", draft_id))
+    return out
+
+
+def refill_one(
+    row: dict[str, Any],
+    items: list[Prescription],
+    today: date,
+    outbox: Path,
+    trace_path: Path,
+    ledger_path: Path,
+) -> list[dict[str, Any]]:
+    rx = str(row["rx"])
+    cycle, closed = cycle_state(read_jsonl(trace_path), rx)
+    if cycle is not None:
+        return advance(row, cycle, items, today, ledger_path, trace_path)
+    fills = [date.fromisoformat(str(row["last_fill"]))]
+    fills += [date.fromisoformat(str(item["picked_up"])) for item in closed if item.get("picked_up")]
+    due = max(fills) + timedelta(days=int(row["days_supply"]))
+    if today < due:
+        return [{"rx": rx, "cycle": due.isoformat(), "step": "not_due"}]
+    return [draft_cycle(row, due, outbox, trace_path)]
+
+
+rx_app = typer.Typer(add_completion=False, no_args_is_help=True, help="Prescriptions.")
+
+
+@rx_app.command("status")
+def status(recorded: Annotated[Path | None, typer.Option()] = None) -> None:
+    backend: RxBackend = RecordedBackend(recorded) if recorded is not None else WalgreensAppBackend()
+    try:
+        items = validated(backend.prescriptions())
+    except RxUnavailable as error:
+        emit(Receipt("Failed", expected=error.expected, actual=error.actual).payload())
+        return
+    for item in items:
+        typer.echo(f"{item.rx} {item.drug}: {item.status} since {item.date}")
+    emit({"prescriptions": [item.payload() for item in items]})
+
+
+@rx_app.command("refill")
+def refill(
+    today: Annotated[str, typer.Option("--today")],
+    refills: Annotated[Path, typer.Option("--refills")],
+    rx: Annotated[Path, typer.Option("--rx")],
+    outbox: Annotated[Path, typer.Option("--outbox")],
+    trace: Annotated[Path, typer.Option("--trace")] = TRACE_DEFAULT,
+    ledger_file: Annotated[Path | None, typer.Option("--ledger")] = None,
+) -> None:
+    as_of = date.fromisoformat(today)
+    items = RecordedBackend(rx).prescriptions()
+    ledger_path = ledger_file if ledger_file is not None else resolve_home().ledger
+    for row in refill_rows(refills):
+        for line in refill_one(row, items, as_of, outbox, trace, ledger_path):
+            emit(line)
+
+
+def register(app: typer.Typer) -> None:
+    app.add_typer(rx_app, name="rx")

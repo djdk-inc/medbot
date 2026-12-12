@@ -2,6 +2,7 @@ import json
 import shutil
 import sys
 from datetime import date
+from pathlib import Path
 from typing import Annotated, Any
 
 import typer
@@ -25,6 +26,7 @@ from medbot import (
     sandbox,
     slots,
     visits,
+    rx,
 )
 from medbot.cleanse import scan_repo
 from medbot.home import ROOT, MedbotError, config, home_root, load_profile, resolve_home
@@ -42,11 +44,16 @@ def day(value: str | None) -> date:
 
 
 @app.command()
-def run(today: Annotated[str | None, typer.Option(help="Run as of this date (YYYY-MM-DD).")] = None) -> None:
+def run(
+    today: Annotated[str | None, typer.Option(help="Run as of this date (YYYY-MM-DD).")] = None,
+    rx_file: Annotated[Path | None, typer.Option("--rx")] = None,
+) -> None:
     home = resolve_home()
     as_of = day(today)
+    status = rx_file if rx_file is not None else home.root / "rx" / "status.json"
+    nudged = rx.nudge_lines(status, as_of) if rx_file is not None or status.is_file() else []
     run_dir, rows = pipeline.run(home, as_of)
-    summary = report.write(home, load_profile(home), run_dir, rows, as_of)
+    summary = report.write(home, load_profile(home), run_dir, rows, as_of, nudged)
     if not readonly.active():
         sys.stdout.write((home.reports / "latest.md").read_text(encoding="utf-8"))
     emit(summary)
@@ -133,7 +140,7 @@ def init() -> None:
     emit({"home": str(root)})
 
 
-for module in (history, cadence, booking, portal, providers, pickups, dryrun, slots, visits, live, sandbox, payers):
+for module in (history, cadence, booking, portal, providers, pickups, dryrun, slots, visits, live, sandbox, payers, rx):
     module.register(app)
 
 

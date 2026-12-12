@@ -1,0 +1,19 @@
+[[portal]]
+name = "tebra"
+state = "active"
+
+[[portal]]
+name = "athenahealth"
+state = "planned"
+
+[[portal]]
+name = "mychart"
+state = "planned"
+
+[[portal]]
+name = "followmyhealth"
+state = "planned"
+
+[[portal]]
+name = "healow"
+state = "planned"

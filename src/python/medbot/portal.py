@@ -9,7 +9,7 @@ import typer
 
 from medbot import mailbox, readonly
 from medbot.effects import Receipt, Result, append_jsonl, applied_ids, effect_id, emit, read_jsonl
-from medbot.home import MedbotError, resolve_home
+from medbot.home import DEFAULT_CONFIG, Home, MedbotError, read_toml, resolve_home
 from medbot.outbox import Draft, drafts
 
 PORTAL_DOMAINS = {"kareo.com": "tebra", "tebra.com": "tebra"}
@@ -21,6 +21,7 @@ ATHENA_WHEN = re.compile(
 )
 ZONES = {"PST": -8, "PDT": -7, "MST": -7, "MDT": -6, "CST": -6, "CDT": -5, "EST": -5, "EDT": -4}
 TRACE_DEFAULT = Path("traces.jsonl")
+SHIPPED_PORTALS = DEFAULT_CONFIG.with_name("portals.toml")
 
 
 class PortalUnavailable(Exception):
@@ -106,7 +107,44 @@ class LivePortal:
         raise self.unavailable()
 
 
+@dataclass(frozen=True)
+class Listed:
+    name: str
+    state: str
+
+
+def listed_in(path: Path) -> list[Listed]:
+    if not path.is_file():
+        return []
+    rows = cast(list[dict[str, Any]], read_toml(path).get("portal", []))
+    return [Listed(str(row["name"]), str(row["state"])) for row in rows]
+
+
+def optional_home() -> Home | None:
+    try:
+        return resolve_home()
+    except MedbotError:
+        return None
+
+
+def portal_list(home: Home | None) -> list[Listed]:
+    extra = listed_in(home.root / "portals.toml") if home else []
+    return [*listed_in(SHIPPED_PORTALS), *extra]
+
+
+def check_listed(name: str) -> None:
+    found = {item.name: item.state for item in portal_list(optional_home())}
+    if name not in found:
+        raise MedbotError(f"{name} is not on the portal list; run medbot portal list")
+    if found[name] != "active":
+        raise MedbotError(
+            f"{name} is listed but not built yet; nothing was changed. "
+            'Build it out, then set state = "active" in config/portals.toml'
+        )
+
+
 def open_portal(name: str, recorded: Path | None) -> Portal:
+    check_listed(name)
     if recorded is not None:
         return RecordedPortal(name, recorded)
     session = resolve_home().portal_session(name)
@@ -209,6 +247,32 @@ def receipt(line: dict[str, Any], **extra: str) -> dict[str, Any]:
 
 
 portal_app = typer.Typer(add_completion=False, no_args_is_help=True, help="Patient portals.")
+
+
+@portal_app.command("list")
+def list_portals() -> None:
+    home = optional_home()
+    known = portal_list(home)
+    for item in known:
+        emit({"portal": item.name, "state": item.state})
+    if home is None:
+        return
+    names = {item.name for item in known}
+    path = home.root / "portals.toml"
+    providers = cast(list[dict[str, Any]], read_toml(home.profile_path).get("provider", []))
+    for provider in providers:
+        name = provider.get("portal")
+        if not isinstance(name, str) or name in names:
+            continue
+        names.add(name)
+        if readonly.allow("portal_list_add", str(path)):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as out:
+                out.write(
+                    f'\n[[portal]]\nname = {json.dumps(name)}\nstate = "planned"\n'
+                    f"added_from = {json.dumps(str(provider['name']))}\n"
+                )
+        emit({"portal": name, "state": "planned", "added": True, "provider": str(provider["name"])})
 
 
 @portal_app.command("sync")
