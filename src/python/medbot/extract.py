@@ -79,46 +79,89 @@ SERVICE_DAYS = tuple((re.compile(SERVICE_LEAD + form, re.IGNORECASE), order) for
 )
 DAY_JOINER = r"\s*(?:,\s*(?:and\s+|or\s+)?|and\s+|or\s+|&\s*)"
 JOINED_DAYS = tuple((re.compile(DAY_JOINER + form, re.IGNORECASE), order) for form, order in DAY_FORMS)
-NAME_WORD = r"[A-Za-z]+(?:[-'\u2019][A-Za-z]+)*\.?(?![A-Za-z0-9])"
-PERSON = r"(?<![A-Za-z'\u2019-])(" + NAME_WORD + r"(?:[ \t]+" + NAME_WORD + r"){0,3})"
+NAME_PART = r"[A-Za-z]+(?:[-'\u2019][A-Za-z]+)*"
+FIRST_NAME_PART = re.compile(r"(" + NAME_PART + r"\.?)(?![A-Za-z0-9])")
+NEXT_NAME_PART = re.compile(r"[ \t]+(" + NAME_PART + r"\.?)(?![A-Za-z0-9])")
+NAME_PARTS_BEFORE = re.compile(r"(?<![A-Za-z0-9'\u2019.-])((?:" + NAME_PART + r"\.?[ \t]+){0,4})$")
+NAME_RUN_LIMIT = 6
+DAY_NUMBER_NEXT = re.compile(r"[ \t]*\d")
 PERSON_ROLE = (
     r"(?<![A-Za-z])(?i:patient|member|participant|claimant|dependent|dependant|spouse|child|son|daughter"
     r"|subscriber|beneficiary|insured)"
 )
-ROLE_GAP = r"(?:[ \t]*[,:][ \t]*|[ \t]+)"
-NOT_NAME_WORDS = frozenset(
-    {
-        *("a", "an", "the", "of", "for", "on", "in", "at", "to", "by", "from", "with", "and", "or", "but", "as"),
-        *("is", "are", "was", "were", "be", "been", "being", "has", "have", "had", "will", "would", "may", "can"),
-        *("should", "must", "this", "that", "these", "those", "your", "you", "our", "their", "his", "her", "its"),
-        *("my", "we", "us", "it", "who", "which", "whose", "since", "not", "no", "all", "any", "each", "every"),
-        *("only", "also", "please", "see", "here", "there", "today", "yesterday", "tomorrow", "day", "week"),
-        *("month", "year", "date", "dated", "dates", "visit", "visits", "appointment", "appointments", "service"),
-        *("services", "rendered", "provided", "received", "paid", "denied", "approved", "reimbursed", "pending"),
-        *("processed", "submitted", "filed", "made", "visited", "seen", "care", "account", "accounts", "id"),
-        *("number", "portal", "responsibility", "name", "names", "information", "info", "support", "benefit"),
-        *("benefits", "plan", "plans", "claim", "claims", "reimbursement", "reimbursements", "expense"),
-        *("expenses", "amount", "amounts", "total", "balance", "fsa", "hsa", "hra", "dos", "eob", "usd"),
-        *("office", "dental", "medical", "vision", "pharmacy", "prescription", "prescriptions", "exam", "exams"),
-        *("cleaning", "therapy", "treatment", "routine", "annual", "preventive", "lab", "labs", "test", "tests"),
-        *("glasses", "lenses", "contacts", "eye", "health", "insurance", "coverage", "details", "status", "record"),
-        *("records", "person", "people", "contact", "phone", "email", "address", "policy", "group", "card"),
-    }
-)
+NAME_GAP = r"(?:[ \t]*[,:;(][ \t]*|[ \t]+[-\u2013\u2014][ \t]+|[ \t]*[\u2013\u2014][ \t]*|[ \t]+)"
 CLAIM_NOUN = r"(?i:claims?|reimbursements?|expenses?)"
-PERSON_MENTIONS = (
-    re.compile(PERSON_ROLE + ROLE_GAP + PERSON),
+NAME_INTRODUCERS = (
+    re.compile(PERSON_ROLE + NAME_GAP),
     re.compile(
-        r"\b" + CLAIM_NOUN + r"(?:[ \t]+(?i:submitted|filed|made))?[ \t]+(?i:for|on[ \t]+behalf[ \t]+of)[ \t]+" + PERSON
+        r"\b" + CLAIM_NOUN + r"(?:[ \t]+(?i:submitted|filed|made))?[ \t]+(?i:for|on[ \t]+behalf[ \t]+of)" + NAME_GAP
     ),
-    re.compile(r"(?i:\bon[ \t]+behalf[ \t]+of)[ \t]+" + PERSON),
+    re.compile(r"(?i:\bon[ \t]+behalf[ \t]+of)" + NAME_GAP),
 )
-POSSESSIVE_PERSON = re.compile(PERSON + r"[ \t]+" + CLAIM_NOUN + r"\b")
+POSSESSIVE_CLAIM = re.compile(r"(?<![A-Za-z0-9'\u2019-])(" + NAME_PART + r")['\u2019][sS][ \t]+" + CLAIM_NOUN + r"\b")
 POSSESSIVE_END = re.compile(r"['\u2019][sS]$")
 PERSON_LABEL = re.compile(
     r"^[ \t]*(?:patient|member|participant|claimant|dependent|dependant|subscriber|employee|beneficiary|insured)"
-    r"(?:[ \t]+name)?[ \t]*(?::|[ \t]-)[ \t]*(.*?)[ \t]*$",
+    r"(?:[ \t]+name)?[ \t]*(?:[:;]|[ \t][-\u2013\u2014]|[\u2013\u2014])[ \t]*(.*?)[ \t]*$",
     re.IGNORECASE | re.MULTILINE,
+)
+TITLE_ABBREVIATIONS = frozenset({"dr", "mr", "mrs", "ms", "mx", "jr", "sr", "st"})
+CONNECTOR_WORDS = frozenset({"and", "or", "&"})
+NAME_LIKE_FUNCTION_WORDS = frozenset({"a", "an", "do", "to", "so", "no", "on", "in"})
+FUNCTION_WORDS = frozenset(
+    {
+        *("of", "for", "at", "by", "from", "with", "as", "is", "are", "was", "were", "be", "been", "being", "has"),
+        *("have", "had", "does", "did", "the", "your", "you", "our", "their", "his", "her", "its", "this", "that"),
+        *("these", "those", "which", "who", "whose", "it", "we", "us", "not", "per", "via", "since", "until", "after"),
+        *("before", "about", "under", "during", "into", "than", "then", "if", "because", "please", "now", "here"),
+        *("there", "also", "only", "all", "any", "each", "every", "other", "new", "more", "same", "below", "above"),
+    }
+)
+RUN_END_WORDS = frozenset(
+    {
+        *("claim", "claims", "reimbursement", "reimbursements", "expense", "expenses", "paid", "denied", "approved"),
+        *("reimbursed", "pending", "received", "processed", "submitted", "filed", "dated", "totaling", "totalling"),
+    }
+)
+NOT_A_PERSON_WORDS = frozenset(
+    {
+        *("account", "accounts", "id", "number", "portal", "website", "site", "app", "login", "online", "profile"),
+        *("services", "service", "relations", "affairs", "support", "help", "helpline", "hotline", "line", "desk"),
+        *("team", "department", "dept", "center", "centre", "unit", "office", "hub", "group", "staff", "agent"),
+        *("agents", "representative", "representatives", "specialist", "specialists", "coordinator", "liaison"),
+        *("navigator", "concierge", "advocate", "advocates", "advocacy", "financial", "finance", "billing", "pay"),
+        *("pays", "payment", "payments", "owes", "owe", "owed", "due", "responsibility", "liability", "portion"),
+        *("share", "cost", "costs", "amount", "amounts", "total", "totals", "balance", "balances", "deductible"),
+        *("deductibles", "coinsurance", "copay", "copays", "copayment", "copayments", "out-of-pocket", "pocket"),
+        *("maximum", "limit", "limits", "allowed", "allowance", "eligible", "eligibility", "coverage", "covered"),
+        *("benefit", "benefits", "plan", "plans", "policy", "policies", "insurance", "insurer", "network", "fsa"),
+        *("hsa", "hra", "dcfsa", "lpfsa", "eob", "dos", "usd", "name", "names", "dob", "birth", "date", "dates"),
+        *("day", "days", "week", "weeks", "month", "months", "year", "years", "today", "yesterday", "tomorrow"),
+        *("status", "update", "updates", "record", "records", "history", "information", "info", "details"),
+        *("summary", "statement", "statements", "letter", "notice", "notices", "document", "documents"),
+        *("documentation", "form", "forms", "receipt", "receipts", "invoice", "invoices", "itemized", "attached"),
+        *("attachment", "attachments", "copy", "communications", "newsletter", "survey", "feedback", "satisfaction"),
+        *("experience", "education", "resources", "resource", "rights", "responsibilities", "privacy", "handbook"),
+        *("guide", "card", "cards", "request", "requests", "inquiry", "inquiries", "question", "questions"),
+        *("assistance", "processing", "review", "reviewed", "submission", "submissions", "rendered", "provided"),
+        *("visit", "visits", "appointment", "appointments", "provider", "providers", "physician", "physicians"),
+        *("dentist", "optometrist", "therapist", "pharmacist", "medical", "dental", "vision", "pharmacy"),
+        *("prescription", "prescriptions", "rx", "medication", "medications", "drug", "drugs", "supplies"),
+        *("supply", "equipment", "device", "devices", "glasses", "eyeglasses", "sunglasses", "frames", "contacts"),
+        *("contact", "lenses", "lens", "eye", "eyes", "exam", "exams", "examination", "checkup", "check-up"),
+        *("physical", "therapy", "therapies", "occupational", "speech", "massage", "chiropractic", "chiropractor"),
+        *("acupuncture", "orthodontia", "orthodontic", "orthodontics", "braces", "aligners", "cleaning"),
+        *("cleanings", "filling", "fillings", "crown", "crowns", "extraction", "implant", "implants", "x-ray"),
+        *("x-rays", "xray", "imaging", "mri", "ct", "scan", "scans", "ultrasound", "lab", "labs", "laboratory"),
+        *("test", "tests", "testing", "screening", "screenings", "bloodwork", "blood", "work", "vaccine"),
+        *("vaccines", "vaccination", "vaccinations", "immunization", "immunizations", "flu", "shot", "shots"),
+        *("urgent", "emergency", "er", "room", "hospital", "hospitalization", "clinic", "outpatient", "inpatient"),
+        *("surgery", "surgical", "procedure", "procedures", "treatment", "treatments", "care", "health"),
+        *("healthcare", "mental", "behavioral", "counseling", "psychiatry", "psychology", "dermatology"),
+        *("pediatric", "pediatrics", "maternity", "prenatal", "postnatal", "fertility", "hearing", "aid", "aids"),
+        *("routine", "annual", "preventive", "preventative", "wellness", "primary", "specialty", "general"),
+        *("family", "additional", "following", "full", "partial"),
+    }
 )
 PARENTHETICAL = re.compile(r"\([^)]*\)")
 CALENDAR_WORDS = frozenset(
@@ -366,32 +409,66 @@ def unreadable(message: Message, attachment: str) -> Document:
     )
 
 
-def calendar_word(name: str) -> bool:
-    words = name.lower().rstrip(".").split()
-    return len(words) == 1 and words[0] in CALENDAR_WORDS
-
-
-def name_word(word: str) -> str:
+def bare_word(word: str) -> str:
     return POSSESSIVE_END.sub("", word).rstrip(".").lower()
 
 
-def leading_name(text: str) -> str:
-    return " ".join(takewhile(lambda word: name_word(word) not in NOT_NAME_WORDS, text.split()))
+def is_title_case(word: str) -> bool:
+    letters = POSSESSIVE_END.sub("", word).rstrip(".")
+    return len(letters) > 1 and letters[0].isupper() and letters[1:].islower()
 
 
-def trailing_name(text: str) -> str:
-    kept = takewhile(lambda word: name_word(word) not in NOT_NAME_WORDS, reversed(text.split()))
-    return " ".join(reversed(list(kept)))
+def is_function_word(word: str) -> bool:
+    bare = bare_word(word)
+    if bare in NAME_LIKE_FUNCTION_WORDS:
+        return not is_title_case(word)
+    return bare in FUNCTION_WORDS or bare in CONNECTOR_WORDS
+
+
+def ends_name_run(word: str) -> bool:
+    return bare_word(word) in RUN_END_WORDS or (is_function_word(word) and bare_word(word) not in CONNECTOR_WORDS)
+
+
+def run_goes_on(word: str) -> bool:
+    if POSSESSIVE_END.search(word):
+        return False
+    return not word.endswith(".") or len(word) == 2 or bare_word(word) in TITLE_ABBREVIATIONS
+
+
+def name_run_after(text: str, start: int) -> str:
+    first = FIRST_NAME_PART.match(text, start)
+    if first is None or is_function_word(first.group(1)):
+        return ""
+    if bare_word(first.group(1)) in CALENDAR_WORDS and DAY_NUMBER_NEXT.match(text, first.end()):
+        return ""
+    parts = [first.group(1)]
+    end = first.end()
+    while len(parts) < NAME_RUN_LIMIT and run_goes_on(parts[-1]):
+        following = NEXT_NAME_PART.match(text, end)
+        if following is None or ends_name_run(following.group(1)):
+            break
+        parts.append(following.group(1))
+        end = following.end()
+    return " ".join(parts)
+
+
+def name_run_before(text: str, possessive: re.Match[str]) -> str:
+    line_start = text.rfind("\n", 0, possessive.start()) + 1
+    before = NAME_PARTS_BEFORE.search(text, line_start, possessive.start())
+    parts = before.group(1).split() if before else []
+    kept = list(takewhile(lambda word: not ends_name_run(word) and run_goes_on(word), reversed(parts)))
+    return " ".join([*reversed(kept[: NAME_RUN_LIMIT - 1]), possessive.group(1)])
+
+
+def person_words(name: str) -> list[str]:
+    words = re.findall(r"[A-Za-z]+(?:[-'\u2019][A-Za-z]+)*\.?|&", name)
+    kept = [word for word in words if not is_function_word(word)]
+    return [bare_word(word) for word in kept if bare_word(word) not in NOT_A_PERSON_WORDS | RUN_END_WORDS]
 
 
 def named_persons(text: str) -> list[str]:
     found = [PARENTHETICAL.sub("", label.group(1)).strip() for label in PERSON_LABEL.finditer(text)]
-    for pattern in PERSON_MENTIONS:
-        names = (leading_name(mention.group(1)) for mention in pattern.finditer(text))
-        found.extend(name for name in names if name and not calendar_word(name))
-    found.extend(
-        trailing_name(POSSESSIVE_END.sub("", mention.group(1)))
-        for mention in POSSESSIVE_PERSON.finditer(text)
-        if POSSESSIVE_END.search(mention.group(1))
-    )
-    return [POSSESSIVE_END.sub("", name.strip(" .,")) for name in found if re.search(r"[A-Za-z]", name)]
+    for pattern in NAME_INTRODUCERS:
+        found.extend(name_run_after(text, mention.end()) for mention in pattern.finditer(text))
+    found.extend(name_run_before(text, mention) for mention in POSSESSIVE_CLAIM.finditer(text))
+    return [name for name in found if person_words(name)]

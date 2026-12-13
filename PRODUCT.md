@@ -139,10 +139,16 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
    the date named. Every other mail from a status sender changes no claim and is needs-user once (`needs you: status
    mail <id>` in the report) until the user runs `medbot decline <id>`: mail that ties to none or several claims, names
    two or more amounts or dates of service, names neither, or names no status it can act on, or names a patient or member other than the profile's `[person] name` (`status mail names someone other than the
-   profile's participant`; a labeled `Patient:`/`Member name:` line, `your dependent <name>`, `claim for <name>` or `<name>'s
-   claim`, matched in any letter case and with a comma or colon after the role word, as in `YOUR DEPENDENT, jordan`; a
-   `Patient name - <name>` line counts as a label; `Self`, the participant's own name in any order or case, a provider or
-   the administrator do not count, and mail naming no person keeps the rules above). Status mail whose message `date` is
+   profile's participant`). Status mail moves a claim only when every person it names is the participant. A person is
+   named by a labeled `Patient:`/`Member name:` line (also with `;`, ` - ` or a dash), `your dependent <name>` (and
+   patient, member, spouse, child and the other role words, followed by a space, comma, colon, semicolon, dash or
+   parenthesis), `claim for <name>` (also `claim for: <name>`) or `<name>'s claim`, in any letter case. The name is
+   the words that follow up to a function word (`of`, `for`, `was`), punctuation or a number. It is the participant
+   when every word is the participant's own name or initial in any order or case, or `Self`; it is no person when
+   every word is a service or admin word from a closed list (`orthodontia`, `urgent care`, `processing`, `Member
+   Relations`, `Patient Pay`) or a month before a day (`claim for October 20, 2026`), or a provider or the
+   administrator compared on whole words. Any other word, a month or a word like `May`, `Will`, `Grace` or `Mary`
+   included, is another person. Mail naming no person keeps the rules above. Status mail whose message `date` is
    unreadable changes no claim and is needs-user once (`status mail has no readable date (<value>)`) until `medbot
    decline <id>`. A claim's amount and date of service are read only from the approved content the
    ledger's `approved` row records (or an approval file that still hashes to the approved draft), never from
@@ -772,6 +778,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr6_another_persons_name_in_any_case_or_punctuation_moves_no_claim_and_needs_you`
   - `tests/e2e/test_fsa_flow.py::test_fr6_our_participant_named_in_any_case_still_moves_its_claim`
   - `tests/e2e/test_fsa_flow.py::test_fr6_status_mail_with_a_malformed_date_surfaces_once_and_decline_clears_it`
+  - `tests/e2e/test_fsa_flow.py::test_fr6_status_mail_moves_a_claim_only_when_every_person_it_names_is_our_participant`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-6: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
