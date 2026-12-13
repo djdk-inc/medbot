@@ -61,12 +61,12 @@ def open_items(home: Home, profile: Profile, rows: list[Row], today: date) -> li
             )
         if state.get("event") == "declined":
             items.append(f"- declined: {label}")
-    for row in rows:
-        if row.get("event") == "needs_user" and "message_id" in row:
-            items.append(
-                f"- needs you: status mail {row['message_id']} ({row.get('day')} {row.get('subject')}): "
-                f"{row['reason']}; no claim was changed. Read it and update the claim with the administrator."
-            )
+    for message_id, row in ledger.flagged_status_mail(rows).items():
+        items.append(
+            f"- needs you: status mail {message_id} ({row.get('day')} {row.get('subject')}): "
+            f"{row['reason']}; no claim was changed. Read it and update the claim with the administrator, "
+            f"then `medbot decline {message_id}`."
+        )
     for draft_id, state in ledger.draft_status(rows).items():
         event = state.get("event")
         amount = money(int(state.get("amount_cents") or 0))

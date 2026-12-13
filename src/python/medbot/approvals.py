@@ -70,6 +70,10 @@ def decline(home: Home, item: str) -> None:
         ledger.append(home.ledger, rows)
         return
     rows = ledger.read(home.ledger)
-    if item not in {str(row.get("charge_id")) for row in rows}:
-        raise MedbotError(f"no charge or draft named {item}")
-    ledger.append(home.ledger, [{"charge_id": item, "event": "declined", "actor": "user"}])
+    if item in {str(row.get("charge_id")) for row in rows}:
+        ledger.append(home.ledger, [{"charge_id": item, "event": "declined", "actor": "user"}])
+        return
+    if item in ledger.flagged_status_mail(rows):
+        ledger.append(home.ledger, [{"message_id": item, "event": "declined", "actor": "user"}])
+        return
+    raise MedbotError(f"no charge, draft or status mail named {item}")

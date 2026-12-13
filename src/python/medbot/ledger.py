@@ -71,6 +71,18 @@ def charge_status(rows: list[Row]) -> dict[str, Row]:
     return latest
 
 
+def flagged_status_mail(rows: list[Row]) -> dict[str, Row]:
+    flagged: dict[str, Row] = {}
+    for row in rows:
+        if "message_id" not in row or "draft_id" in row:
+            continue
+        if row.get("event") == "needs_user":
+            flagged[str(row["message_id"])] = row
+        elif row.get("event") == "declined":
+            flagged.pop(str(row["message_id"]), None)
+    return flagged
+
+
 def draft_status(rows: list[Row]) -> dict[str, Row]:
     latest: dict[str, Row] = {}
     for row in rows:
