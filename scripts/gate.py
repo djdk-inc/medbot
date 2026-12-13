@@ -42,6 +42,14 @@ FRLINT = (
     "command -v frlint >/dev/null || { echo 'frlint not installed: uv tool install --force "
     "git+https://github.com/djdk-inc/development'; exit 1; }; exec frlint PRODUCT.md",
 )
+PUSHED = LOG_DIR / "pushed.txt"
+FRGROUP = (
+    "sh",
+    "-c",
+    "command -v frgroup >/dev/null || { echo 'frgroup not installed: uv tool install --force "
+    "git+https://github.com/djdk-inc/development'; exit 1; }; "
+    "if [ -s work/gate/pushed.txt ]; then exec frgroup --stdin <work/gate/pushed.txt; else exec frgroup; fi",
+)
 TESTS_REPORT = "work/gate/tests-report.json"
 CONFORMANCE_REPORT = "work/gate/conformance-report.json"
 ACCEPTANCE = "tests/conformance/test_fr_acceptance.py::test_fr_acceptance_node_passes"
@@ -158,7 +166,7 @@ def plan_for(changed: tuple[str, ...] | None, full: bool, root: Path = ROOT) -> 
     live = [path for path in changed if not DOCS.search(path)]
     if not live:
         if "PRODUCT.md" in changed:
-            return Plan(changed, "documents", (Step("frlint", FRLINT),), ())
+            return Plan(changed, "documents", (Step("frlint", FRLINT), Step("frgroup", FRGROUP)), ())
         return Plan(changed, "none", (), ())
     if any(not (TEST_FILE.search(path) or EVALS.search(path)) for path in live):
         return full_plan(changed)
@@ -176,6 +184,7 @@ def plan_for(changed: tuple[str, ...] | None, full: bool, root: Path = ROOT) -> 
         steps.append(Step("semgrep", (*SEMGREP, *python)))
     if "PRODUCT.md" in changed:
         steps.append(Step("frlint", FRLINT))
+    steps.append(Step("frgroup", FRGROUP))
     tested, after = suite(tests)
     steps.extend(tested)
     if any(EVALS.search(path) for path in live):
@@ -199,6 +208,7 @@ def full_plan(changed: tuple[str, ...]) -> Plan:
         Step("lock", ("uv", "lock", "--check")),
         Step("mirror", MIRROR),
         Step("frlint", FRLINT),
+        Step("frgroup", FRGROUP),
         Step("gitleaks", GITLEAKS),
         Step("semgrep", SEMGREP),
         Step("audit", (*UV, "python", "scripts/audit.py")),
@@ -282,10 +292,17 @@ def run_gate(plan: Plan) -> bool:
     return green
 
 
+def keep_pushed(stdin: str, record: Path = PUSHED) -> None:
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(stdin, encoding="utf-8")
+
+
 def ranges_for(argv: list[str]) -> list[tuple[str, str]] | None:
     default = default_base()
+    keep_pushed("")
     if "--pre-push" in argv:
         stdin = "" if sys.stdin.isatty() else sys.stdin.read()
+        keep_pushed(stdin)
         return pushed_ranges(stdin, default) if stdin.strip() else [(default, "HEAD")]
     base = argv[argv.index("--base") + 1] if "--base" in argv else os.environ.get("GATE_BASE", default)
     return [(base, "HEAD")]

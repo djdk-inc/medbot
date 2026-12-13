@@ -62,6 +62,32 @@ addopts = ["-q"]
 pythonpath = [".", "src/python"]
 markers = ["rendering: tests for a rendered surface (tests/rendering/); delete that folder and this marker if the project has none"]
 
+[tool.frgroup]
+exempt = [
+    "claude/medbot-f1-merchant-merge",
+    "claude/medbot-f2-edited-source-crash",
+    "claude/medbot-f2-edited-source-crash-v2",
+    "claude/medbot-f3-edited-draft-decline-v2",
+    "claude/medbot-f4-prose-status-mail",
+    "claude/medbot-f4-prose-status-mail-v2",
+    "claude/medbot-f5-input-errors",
+    "claude/medbot-f6-attachment-entries",
+    "claude/medbot-fr1-bad-csv-date",
+    "claude/medbot-fr2-dateless-receipt",
+    "claude/medbot-fr24-ocr-provider",
+    "claude/medbot-fr24-ocr-provider-stacked",
+    "claude/medbot-fr5-edited-approval",
+    "claude/medbot-fr6-multi-amount-mail",
+    "claude/medbot-fr6-status-mail",
+    "claude/medbot-r3-dates-metric",
+    "claude/medbot-x1-submit-tamper",
+    "claude/medbot-x2-status-ledger",
+    "claude/project-thread-ort4nq",
+    "claude/project-thread-yajpf6",
+    "prepare/no",
+    "work/lane-d",
+]
+
 [tool.frlint]
 known = [
     "FR4 live-eval",
