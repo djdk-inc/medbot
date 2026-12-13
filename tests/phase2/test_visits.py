@@ -183,3 +183,17 @@ def test_fr27_rerunning_undo_adds_nothing_and_a_revoked_visit_stays_revoked(tmp_
     assert snapshot(h.sheet, h.outbox, h.calendar) == before
     assert applied_kinds(read_jsonl(h.trace)[traced:]) == set()
     assert due_services(h) == [SERVICE]
+
+
+def test_fr27_a_hold_missing_its_service_does_not_stop_the_sync(tmp_path: Path) -> None:
+    stray: dict[str, object] = {
+        "id": "hold-x",
+        "summary": "HOLD",
+        "start": {"dateTime": "2026-11-01T09:00"},
+        "status": "tentative",
+        "extendedProperties": {"private": {"medbot": "hold"}},
+    }
+    h = home(tmp_path, [stray, event("ev-1", SUMMARY, "2026-12-01T09:00", "2026-12-01T10:00")])
+    ran = sync(h)
+    assert ran.code == 0, ran.stderr
+    assert [row["event_id"] for row in ran.rows if row.get("result") == "Applied"] == ["ev-1"]

@@ -163,3 +163,121 @@ def test_fr28_a_booking_from_an_offered_slot_is_a_draft_until_portal_approve(tmp
     )
     assert approved.code == 0, approved.stderr
     assert [row["id"] for row in sent(p)] == [receipt["draft_id"]]
+
+
+def test_fr28_a_booked_hold_blocks_its_slot_for_every_service(tmp_path: Path) -> None:
+    p = paths(tmp_path)
+    same_time = slot(FREE, "2026-12-18T10:00", service="dental exam")
+    write_json(p.slots, {"slots": [*SLOTS, same_time]})
+    assert book(p, FREE).code == 0
+    listed = medbot(
+        "slots",
+        "--service",
+        SERVICE,
+        "--provider",
+        PROVIDER,
+        "--from",
+        "2026-12-15",
+        "--to",
+        "2026-12-21",
+        "--slots",
+        p.slots,
+        "--calendar",
+        p.calendar,
+    )
+    assert listed.code == 0, listed.stderr
+    assert FREE not in [row["at"] for row in listed.rows]
+    before = snapshot(p.calendar, p.outbox, p.trace)
+    other = medbot(
+        "book",
+        "--service",
+        "dental exam",
+        "--provider",
+        PROVIDER,
+        "--at",
+        FREE,
+        "--portal",
+        "tebra",
+        "--slots",
+        p.slots,
+        "--calendar",
+        p.calendar,
+        "--outbox",
+        p.outbox,
+        "--trace",
+        p.trace,
+    )
+    assert other.code == 1, other.rows
+    assert snapshot(p.calendar, p.outbox, p.trace) == before
+
+
+def test_fr28_a_malformed_date_or_time_is_refused_not_a_traceback(tmp_path: Path) -> None:
+    p = paths(tmp_path)
+    cases = [
+        (
+            "slots",
+            "--service",
+            SERVICE,
+            "--provider",
+            PROVIDER,
+            "--from",
+            "notadate",
+            "--to",
+            "2026-12-21",
+            "--slots",
+            p.slots,
+            "--calendar",
+            p.calendar,
+        ),
+        (
+            "slots",
+            "--service",
+            SERVICE,
+            "--provider",
+            PROVIDER,
+            "--from",
+            "2026-12-15",
+            "--to",
+            "12/21/2026",
+            "--slots",
+            p.slots,
+            "--calendar",
+            p.calendar,
+        ),
+        (
+            "book",
+            "--service",
+            SERVICE,
+            "--provider",
+            PROVIDER,
+            "--at",
+            "tomorrow",
+            "--portal",
+            "tebra",
+            "--slots",
+            p.slots,
+            "--calendar",
+            p.calendar,
+            "--outbox",
+            p.outbox,
+            "--trace",
+            p.trace,
+        ),
+        (
+            "visit",
+            "sync",
+            "--today",
+            "12/12/2026",
+            "--cadences",
+            write_json(tmp_path / "c.jsonl", {}),
+            "--calendar",
+            p.calendar,
+            "--trace",
+            p.trace,
+        ),
+        ("history", "sync", "--today", "bad", "--calendar", p.calendar, "--trace", p.trace),
+    ]
+    for args in cases:
+        ran = medbot(*args)
+        assert ran.code == 1, args
+        assert "Traceback" not in ran.stderr, (args, ran.stderr)

@@ -151,12 +151,18 @@ UNCLEAR_PAGES = {
     "question": "Do we do dental cleaning? Contact the front desk.",
     "silent": "Welcome to Bright Smile Dental. Parking is free and we are open on Saturdays.",
     "soon": "Dental cleaning is coming soon.",
+    "ask us whether": "Ask us whether we do dental cleaning.",
+    "could": "Dental cleaning could be available.",
+    "considering": "We are considering adding dental cleaning.",
+    "planned": "Dental cleaning is planned.",
+    "inquire": "Inquire about dental cleaning.",
+    "title only": "</body><head><title>Dental cleaning</title></head><body>Welcome.",
 }
 
 
 def test_fr30_a_page_that_is_unclear_about_the_service_is_skipped_with_its_source(tmp_path: Path) -> None:
     for name, text in UNCLEAR_PAGES.items():
-        code, out, url = site_check(tmp_path, name, text)
+        code, out, url = site_check(tmp_path, name.replace(" ", "-"), text)
         assert code == 0, name
         assert (out.get("offers"), out.get("skipped"), out.get("offers_source")) == ("skipped", "unclear", url), name
         assert out.get("network") == "in_network", name
@@ -168,6 +174,14 @@ CLEAR_PAGES = {
     "negated": ("We do not offer dental cleaning; we are an orthodontics practice.", "does_not_offer"),
     "no longer": ("We no longer offer dental cleaning.", "does_not_offer"),
     "list without it": ("Our services: braces, retainers, aligners.", "does_not_offer"),
+    "isnt available": ("Dental cleaning isn't available.", "does_not_offer"),
+    "unavailable": ("Dental cleaning is unavailable.", "does_not_offer"),
+    "discontinued": ("Dental cleaning has been discontinued.", "does_not_offer"),
+    "cant provide": ("We can't provide dental cleaning.", "does_not_offer"),
+    "never": ("We never offer dental cleaning.", "does_not_offer"),
+    "no service": ("No dental cleaning.", "does_not_offer"),
+    "script only": ('<script>var s = "dental cleaning";</script><p>Services: crowns</p>', "does_not_offer"),
+    "nbsp": ("We offer dental&nbsp;cleaning.", "offers"),
 }
 
 

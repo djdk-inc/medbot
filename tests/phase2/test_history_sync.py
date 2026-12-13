@@ -205,3 +205,47 @@ def test_fr34_a_visit_already_marked_done_is_not_written_again(tmp_path: Path) -
     assert marked.code == 0, marked.stderr
     assert sync(s).code == 0
     assert written(s)["dental records"] == [("dental", "2026-06-03", "bright smile dental")]
+
+
+SYNONYMS = {
+    "events": [
+        event("c1", f"Annual physical — {ELM}", "2026-02-03T09:00", "2026-02-03T10:00"),
+        event("c2", f"Teeth cleaning — {BRIGHT}", "2026-05-05T09:00", "2026-05-05T10:00"),
+    ],
+    "mails": [
+        visit("m1", ELM, "2026-09-09", "Flu shot"),
+        eob("m2", ELM, "2026-09-20", "COVID booster"),
+        mail(
+            "m3",
+            "2026-08-01",
+            "Your Explanation of Benefits is ready",
+            f"Provider: {ELM}\nDate of service: 07/14/2026\nService: Tdap vaccine\n",
+        ),
+    ],
+    "files": [record("d1", ELM, "2026-10-10", "Rx refill")],
+}
+
+
+def test_fr34_records_named_in_common_words_or_us_dates_are_kept(tmp_path: Path) -> None:
+    s = sources(tmp_path, SYNONYMS["events"], SYNONYMS["mails"], SYNONYMS["files"])
+    ran = sync(s)
+    assert ran.code == 0, ran.stderr
+    elm = "elm street primary care"
+    assert written(s) == {
+        "physicals": [("physical", "2026-02-03", elm)],
+        "dental records": [("dental", "2026-05-05", "bright smile dental")],
+        "vaccines": [("vaccine", "2026-07-14", elm), ("vaccine", "2026-09-09", elm), ("vaccine", "2026-09-20", elm)],
+        "prescriptions": [("prescription", "2026-10-10", elm)],
+    }
+
+
+def test_fr34_a_record_dated_after_today_is_not_written(tmp_path: Path) -> None:
+    s = sources(
+        tmp_path,
+        [],
+        [visit("m1", ELM, "2027-02-02", "Physical"), eob("m2", BRIGHT, "2026-12-13", "Dental cleaning")],
+        [record("d1", ELM, "2026-12-31", "Prescription")],
+    )
+    ran = sync(s)
+    assert ran.code == 0, ran.stderr
+    assert all(rows == [] for rows in written(s).values())
