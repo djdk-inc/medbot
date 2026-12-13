@@ -304,3 +304,8 @@ HOW TO USE THIS FILE
 - The live check (FR-22) has a read step for each of FR-23 to FR-26: reconciliation over the home's charges and mail,
   each mail attachment read through the sandbox, a payer adapter for every pending draft, and one empty sandbox job
   that must leave no directory behind.
+- With FR-23 to FR-26 counted as done, `tests/conformance/test_fr_acceptance.py` spawned one pytest per node id and
+  took the full gate to 69 s. It now runs every acceptance node id in one shared pytest run per session (`-n auto`,
+  shared across xdist workers through a lock in `work/acceptance/`, the same way the exam is shared), and each case
+  asserts its node id passed. A mutant in `sandbox_cloud.py` still fails exactly its FR-26 case. The FR-25 and FR-26
+  tests build each identical home once per session and copy it per test. The full gate is 55 s.

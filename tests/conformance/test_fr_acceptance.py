@@ -68,6 +68,28 @@ def exam_results() -> dict[str, bool]:
         return {str(key): bool(value) for key, value in json.loads(saved.read_text()).items()}
 
 
+def run_nodes() -> list[str]:
+    nodes = sorted({match.group(1) for _, line in CASES if (match := NODE.match(line))})
+    args = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-rA", "-n", "auto", "--dist", "loadfile"]
+    result = run([*args, *nodes])
+    return re.findall(r"^PASSED (\S+)$", result.stdout, flags=re.MULTILINE)
+
+
+@functools.cache
+def passed_nodes() -> frozenset[str]:
+    run_id = os.environ.get("PYTEST_XDIST_TESTRUNUID")
+    if not run_id:
+        return frozenset(run_nodes())
+    shared = ROOT / "work" / "acceptance"
+    shared.mkdir(parents=True, exist_ok=True)
+    saved = shared / f"{run_id}.json"
+    with (shared / f"{run_id}.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not saved.exists():
+            saved.write_text(json.dumps(run_nodes()))
+        return frozenset(str(node) for node in json.loads(saved.read_text()))
+
+
 def test_every_shipped_fr_names_its_acceptance() -> None:
     assert [fr for fr in PHASE_ONE if fr not in LINES] == []
     assert [fr for fr, lines in LINES.items() if not lines] == []
@@ -85,6 +107,4 @@ def test_fr_acceptance_line_passes(fr: str, line: str) -> None:
         assert result.returncode == 0, result.stdout + result.stderr
         return
     assert node, f"{fr} acceptance names files plus prose, not one pytest node id or {EVAL} or exam.py::O<n>: {line}"
-    result = run([sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-rA", node.group(1)])
-    assert result.returncode == 0, result.stdout[-2000:]
-    assert re.search(rf"^PASSED {re.escape(node.group(1))}$", result.stdout, flags=re.MULTILINE), result.stdout[-2000:]
+    assert node.group(1) in passed_nodes(), f"{fr}: {node.group(1)} did not pass"

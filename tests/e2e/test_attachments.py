@@ -1,4 +1,6 @@
+import functools
 import json
+import tempfile
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -45,9 +47,14 @@ def drafts(home: Path) -> list[tuple[str, str, float]]:
 
 
 def plain_text_drafts(tmp_path: Path) -> list[tuple[str, str, float]]:
-    home = build_home(tmp_path / "plain")
+    return list(cached_plain_text_drafts())
+
+
+@functools.cache
+def cached_plain_text_drafts() -> tuple[tuple[str, str, float], ...]:
+    home = build_home(Path(tempfile.mkdtemp()) / "plain")
     ok(home, "run", "--today", TODAY)
-    return drafts(home)
+    return tuple(drafts(home))
 
 
 def drafts_from_attachment(tmp_path: Path, name: str, attachment: Attachment) -> list[tuple[str, str, float]]:

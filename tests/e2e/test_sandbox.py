@@ -1,4 +1,6 @@
+import functools
 import json
+import tempfile
 import threading
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -23,7 +25,12 @@ ATTACHMENTS = (
 
 
 def synced_and_run(tmp_path: Path) -> Path:
-    home = build_home(tmp_path / "home")
+    return built_and_run()
+
+
+@functools.cache
+def built_and_run() -> Path:
+    home = build_home(Path(tempfile.mkdtemp()) / "home")
     kept = [message for message in MESSAGES if message["id"] != "m1"]
     (home / "mail" / "messages.jsonl").write_text("".join(json.dumps(m) + "\n" for m in kept), encoding="utf-8")
     (home / "secrets").mkdir()

@@ -1,5 +1,7 @@
+import functools
 import json
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Any, cast
 
@@ -44,6 +46,13 @@ def eob_lines(billed_line: str | None) -> list[str]:
 
 def home_for(tmp_path: Path, name: str, charge_amount: str, billed_line: str | None) -> Path:
     home = tmp_path / name
+    shutil.copytree(built_home(charge_amount, billed_line), home)
+    return home
+
+
+@functools.cache
+def built_home(charge_amount: str, billed_line: str | None) -> Path:
+    home = Path(tempfile.mkdtemp()) / "home"
     (home / "charges").mkdir(parents=True)
     (home / "mail").mkdir()
     (home / "secrets").mkdir()
