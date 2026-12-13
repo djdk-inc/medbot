@@ -310,6 +310,19 @@ def test_fr1_fr21_a_csv_missing_a_column_or_a_bad_profile_date_stops_with_one_me
     assert result.stderr.strip() == "medbot: profile.toml: [fsa] plan_year_start must be YYYY-MM-DD, got 'Jan 1'"
 
 
+@pytest.mark.parametrize("bad", ["2026-02-30", "13/45/2026"])
+def test_fr1_a_charges_row_with_an_impossible_date_stops_with_one_medbot_error(tmp_path: Path, bad: str) -> None:
+    home = build_home(tmp_path / "home")
+    (home / "charges" / "card.csv").write_text(
+        "date,amount,merchant,card_last4,txn_id\n"
+        f"2026-09-02,180.00,BRIGHT SMILE DENT,1111,t1\n{bad},20.00,CVS,1111,t2\n",
+        encoding="utf-8",
+    )
+    result = medbot(home, "run", "--today", TODAY)
+    assert result.returncode != 0
+    assert result.stderr.strip() == f"medbot: card.csv: row 3: bad date {bad!r}"
+
+
 def test_fr5_pending_prints_human_lines_then_one_json_line_and_json_flag_prints_only_json(tmp_path: Path) -> None:
     home = build_home(tmp_path / "home")
     ok(home, "run", "--today", TODAY)
