@@ -788,8 +788,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_providers.py::test_fr15_an_html_directory_page_is_unknown_not_a_crash`
   - `tests/phase2/test_fr15_directory_eval.py::test_fr15_network_status_read_from_a_recorded_directory`
   - `tests/phase2/test_fr15_directory_eval.py::test_fr15_the_eval_covers_every_status_and_both_page_kinds`
-- **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
-- **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request); follow-up fix https://github.com/djdk-inc/medbot/pull/7
+- **Status:** done (2026-12-13); in-network status from public FHIR directories, HTML result cards and JSON lists, proven by `tests/phase2/test_fr15_directory_eval.py` (38 cases) and a randomized clean room (29/30, the 30th a spec gap now written down); first built 2026-12-11
+- **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request); follow-up fix https://github.com/djdk-inc/medbot/pull/7; directory reader https://github.com/djdk-inc/medbot/pull/14
 - **Eval:** `exam.py` (O12–O16), `tests/phase2/test_providers.py`, `tests/phase2/test_fr15_directory_eval.py` (38 directory cases in `tests/fixtures/directory/`: Cigna and Kaiser Plan-Net recorded 2026-12-13, HTML result pages synthetic, 15 added by the clean-room judge), run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): needs plan.json; now with the user's insurer and plan network
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
