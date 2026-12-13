@@ -30,24 +30,31 @@ SEMGREP = (
     "--quiet",
 )
 GITLEAKS = (".venv/bin/gitleaks", "git", "--redact", "--no-banner", ".")
+DEVELOPMENT = "git+https://github.com/djdk-inc/development@6c1953a71aa07bc1b2a33bb1def378b1ba953217"
 MIRROR = (
     "sh",
     "-c",
     "command -v mirror >/dev/null || { echo 'mirror not installed: uv tool install --force "
-    "git+https://github.com/djdk-inc/development'; exit 1; }; exec mirror check .",
+    f"{DEVELOPMENT}'; exit 1; }}; exec mirror check .",
+)
+PINS = (
+    "sh",
+    "-c",
+    "command -v mirror >/dev/null || { echo 'mirror not installed: uv tool install --force "
+    f"{DEVELOPMENT}'; exit 1; }}; exec mirror pins .",
 )
 FRLINT = (
     "sh",
     "-c",
     "command -v frlint >/dev/null || { echo 'frlint not installed: uv tool install --force "
-    "git+https://github.com/djdk-inc/development'; exit 1; }; exec frlint PRODUCT.md",
+    f"{DEVELOPMENT}'; exit 1; }}; exec frlint PRODUCT.md",
 )
 PUSHED = LOG_DIR / "pushed.txt"
 FRGROUP = (
     "sh",
     "-c",
     "command -v frgroup >/dev/null || { echo 'frgroup not installed: uv tool install --force "
-    "git+https://github.com/djdk-inc/development'; exit 1; }; "
+    f"{DEVELOPMENT}'; exit 1; }}; "
     "if [ -s work/gate/pushed.txt ]; then exec frgroup --stdin <work/gate/pushed.txt; else exec frgroup; fi",
 )
 TESTS_REPORT = "work/gate/tests-report.json"
@@ -207,6 +214,7 @@ def full_plan(changed: tuple[str, ...]) -> Plan:
         Step("evals", (*UV, "python", "evals/run.py")),
         Step("lock", ("uv", "lock", "--check")),
         Step("mirror", MIRROR),
+        Step("pins", PINS),
         Step("frlint", FRLINT),
         Step("frgroup", FRGROUP),
         Step("gitleaks", GITLEAKS),
