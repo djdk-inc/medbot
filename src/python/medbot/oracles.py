@@ -1,4 +1,6 @@
 import hashlib
+import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -75,30 +77,79 @@ def check_ledger(rows: list[Row]) -> list[Violation]:
 def package_problem(folder: Path, draft: Row | None) -> str | None:
     if draft is None:
         return "no approved draft with its hash to compare the package against"
-    path = folder / "claim.json"
-    if not path.is_file():
-        return f"claim.json is missing from outbox/{draft['draft_id']}"
+    where = f"outbox/{draft['draft_id']}"
+    if folder.is_symlink():
+        return f"{where} is a symlink, not the folder packaging wrote"
     try:
-        found = path.read_bytes()
+        handle = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return f"claim.json is missing from {where}"
     except OSError:
+        return f"{where} is not the folder packaging wrote"
+    try:
+        return folder_problem(handle, where, draft)
+    finally:
+        os.close(handle)
+
+
+def folder_problem(folder: int, where: str, draft: Row) -> str | None:
+    approved = str(draft["draft_hash"])[:12]
+    kind = entry_kind(folder, "claim.json")
+    if kind == "missing":
+        return f"claim.json is missing from {where}"
+    if kind is not None:
+        return f"claim.json in {where} is {kind}, not the file packaging wrote"
+    found = entry_bytes(folder, "claim.json")
+    if found is None:
         return "claim.json is unreadable"
     if found != claim_text(claim_for(str(draft["draft_id"]), draft)).encode():
-        return f"claim.json differs from the approved draft {str(draft['draft_hash'])[:12]}"
+        return f"claim.json differs from the approved draft {approved}"
     for item in draft["attachments"]:
-        if file_sha256(folder / str(item["name"])) != item["sha256"]:
-            return f"attachment {item['name']} differs from the approved draft {str(draft['draft_hash'])[:12]}"
+        name = str(item["name"])
+        kind = entry_kind(folder, name)
+        if kind not in (None, "missing"):
+            return f"attachment {name} in {where} is {kind}, not the file packaging wrote"
+        data = entry_bytes(folder, name)
+        if data is None or hashlib.sha256(data).hexdigest() != item["sha256"]:
+            return f"attachment {name} differs from the approved draft {approved}"
     written = {"claim.json", *(str(item["name"]) for item in draft["attachments"])}
-    extra = sorted(entry.name for entry in folder.iterdir() if entry.name not in written and entry.name != ".DS_Store")
+    with os.scandir(folder) as entries:
+        extra = sorted(entry.name for entry in entries if entry.name not in written and not finder_file(entry))
     if extra:
-        return f"outbox/{draft['draft_id']} holds {', '.join(extra)}, which packaging did not write"
+        return f"{where} holds {', '.join(extra)}, which packaging did not write"
     return None
 
 
-def file_sha256(path: Path) -> str | None:
+def finder_file(entry: os.DirEntry[str]) -> bool:
+    return entry.name == ".DS_Store" and entry.is_file(follow_symlinks=False)
+
+
+def entry_kind(folder: int, name: str) -> str | None:
     try:
-        return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+        mode = os.stat(name, dir_fd=folder, follow_symlinks=False).st_mode
+    except FileNotFoundError:
+        return "missing"
     except OSError:
         return None
+    if stat.S_ISLNK(mode):
+        return "a symlink"
+    return None if stat.S_ISREG(mode) else "not a regular file"
+
+
+def entry_bytes(folder: int, name: str) -> bytes | None:
+    try:
+        handle = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(handle).st_mode):
+            return None
+        with os.fdopen(os.dup(handle), "rb") as stream:
+            return stream.read()
+    except OSError:
+        return None
+    finally:
+        os.close(handle)
 
 
 def check_packages(home: Home, rows: list[Row]) -> list[Violation]:
@@ -109,7 +160,8 @@ def check_packages(home: Home, rows: list[Row]) -> list[Violation]:
         folder = home.outbox / str(row.get("draft_id"))
         if row.get("event") != "packaged":
             continue
-        if not (folder / "claim.json").is_file() and row.get("draft_id") not in awaiting:
+        gone = not folder.is_symlink() and not os.path.lexists(folder / "claim.json")
+        if gone and row.get("draft_id") not in awaiting:
             continue
         problem = package_problem(folder, approved_draft(home, approved.get(str(row.get("draft_hash"))), row))
         if problem is not None:

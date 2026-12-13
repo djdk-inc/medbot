@@ -1,5 +1,6 @@
 import json
 import random
+import shutil
 from pathlib import Path
 from typing import cast
 
@@ -1042,6 +1043,94 @@ def test_fr5_a_finder_ds_store_in_a_package_folder_is_not_a_violation(tmp_path: 
     assert last_json(home, "check", "--json") == {"violations": []}
     recorded = tmp_path / "recorded"
     ok(home, "submit", draft_id, "--recorded", str(recorded))
+    assert [row["draft_id"] for row in events(home, "filed")] == [draft_id]
+
+
+def package_files(folder: Path) -> dict[str, bytes]:
+    return {entry.name: entry.read_bytes() for entry in folder.iterdir()}
+
+
+def put_back(folder: Path, files: dict[str, bytes]) -> None:
+    if folder.is_symlink():
+        folder.unlink()
+    else:
+        shutil.rmtree(folder)
+    folder.mkdir()
+    for name, data in files.items():
+        (folder / name).write_bytes(data)
+
+
+def link_to_copy(path: Path, outside: Path) -> None:
+    outside.write_bytes(path.read_bytes())
+    path.unlink()
+    path.symlink_to(outside)
+
+
+NOT_WRITTEN_BY_PACKAGING = [
+    "document-symlink-to-identical-bytes",
+    "claim-symlink-to-identical-bytes",
+    "folder-symlink-to-identical-copy",
+    "ds-store-folder",
+    "ds-store-symlink",
+    "apple-double-ds-store",
+]
+
+
+@pytest.mark.parametrize("tamper", NOT_WRITTEN_BY_PACKAGING)
+def test_fr5_a_package_entry_packaging_did_not_write_as_a_regular_file_is_flagged_and_never_filed(
+    tmp_path: Path, tamper: str
+) -> None:
+    home, draft_id = packaged_home(tmp_path, MESSAGES)
+    folder = home / "outbox" / draft_id
+    files = package_files(folder)
+    document = folder / str(json.loads(files["claim.json"])["attachments"][0])
+    if tamper == "document-symlink-to-identical-bytes":
+        link_to_copy(document, tmp_path / "outside.txt")
+    elif tamper == "claim-symlink-to-identical-bytes":
+        link_to_copy(folder / "claim.json", tmp_path / "outside.json")
+    elif tamper == "folder-symlink-to-identical-copy":
+        shutil.copytree(folder, tmp_path / "outside")
+        shutil.rmtree(folder)
+        folder.symlink_to(tmp_path / "outside")
+    elif tamper == "ds-store-folder":
+        (folder / ".DS_Store").mkdir()
+    elif tamper == "ds-store-symlink":
+        (tmp_path / "outside-ds").write_bytes(b"\x00\x00\x00\x01Bud1")
+        (folder / ".DS_Store").symlink_to(tmp_path / "outside-ds")
+    else:
+        (folder / "._.DS_Store").write_bytes(b"\x00\x05\x16\x07")
+    recorded = tmp_path / "recorded"
+    refused(home, draft_id, recorded)
+    put_back(folder, files)
+    assert last_json(home, "check", "--json") == {"violations": []}
+    ok(home, "submit", draft_id, "--recorded", str(recorded))
+    assert [row["draft_id"] for row in events(home, "filed")] == [draft_id]
+
+
+@pytest.mark.parametrize("planted", ["folder", "document"])
+def test_fr5_packaging_never_writes_through_a_symlink_out_of_the_data_home(tmp_path: Path, planted: str) -> None:
+    home = build_home(tmp_path / "home")
+    (home / "mail" / "messages.jsonl").unlink()
+    write_messages(home, MESSAGES)
+    ok(home, "run", "--today", TODAY)
+    draft = pending(home)[0]
+    draft_id = str(draft["draft_id"])
+    ok(home, "approve", draft_id)
+    folder = home / "outbox" / draft_id
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    if planted == "folder":
+        folder.parent.mkdir(exist_ok=True)
+        folder.symlink_to(outside)
+    else:
+        folder.mkdir(parents=True)
+        name = json.loads((home / "approvals" / f"{draft_id}.json").read_text(encoding="utf-8"))["attachments"][0]
+        (folder / str(name["name"])).symlink_to(outside / "target.txt")
+    ok(home, "run", "--today", TODAY)
+    assert list(outside.iterdir()) == []
+    assert not folder.is_symlink() and not any(entry.is_symlink() for entry in folder.iterdir())
+    assert last_json(home, "check", "--json") == {"violations": []}
+    ok(home, "submit", draft_id, "--recorded", str(tmp_path / "recorded"))
     assert [row["draft_id"] for row in events(home, "filed")] == [draft_id]
 
 

@@ -354,6 +354,14 @@ def claim_text(claim: Row) -> str:
     return json.dumps(claim, indent=2) + "\n"
 
 
+def write_package_file(path: Path, data: bytes) -> None:
+    if path.is_symlink():
+        path.unlink()
+    handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o666)
+    with os.fdopen(handle, "wb") as stream:
+        stream.write(data)
+
+
 def package(context: Context, rows: list[Row]) -> list[Row]:
     approved = {str(row["draft_hash"]) for row in rows if row.get("event") == "approved"}
     passed = {str(row["draft_hash"]) for row in rows if row.get("event") == "judge_pass"}
@@ -371,12 +379,14 @@ def package(context: Context, rows: list[Row]) -> list[Row]:
         folder = context.home.outbox / draft_id
         if not readonly.allow("package_claim", str(folder)):
             continue
+        if folder.is_symlink():
+            folder.unlink()
         folder.mkdir(parents=True, exist_ok=True)
         for attachment in draft["attachments"]:
             doc = next(d for d in context.documents if d.sha256 == attachment["sha256"])
-            (folder / str(attachment["name"])).write_bytes(doc.text.encode("utf-8"))
+            write_package_file(folder / str(attachment["name"]), doc.text.encode("utf-8"))
         claim = claim_for(draft_id, draft)
-        (folder / "claim.json").write_bytes(claim_text(claim).encode("utf-8"))
+        write_package_file(folder / "claim.json", claim_text(claim).encode("utf-8"))
         head = {"draft_id": draft_id, "draft_hash": draft_hash, "charge_ids": row["charge_ids"]}
         head["claim_kind"] = draft.get("claim_kind", "fsa")
         new.append({**head, "event": "packaged", "outbox": str(folder)})
