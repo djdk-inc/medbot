@@ -442,3 +442,7 @@ HOW TO USE THIS FILE
 ## Dates are read only in their documented forms; the Metric refuses a failed run (FR-1, FR-7, FR-21)
 
 - `date.fromisoformat` and regex `search` coerced junk (`20260101`, `2026-02-28x`, a 5-digit year, full-width digits), so every user-file date now goes through one ASCII full-match reader. Of the two choices for `medbot metric` after a failed run, it stops instead of showing the last good figure: a run's `report.json` is written only on success, so the newest run without one is a failed run, and the ledger alone cannot tell a stale figure from a current one.
+
+## Broken input files stop with one `medbot:` line, never a traceback (FR-7)
+
+- A non-UTF-8 CSV, profile or mail file is refused, not decoded as cp1252 or Latin-1: the same bytes are different text in each, and a wrong guess silently changes merchant names that charge ids and provider matches hang on. `run` now creates its run folder before any step that can fail, so the Metric's "newest run has no report.json" test covers every failure, not just the ones inside the pipeline.

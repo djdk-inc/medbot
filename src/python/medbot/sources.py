@@ -1,5 +1,6 @@
 import csv
 import hashlib
+import io
 import json
 import re
 from dataclasses import dataclass
@@ -8,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import PurePosixPath
 from typing import Any, cast
 
-from medbot.home import Home, MedbotError, Profile, iso_day
+from medbot.home import Home, MedbotError, Profile, iso_day, utf8_text
 
 PROCESSOR_PREFIX = re.compile(
     r"^\s*(?:" + "|".join(re.escape(p) for p in ("SQ", "SQU", "TST", "SP", "PAYPAL", "PP", "CLV")) + r")\s*\*\s*",
@@ -128,7 +129,7 @@ def read_charges(home: Home) -> list[Charge]:
         raise MedbotError(f"no charges folder at {home.charges}")
     charges: dict[str, Charge] = {}
     for path in sorted(home.charges.glob("*.csv")):
-        with path.open(newline="", encoding="utf-8-sig") as handle:
+        with io.StringIO(utf8_text(path, path.name), newline="") as handle:
             reader = csv.DictReader(handle)
             missing = [name for name in REQUIRED_COLUMNS if name not in (reader.fieldnames or [])]
             if missing:
@@ -187,7 +188,7 @@ def read_messages(home: Home) -> list[Message]:
     if not home.mail.exists():
         return []
     messages: list[Message] = []
-    for number, line in enumerate(home.mail.read_text(encoding="utf-8").splitlines(), start=1):
+    for number, line in enumerate(utf8_text(home.mail, str(home.mail)).splitlines(), start=1):
         if not line.strip():
             continue
         where = f"{home.mail} line {number}"

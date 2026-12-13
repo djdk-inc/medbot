@@ -395,6 +395,58 @@ def test_fr1_fr21_a_csv_missing_a_column_or_a_bad_profile_date_stops_with_one_me
     assert result.stderr.strip() == "medbot: profile.toml: [fsa] plan_year_start must be YYYY-MM-DD, got 'Jan 1'"
 
 
+def test_fr1_a_charges_csv_that_is_not_utf8_stops_run_and_metric_with_one_medbot_error(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    ok(home, "run", "--today", TODAY)
+    card = home / "charges" / "card.csv"
+    card.write_bytes(card.read_bytes() + "2026-11-02,50.00,CAF\u00e9 DENT,1111,t9\n".encode("cp1252"))
+    expected = "medbot: card.csv: not UTF-8 text (byte 0xe9 on line 8); save it as UTF-8 and run again"
+    for command in ("run", "metric"):
+        result = medbot(home, command, "--today", TODAY)
+        assert result.returncode != 0
+        assert result.stdout == ""
+        assert result.stderr.strip() == expected
+
+
+def test_fr7_a_corrupt_ledger_line_stops_run_and_check_and_the_ledger_is_never_rewritten(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    ok(home, "run", "--today", TODAY)
+    path = home / "ledger.jsonl"
+    with path.open("ab") as handle:
+        handle.write(b'{"event": "candidate", "charge_id": "C-1"\n')
+    before = path.read_bytes()
+    line = before.count(b"\n")
+    for command in ("run", "check", "metric"):
+        result = medbot(home, command, "--today", TODAY) if command != "check" else medbot(home, command)
+        assert result.returncode != 0
+        assert "Traceback" not in result.stderr
+        if command != "metric":
+            assert result.stderr.startswith(f"medbot: ledger.jsonl: line {line} is not valid JSON")
+            assert len(result.stderr.strip().splitlines()) == 1
+        assert path.read_bytes() == before
+    path.write_bytes(before.replace(b'"C-1"\n', b'"C-1"}\n') + b"\xff\xfe\n")
+    before = path.read_bytes()
+    result = medbot(home, "check")
+    kept = "fix or remove that line by hand; medbot left the ledger as it is"
+    assert result.stderr.strip() == f"medbot: ledger.jsonl: line {line + 1} is not valid UTF-8; {kept}"
+    assert path.read_bytes() == before
+
+
+def test_fr7_metric_refuses_after_a_run_stopped_by_a_bad_prescription_status_file(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    ok(home, "run", "--today", TODAY)
+    assert last_json(home, "metric", "--today", TODAY)["unclaimed_fsa_usd_gt30d"] == 240.0
+    (home / "rx").mkdir()
+    (home / "rx" / "status.json").write_text("{garbage", encoding="utf-8")
+    result = medbot(home, "run", "--today", TODAY)
+    assert result.returncode != 0
+    assert result.stderr.startswith("medbot: prescription status file ")
+    result = medbot(home, "metric", "--today", TODAY)
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert result.stderr.startswith("medbot: the last run, runs/")
+
+
 @pytest.mark.parametrize(
     "bad",
     [

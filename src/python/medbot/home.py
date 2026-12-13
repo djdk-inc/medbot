@@ -122,9 +122,20 @@ class Home:
         return self.root / "profile.toml"
 
 
+def utf8_text(path: Path, label: str) -> str:
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        line = data.count(b"\n", 0, error.start) + 1
+        raise MedbotError(
+            f"{label}: not UTF-8 text (byte 0x{data[error.start]:02x} on line {line}); save it as UTF-8 and run again"
+        ) from None
+
+
 def read_toml(path: Path) -> dict[str, Any]:
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
+        return tomllib.loads(utf8_text(path, str(path)))
     except tomllib.TOMLDecodeError as error:
         raise MedbotError(f"{path} is not valid TOML: {error}") from error
 

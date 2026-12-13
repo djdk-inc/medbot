@@ -32,10 +32,14 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 | `approvals/<draft>.json` | each judged draft waiting for the user | medbot |
 | `outbox/<draft>/` | `claim.json` plus the documents, ready to upload | medbot |
 | `reports/latest.md`, `runs/<run>/` | the latest report; per-run report, summary and judge records | medbot |
+| `rx/status.json` | recorded prescription status, read by `run` for pickup nudges (optional) | the user, or a recording |
 
 - A missing data home or `profile.toml` stops the run with *"medbot: data home <path> has no profile.toml ..."*.
 - `docs/profile.example.toml` shows every `profile.toml` key with synthetic values.
-- A charges CSV may start with a UTF-8 byte-order mark (Excel and bank exports often do). A CSV missing `date`,
+- A charges CSV may start with a UTF-8 byte-order mark (Excel and bank exports often do). A CSV, `profile.toml` or
+  `mail/messages.jsonl` that is not UTF-8 text (a cp1252 or Latin-1 export with an `é`, say) stops with
+  *"medbot: <file>: not UTF-8 text (byte 0x.. on line <n>); save it as UTF-8 and run again"*: medbot never guesses
+  the encoding, because cp1252, Latin-1 and Mac Roman read the same bytes as different text. A CSV missing `date`,
   `amount` or `merchant` stops with *"medbot: <file>: missing column <name> (needs date,amount,merchant)"*. A CSV
   `date` is `YYYY-MM-DD` or `M/D/YYYY` in ASCII digits and nothing else: any other value (an impossible day, a time
   after it, trailing text, a 5-digit year, `20260902`, full-width digits) stops with *"medbot: <file>: row <n>: bad
@@ -47,6 +51,13 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
   else to the data home (never `secrets/` or outside it). A path that resolves nowhere is an unreadable attachment
   (section 2), and when its mail names no charge's provider, `run` stops with *"medbot: mail message <id>: attachment
   ..."*. A `messages.jsonl` line that is not JSON, has no `id` or has a malformed entry stops `run` with a `medbot:` error.
+- A `ledger.jsonl` line that is not UTF-8, not JSON or not a JSON object stops `run`, `check`, `pending` and every
+  other command that reads the ledger with *"medbot: ledger.jsonl: line <n> is not valid JSON (...); fix or remove
+  that line by hand; medbot left the ledger as it is"* (or `is not valid UTF-8`). medbot never rewrites or truncates
+  the ledger; a ledger whose last line lacks its newline gets one before the next appended row.
+- No input file in the data home, empty, not UTF-8, truncated or of the wrong shape, ever makes `run`, `check`,
+  `metric` or `pending` print a Python traceback: each stops with one `medbot:` line or reads the file as unusable
+  (an unreadable approval file or package is the usual changed-since-judging path, sections 2 and 6).
 - `[insurance] payer` (and `member_id`) is optional. With a payer, a charge the provider did not bill to insurance
   also gets an insurance claim (section 2). Without it, only FSA claims are drafted.
 - Google auth for Calendar and Sheets: `secrets/google_token` wins when present; otherwise `[google] auth = "gcloud"` in
@@ -160,7 +171,9 @@ counts: the metric reads the administrator, not medbot's own record. Target: $0.
   from inputs it cannot read or from a run that failed: it reads `profile.toml`, the charges CSVs and the mail first
   and stops with the same `medbot:` error a run would; it stops with *"medbot: no run has finished yet; run `medbot
   run` first"* before any run, and with *"medbot: the last run, runs/<run>, did not finish; fix what stopped it and run
-  `medbot run` again"* when the newest run has no `report.json`.
+  `medbot run` again"* when the newest run has no `report.json`. A run creates its `runs/<run>/` folder before any
+  step that can fail (reading `--today`, `rx/status.json`, the profile, the CSVs, the mail or the ledger), so a run
+  stopped by any of them leaves the newest run unfinished and `metric` refuses until a run finishes.
 
 ## 4. The runtime judge
 
@@ -765,6 +778,9 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr7_fr8_declined_charges_leave_the_metric_and_are_never_redrafted`
   - `tests/e2e/test_fsa_flow.py::test_fr7_a_charge_outside_the_claimable_plan_year_is_needs_user`
   - `tests/e2e/test_fsa_flow.py::test_fr7_metric_never_reports_a_figure_from_a_failed_run_or_an_unreadable_input`
+  - `tests/e2e/test_fsa_flow.py::test_fr7_metric_refuses_after_a_run_stopped_by_a_bad_prescription_status_file`
+  - `tests/e2e/test_fsa_flow.py::test_fr7_a_corrupt_ledger_line_stops_run_and_check_and_the_ledger_is_never_rewritten`
+  - `tests/e2e/test_input_files.py::test_fr1_fr7_every_data_home_input_broken_stops_with_a_medbot_error_and_never_a_traceback`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-7: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
