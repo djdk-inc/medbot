@@ -184,6 +184,30 @@ def test_fr1_a_missing_data_home_fails_loudly_with_its_name(tmp_path: Path) -> N
     assert "absent" in result.stderr
 
 
+def test_fr1_a_charges_csv_with_a_byte_order_mark_is_read_like_any_other(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    card = home / "charges" / "card.csv"
+    card.write_bytes(b"\xef\xbb\xbf" + card.read_bytes())
+    last_json(home, "run", "--today", TODAY)
+    assert {str(row["source_txn_id"]) for row in events(home, "candidate")} == {"t1", "t3", "t4", "t6"}
+
+
+def test_fr1_fr21_a_csv_missing_a_column_or_a_bad_profile_date_stops_with_one_medbot_error(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    (home / "charges" / "card.csv").write_text(
+        "date,amount,card_last4,txn_id\n2026-09-02,180.00,1111,t1\n", encoding="utf-8"
+    )
+    result = medbot(home, "run", "--today", TODAY)
+    assert result.returncode != 0
+    assert result.stderr.strip() == "medbot: card.csv: missing column merchant (needs date,amount,merchant)"
+    other = build_home(tmp_path / "other")
+    profile = other / "profile.toml"
+    profile.write_text(profile.read_text(encoding="utf-8").replace('"2026-01-01"', '"Jan 1"'), encoding="utf-8")
+    result = medbot(other, "run", "--today", TODAY)
+    assert result.returncode != 0
+    assert result.stderr.strip() == "medbot: profile.toml: [fsa] plan_year_start must be YYYY-MM-DD, got 'Jan 1'"
+
+
 def test_fr5_pending_prints_human_lines_then_one_json_line_and_json_flag_prints_only_json(tmp_path: Path) -> None:
     home = build_home(tmp_path / "home")
     ok(home, "run", "--today", TODAY)
