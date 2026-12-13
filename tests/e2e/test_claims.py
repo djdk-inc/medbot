@@ -197,3 +197,11 @@ def test_fr25_declining_the_fsa_claim_declines_the_charge(tmp_path: Path) -> Non
 
 def drafts_charge(home: Path) -> object:
     return next(row["charge_id"] for row in ledger(home) if row["event"] == "candidate")
+
+
+def test_fr25_declining_the_fsa_claim_rejects_the_charges_other_drafts(tmp_path: Path) -> None:
+    home = unbilled_home(tmp_path)
+    by_kind = {str(draft["claim_kind"]): draft_id for draft_id, draft in drafts(home).items()}
+    ok(home, "decline", by_kind["fsa"])
+    refused = medbot(home, "approve", by_kind["insurance"]).returncode
+    assert (list(drafts(home)), refused) == ([], 1)

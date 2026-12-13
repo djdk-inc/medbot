@@ -160,3 +160,15 @@ def test_fr26_distinct_sites_render_distinct_cloud_jobs() -> None:
     names = {site_name: render(site_name)["job"]["name"] for site_name in sites}
     allowlists = {site_name: render(site_name)["egress_allowlist"]["name"] for site_name in sites}
     assert (len(set(names.values())), len(set(allowlists.values()))) == (len(sites), len(sites))
+
+
+def test_fr26_render_cloud_refuses_a_malformed_site() -> None:
+    bad = ["example.com:99999", "a..com", "-a.example", "a_b.example", "example.com:0", "PORTAL.EXAMPLE.COM:abc"]
+    codes = {
+        site_name: medbot(Path("."), "sandbox", "render-cloud", "--site", site_name).returncode for site_name in bad
+    }
+    assert codes == dict.fromkeys(bad, 1)
+
+
+def test_fr26_render_cloud_treats_a_site_case_insensitively() -> None:
+    assert render("PORTAL.Example.COM") == render("portal.example.com")

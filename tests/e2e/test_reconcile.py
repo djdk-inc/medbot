@@ -168,3 +168,25 @@ def test_fr23_a_dentist_or_doctor_not_in_the_profile_is_still_a_candidate(tmp_pa
     home = home_with(tmp_path, rows, [])
     ok(home, "run", "--today", TODAY)
     assert candidates_by_amount(home) == Counter({9_000 + i: 1 for i in range(len(merchants))})
+
+
+def test_fr23_each_receipt_documents_at_most_one_charge(tmp_path: Path) -> None:
+    rows = [f"2026-10-{day:02d},60.00,SQ *DR SMITH DDS,1111,B{day}\n" for day in (1, 11)]
+    mails = [
+        {
+            **receipt("r1", date(2026, 10, 2), "Dr Smith DDS", 6_000),
+            "body": "Provider: Dr Smith DDS\nAmount paid: $60.00\nDate of service: 2026-10-01\n",
+        },
+    ]
+    home = home_with(tmp_path, rows, mails)
+    ok(home, "run", "--today", TODAY)
+    drafted = [row for row in ledger(home) if row["event"] == "drafted"]
+    assert len(drafted) == 1
+
+
+def test_fr23_a_street_named_dr_is_not_a_doctor(tmp_path: Path) -> None:
+    merchants = ["MAPLE DR CAR WASH", "OAK DR LIQUORS", "SUNSET DR GAS"]
+    rows = [f"{PAID},{(8_000 + i) / 100:.2f},{merchant},1111,s{i}\n" for i, merchant in enumerate(merchants)]
+    home = home_with(tmp_path, rows, [])
+    ok(home, "run", "--today", TODAY)
+    assert candidates_by_amount(home) == Counter()
