@@ -18,10 +18,19 @@ def locate(home_root: Path, relative: str) -> Path | None:
     home = home_root.resolve()
     secrets = home / "secrets"
     for root in (home / "mail", home):
-        path = (root / relative).resolve()
-        if path.is_relative_to(home) and not path.is_relative_to(secrets) and path.is_file():
+        path = inside(home, secrets, root, relative)
+        if path is not None:
             return path
     return None
+
+
+def inside(home: Path, secrets: Path, root: Path, relative: str) -> Path | None:
+    try:
+        path = (root / relative).resolve()
+        found = path.is_relative_to(home) and not path.is_relative_to(secrets) and path.is_file()
+    except (OSError, ValueError):
+        return None
+    return path if found else None
 
 
 def read(home_root: Path, attachment: AttachmentRef, log: Path | None) -> AttachmentText:

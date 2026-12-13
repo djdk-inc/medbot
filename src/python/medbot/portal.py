@@ -9,7 +9,7 @@ import typer
 
 from medbot import mailbox, readonly
 from medbot.effects import Receipt, Result, append_jsonl, applied_ids, effect_id, emit, read_jsonl
-from medbot.home import DEFAULT_CONFIG, Home, MedbotError, read_toml, resolve_home
+from medbot.home import DEFAULT_CONFIG, Home, MedbotError, checked_profile, read_toml, resolve_home
 from medbot.outbox import Draft, drafts
 
 PORTAL_DOMAINS = {"kareo.com": "tebra", "tebra.com": "tebra"}
@@ -262,7 +262,7 @@ def list_portals() -> None:
         return
     names = {item.name.casefold() for item in known}
     path = home.root / "portals.toml"
-    providers = cast(list[dict[str, Any]], read_toml(home.profile_path).get("provider", []))
+    providers = cast(list[dict[str, Any]], checked_profile(home.profile_path).get("provider", []))
     for provider in providers:
         name = provider.get("portal")
         if not isinstance(name, str) or name.casefold() in names:

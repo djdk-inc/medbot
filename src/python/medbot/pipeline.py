@@ -19,7 +19,7 @@ from medbot.extract import (
     person_words,
     unreadable,
 )
-from medbot.home import ROOT, Home, MedbotError, Profile, load_profile
+from medbot.home import ROOT, Home, MedbotError, Profile, load_profile, strict_json
 from medbot.ledger import Row
 from medbot.reconcile import anchor, reconcile
 from medbot.sources import (
@@ -262,7 +262,7 @@ def require_tied(context: Context, rows: list[Row], missing: list[tuple[Document
 
 def approval_file(home: Home, draft_id: str) -> Row | None:
     try:
-        found: object = json.loads((home.approvals / f"{draft_id}.json").read_text(encoding="utf-8"))
+        found: object = strict_json((home.approvals / f"{draft_id}.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return cast(Row, found) if isinstance(found, dict) else None

@@ -13,10 +13,14 @@ status_senders = ["claims@fsa.example.com"]
 payer = "Example Health Plan"
 member_id = "SYN-0000"
 
+[google]
+auth = "token_file"
+
 [[provider]]
 name = "Bright Smile Dental"
 category = "dental"
 aliases = ["BRIGHT SMILE DENT"]
+portal = "tebra"
 
 [[provider]]
 name = "Elm Street Primary Care"

@@ -3,13 +3,14 @@ import hashlib
 import io
 import json
 import re
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import PurePosixPath
 from typing import Any, cast
 
-from medbot.home import Home, MedbotError, Profile, iso_day, utf8_text
+from medbot.home import Home, JsonProblem, MedbotError, Profile, iso_day, strict_json, utf8_text
 
 PROCESSOR_PREFIX = re.compile(
     r"^\s*(?:" + "|".join(re.escape(p) for p in ("SQ", "SQU", "TST", "SP", "PAYPAL", "PP", "CLV")) + r")\s*\*\s*",
@@ -49,14 +50,18 @@ class Message:
 
 
 REQUIRED_COLUMNS = ("date", "amount", "merchant")
+LARGEST_AMOUNT = Decimal(1_000_000_000)
 
 
 def cents(text: str) -> int:
     cleaned = text.replace("$", "").replace(",", "").strip()
     try:
-        return int((Decimal(cleaned) * 100).quantize(Decimal(1)))
+        value = Decimal(cleaned)
     except InvalidOperation as error:
         raise MedbotError(f"not an amount: {text!r}") from error
+    if not value.is_finite() or value.copy_abs() >= LARGEST_AMOUNT:
+        raise MedbotError(f"not an amount: {text!r}")
+    return int((value * 100).quantize(Decimal(1)))
 
 
 def parse_day(text: str) -> date | None:
@@ -131,12 +136,12 @@ def read_charges(home: Home) -> list[Charge]:
     for path in sorted(home.charges.glob("*.csv")):
         with io.StringIO(utf8_text(path, path.name), newline="") as handle:
             reader = csv.DictReader(handle)
-            missing = [name for name in REQUIRED_COLUMNS if name not in (reader.fieldnames or [])]
+            missing = [name for name in REQUIRED_COLUMNS if name not in csv_columns(reader, path.name)]
             if missing:
                 raise MedbotError(
                     f"{path.name}: missing column {', '.join(missing)} (needs {','.join(REQUIRED_COLUMNS)})"
                 )
-            for line in reader:
+            for line in csv_rows(reader, path.name):
                 text = line["date"] or ""
                 day = parse_day(text)
                 where = f"{path.name}: row {reader.line_num}"
@@ -152,6 +157,20 @@ def read_charges(home: Home) -> list[Charge]:
                 key = card_charge_id(txn, last4, day, amount, merchant)
                 charges.setdefault(key, Charge(key, path.stem, txn, day, amount, merchant, last4))
     return drop_bare_twins(list(charges.values()))
+
+
+def csv_columns(reader: csv.DictReader[str], name: str) -> Sequence[str]:
+    try:
+        return reader.fieldnames or []
+    except csv.Error as error:
+        raise MedbotError(f"{name}: row {reader.line_num}: {error}") from None
+
+
+def csv_rows(reader: csv.DictReader[str], name: str) -> Iterator[dict[str, str | None]]:
+    try:
+        yield from reader
+    except csv.Error as error:
+        raise MedbotError(f"{name}: row {reader.line_num}: {error}") from None
 
 
 def fingerprint(charge: Charge) -> tuple[date, int, str, str]:
@@ -202,9 +221,9 @@ def read_mail(home: Home) -> tuple[list[Message], list[UndatedMessage]]:
             continue
         where = f"{home.mail} line {number}"
         try:
-            parsed: object = json.loads(line)
-        except json.JSONDecodeError as error:
-            raise MedbotError(f"{where}: not JSON ({error.msg})") from error
+            parsed: object = strict_json(line)
+        except JsonProblem as error:
+            raise MedbotError(f"{where}: not JSON ({error})") from None
         if not isinstance(parsed, dict):
             raise MedbotError(f"{where}: a message is a JSON object")
         raw = cast(dict[str, Any], parsed)

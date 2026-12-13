@@ -110,8 +110,14 @@ def write(
     }
     if not readonly.allow("report", str(home.reports / "latest.md")):
         return summary
-    home.reports.mkdir(parents=True, exist_ok=True)
-    (home.reports / "latest.md").write_text(text, encoding="utf-8")
+    try:
+        home.reports.mkdir(parents=True, exist_ok=True)
+        (home.reports / "latest.md").write_text(text, encoding="utf-8")
+    except OSError as error:
+        raise MedbotError(
+            f"reports/latest.md: cannot write the report ({error.strerror or type(error).__name__}); "
+            "move what is there aside and run again"
+        ) from None
     (run_dir / "report.md").write_text(text, encoding="utf-8")
     (run_dir / "report.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary

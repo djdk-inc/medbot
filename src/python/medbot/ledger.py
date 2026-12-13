@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from medbot import readonly
-from medbot.home import MedbotError
+from medbot.home import JsonProblem, MedbotError, kind_of, strict_json
 
 Row = dict[str, Any]
 
@@ -29,6 +29,7 @@ DRAFT_EVENTS = frozenset(
     }
 )
 CLAIMED = frozenset({"submitted", "filed", "paid"})
+TEXT_FIELDS = ("event", "draft_id", "draft_hash", "charge_id", "message_id", "claim_kind")
 
 
 def canonical(value: object) -> str:
@@ -43,14 +44,35 @@ def parsed_row(path: Path, number: int, line: bytes) -> Row:
     where = f"{path.name}: line {number} is not valid"
     kept = "fix or remove that line by hand; medbot left the ledger as it is"
     try:
-        found: object = json.loads(line.decode("utf-8"))
+        found: object = strict_json(line.decode("utf-8"))
     except UnicodeDecodeError:
         raise MedbotError(f"{where} UTF-8; {kept}") from None
-    except json.JSONDecodeError as error:
-        raise MedbotError(f"{where} JSON ({error.msg}); {kept}") from None
+    except JsonProblem as error:
+        raise MedbotError(f"{where} JSON ({error}); {kept}") from None
     if not isinstance(found, dict):
         raise MedbotError(f"{where}: a ledger row is a JSON object, not {type(found).__name__}; {kept}")
-    return cast(Row, found)
+    row = cast(Row, found)
+    problem = field_problem(row)
+    if problem is not None:
+        raise MedbotError(f"{where} as a ledger row: {problem}; {kept}")
+    return row
+
+
+def field_problem(row: Row) -> str | None:
+    for key in TEXT_FIELDS:
+        if key in row and not isinstance(row[key], str):
+            return f"{key} is {kind_of(row[key], 'an object')} (expected a string)"
+    amount: object = row.get("amount_cents")
+    if isinstance(amount, bool) or not isinstance(amount, int | None):
+        return f"amount_cents is {kind_of(amount, 'an object')} (expected a whole number of cents or null)"
+    if "charge_ids" not in row:
+        return None
+    found: object = row["charge_ids"]
+    if not isinstance(found, list):
+        return f"charge_ids is {kind_of(found, 'an object')} (expected an array of strings)"
+    if not all(isinstance(item, str) for item in cast(list[object], found)):
+        return "charge_ids holds something other than strings (expected an array of strings)"
+    return None
 
 
 def read(path: Path) -> list[Row]:

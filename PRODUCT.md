@@ -36,6 +36,19 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 
 - A missing data home or `profile.toml` stops the run with *"medbot: data home <path> has no profile.toml ..."*.
 - `docs/profile.example.toml` shows every `profile.toml` key with synthetic values.
+- `profile.toml` is checked against its schema every time medbot reads it (`run`, `metric`, `approve`, Google auth,
+  `portal list`): `[person] name` a string; `[fsa] administrator` a string, `plan_year_start` and `plan_year_end` a
+  `"YYYY-MM-DD"` string or a TOML date (both required), `runout_days` a whole number of days from 0 to 3650 (default
+  90), `card_last4` an array of 4-digit strings, `status_senders` an array of strings; `[insurance] payer` and
+  `member_id` strings; `[google] auth` `"gcloud"` or `"token_file"`; each `[[provider]]` a table with `name` and
+  `category` strings (both required), `aliases` an array of strings and `portal` a string. Any other key, any other
+  type (a string where an array is documented too: `card_last4 = "4242"` is never read as the cards `4` and `2`), a
+  missing required key or a wrong table shape (`[provider]` for `[[provider]]`, `person = "x"`) stops with one line
+  *"medbot: profile.toml: <key>: <what is wrong> (expected <type>)"*, the key written like `fsa.card_last4` or
+  `provider[2].name` (providers counted from 1). A missing plan-year date stops with *"medbot: NEEDS DAVID:
+  profile.toml: fsa.plan_year_start: missing from [fsa] (expected a YYYY-MM-DD date); fill it in from
+  docs/profile.example.toml"*. A `profile.toml` nested too deeply or holding an integer over 4300 digits is not valid
+  TOML.
 - A charges CSV may start with a UTF-8 byte-order mark (Excel and bank exports often do). A CSV, `profile.toml` or
   `mail/messages.jsonl` that is not UTF-8 text (a cp1252 or Latin-1 export with an `é`, say) stops with
   *"medbot: <file>: not UTF-8 text (byte 0x.. on line <n>); save it as UTF-8 and run again"*: medbot never guesses
@@ -58,6 +71,17 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 - No input file in the data home, empty, not UTF-8, truncated or of the wrong shape, ever makes `run`, `check`,
   `metric` or `pending` print a Python traceback: each stops with one `medbot:` line or reads the file as unusable
   (an unreadable approval file or package is the usual changed-since-judging path, sections 2 and 6).
+- JSON in the ledger, the mail, an approval file, a `claim.json` or `rx/status.json` that nests deeper than 64 levels,
+  holds an integer over 4300 digits, `NaN`, `Infinity`, a number out of range or a lone surrogate escape (`\ud800`) is
+  not valid JSON: the ledger and the mail stop with their not-JSON error, `rx/status.json` stops, and an approval file
+  is unreadable. A ledger row whose `event`, `draft_id`, `draft_hash`, `charge_id`, `message_id` or `claim_kind` is not
+  a string, whose `charge_ids` is not an array of strings, or whose `amount_cents` is not a whole number or null stops
+  with *"medbot: ledger.jsonl: line <n> is not valid as a ledger row: <field> is <type> (expected <type>); fix or
+  remove that line by hand; medbot left the ledger as it is"*. A CSV field over 131072 characters stops with
+  *"medbot: <file>: row <n>: field larger than field limit (131072)"*, and an amount that is not a finite number under
+  $1,000,000,000 (`NaN`, `Infinity`, `1E+999999999`) is a bad amount. A mail attachment path that cannot name a file
+  (a NUL in it, or too long) resolves nowhere. A `reports/latest.md` that is not a file stops the run with
+  *"medbot: reports/latest.md: cannot write the report (...)"* before the run counts as finished.
 - `[insurance] payer` (and `member_id`) is optional. With a payer, a charge the provider did not bill to insurance
   also gets an insurance claim (section 2). Without it, only FSA claims are drafted.
 - Google auth for Calendar and Sheets: `secrets/google_token` wins when present; otherwise `[google] auth = "gcloud"` in
@@ -807,6 +831,10 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr7_metric_refuses_after_a_run_stopped_by_a_bad_prescription_status_file`
   - `tests/e2e/test_fsa_flow.py::test_fr7_a_corrupt_ledger_line_stops_run_and_check_and_the_ledger_is_never_rewritten`
   - `tests/e2e/test_input_files.py::test_fr1_fr7_every_data_home_input_broken_stops_with_a_medbot_error_and_never_a_traceback`
+  - `tests/e2e/test_input_files.py::test_fr7_a_profile_string_where_an_array_is_documented_is_refused_and_never_read_letter_by_letter`
+  - `tests/e2e/test_input_files.py::test_fr7_the_profile_schema_names_every_key_in_the_example`
+  - `tests/e2e/test_input_files.py::test_fr7_every_profile_key_with_every_wrong_type_is_refused_in_one_line_or_read_as_documented`
+  - `tests/e2e/test_input_files.py::test_fr7_tampered_values_in_any_input_stop_with_a_medbot_error_and_leave_the_ledger_as_it_is`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-7: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`

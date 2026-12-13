@@ -8,7 +8,7 @@ import typer
 
 from medbot import ledger
 from medbot.effects import Receipt, append_jsonl, effect_id, emit, read_jsonl
-from medbot.home import MedbotError, config, resolve_home
+from medbot.home import MedbotError, config, resolve_home, strict_json
 from medbot.outbox import Draft, queue
 
 Day = date
@@ -63,7 +63,7 @@ class RecordedBackend:
         if not self.path.is_file():
             raise MedbotError(f"prescription status file {self.path} does not exist")
         try:
-            data: Any = json.loads(self.path.read_text(encoding="utf-8"))
+            data: Any = strict_json(self.path.read_text(encoding="utf-8"))
         except ValueError as error:
             raise MedbotError(f"prescription status file {self.path} is not JSON") from error
         raw: Any = cast(dict[str, Any], data).get("prescriptions") if isinstance(data, dict) else None
