@@ -379,3 +379,7 @@ HOW TO USE THIS FILE
 ## Card rows merge with receipts from merchants not in the profile (FR-23)
 
 - Card descriptors carry store numbers, cities and truncation (`WALGREENS #4411`, `LABCORP OF AMERICA`) that a receipt's provider line lacks. Two names are one business when, after dropping the processor prefix, punctuation, everything from the first store-number token on and trailing company suffixes, their words are equal or the shorter (5+ letters) is the leading words of the longer. Leading words, not any substring, so `CEDAR FAM DENTAL` and `Cedar Family Medicine` stay apart; the amount and 3-day window still bound every merge.
+- Prose status mail (2026-12-13): every claim-word amount and every service-word date in the mail is a candidate, and a claim ties when its amount and date are each among them; uniqueness across open claims, not picking one value, is what keeps a wrong claim from moving. A flagged mail clears by `medbot decline <id>` (section 5's one resolve verb), not by a later mail moving some claim: an ambiguous mail names no single claim to wait on.
+## Hand-added attachment entries (FR-24)
+
+- An attachment path falls back from `mail/` to the data home because hand-added mail names files from the home, but never into `secrets/`, so a mail entry cannot feed a token to the sandbox. A missing file whose mail names no charge's provider stops `run` instead of warning: it would otherwise be invisible, and the entry stays wrong until the user fixes it.

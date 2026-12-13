@@ -325,7 +325,7 @@ def read_attachments(context: Context) -> None:
     require_mailbox(context)
     for message in sources.read_messages(context.home):
         for attachment in message.attachments:
-            attachments.read(context.home.mail.parent, attachment, None)
+            attachments.read(context.home.root, attachment, None)
 
 
 @step("FR-25", "insurance and FSA claims")

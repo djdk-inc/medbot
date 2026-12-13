@@ -39,6 +39,10 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
   `amount` or `merchant` stops with *"medbot: <file>: missing column <name> (needs date,amount,merchant)"*; a bad date
   or amount names the file too. A `profile.toml` plan-year date that is not `YYYY-MM-DD` stops with
   *"medbot: profile.toml: [fsa] <key> must be YYYY-MM-DD, got <value>"*.
+- A mail's `attachments` entry is a `{name, path}` object or a plain path string. A path is read relative to `mail/`,
+  else to the data home (never `secrets/` or outside it). A path that resolves nowhere is an unreadable attachment
+  (section 2), and when its mail names no charge's provider, `run` stops with *"medbot: mail message <id>: attachment
+  ..."*. A `messages.jsonl` line that is not JSON, has no `id` or has a malformed entry stops `run` with a `medbot:` error.
 - `[insurance] payer` (and `member_id`) is optional. With a payer, a charge the provider did not bill to insurance
   also gets an insurance claim (section 2). Without it, only FSA claims are drafted.
 - Google auth for Calendar and Sheets: `secrets/google_token` wins when present; otherwise `[google] auth = "gcloud"` in
@@ -878,6 +882,9 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_attachments.py::test_fr24_an_eob_whose_ocr_dropped_the_spaces_reads_like_the_plain_text_eob`
   - `tests/e2e/test_attachments.py::test_fr24_an_eob_whose_ocr_split_the_provider_line_reads_like_the_plain_text_eob`
   - `tests/e2e/test_attachments.py::test_fr24_an_attachment_path_outside_the_mail_folder_is_never_read`
+  - `tests/e2e/test_attachments.py::test_fr24_a_hand_added_attachment_entry_reads_whether_a_plain_path_or_relative_to_the_data_home`
+  - `tests/e2e/test_attachments.py::test_fr24_an_attachment_whose_file_resolves_nowhere_is_never_silently_dropped`
+  - `tests/e2e/test_attachments.py::test_fr24_a_malformed_mail_line_stops_run_with_a_medbot_error_never_a_traceback`
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-24: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8
 - **Eval:** `tests/e2e/test_attachments.py`

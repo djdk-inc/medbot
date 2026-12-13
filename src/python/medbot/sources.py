@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from pathlib import PurePosixPath
 from typing import Any, cast
 
 from medbot.home import Home, MedbotError, Profile
@@ -31,13 +32,19 @@ class Charge:
 
 
 @dataclass(frozen=True)
+class AttachmentRef:
+    name: str
+    path: str
+
+
+@dataclass(frozen=True)
 class Message:
     id: str
     day: date
     sender: str
     subject: str
     body: str
-    attachments: tuple[dict[str, Any], ...] = ()
+    attachments: tuple[AttachmentRef, ...] = ()
 
 
 REQUIRED_COLUMNS = ("date", "amount", "merchant")
@@ -154,14 +161,44 @@ def drop_bare_twins(charges: list[Charge]) -> list[Charge]:
     return [charge for charge in charges if charge.txn_id or fingerprint(charge) not in identified]
 
 
+def attachment_ref(entry: object, where: str) -> AttachmentRef:
+    if isinstance(entry, str) and entry.strip():
+        return AttachmentRef(PurePosixPath(entry.replace("\\", "/")).name, entry)
+    if isinstance(entry, dict):
+        fields = cast(dict[str, Any], entry)
+        path = fields.get("path")
+        if isinstance(path, str) and path.strip():
+            name = fields.get("name")
+            label = name if isinstance(name, str) and name.strip() else PurePosixPath(path.replace("\\", "/")).name
+            return AttachmentRef(label, path)
+    raise MedbotError(f"{where}: an attachment is a path or {{name, path}}, not {json.dumps(entry)}")
+
+
+def attachment_refs(entries: object, where: str) -> tuple[AttachmentRef, ...]:
+    if entries is None:
+        return ()
+    if not isinstance(entries, list):
+        raise MedbotError(f"{where}: attachments is a list, not {json.dumps(entries)}")
+    return tuple(attachment_ref(entry, where) for entry in cast(list[object], entries))
+
+
 def read_messages(home: Home) -> list[Message]:
     if not home.mail.exists():
         return []
     messages: list[Message] = []
-    for line in home.mail.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(home.mail.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip():
             continue
-        raw = cast(dict[str, Any], json.loads(line))
+        where = f"{home.mail} line {number}"
+        try:
+            parsed: object = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise MedbotError(f"{where}: not JSON ({error.msg})") from error
+        if not isinstance(parsed, dict):
+            raise MedbotError(f"{where}: a message is a JSON object")
+        raw = cast(dict[str, Any], parsed)
+        if not str(raw.get("id") or "").strip():
+            raise MedbotError(f"{where}: the message has no id")
         day = parse_day(str(raw.get("date", "")))
         if day is None:
             continue
@@ -172,7 +209,7 @@ def read_messages(home: Home) -> list[Message]:
                 sender=str(raw.get("from", "")).lower(),
                 subject=str(raw.get("subject", "")),
                 body=str(raw.get("body", "")),
-                attachments=tuple(cast(list[dict[str, Any]], raw.get("attachments", []))),
+                attachments=attachment_refs(raw.get("attachments"), f"{where} (message {raw['id']})"),
             )
         )
     return messages
