@@ -1,7 +1,7 @@
 # lefthook.toml — local shift-left, fast only (Harness template, 2026-11-30)
 # The ONE hook file: all hook wiring lives here; the pre-push gate's steps live in scripts/gate.py.
 # Copy to a repo root as lefthook.toml, then: lefthook install
-# Budgets: pre-commit <5s on staged files, pre-push <60s for a full run (budgets.toml).
+# Budgets: pre-commit <5s on staged files, pre-push <90s for a full run (budgets.toml).
 # No model judge, no network, no uv sync in pre-commit.
 # Semgrep rules are ONE vendored file in the repo at tools/semgrep.yml
 # (template: templates/semgrep.yml) — never a registry pull (--config p/...).

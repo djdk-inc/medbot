@@ -3,4 +3,6 @@
 # budget here has no check that reads it. Numbers change by decision, not to make a run green.
 
 [gate]
-full_seconds = 60
+# 90 s by David's decision (2026-12-13): on a 4-core cloud VM main's full gate takes 70.5 s
+# and lane C's 69-74 s; 60 s only held on the Mac.
+full_seconds = 90

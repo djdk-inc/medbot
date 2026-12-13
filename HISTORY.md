@@ -309,3 +309,6 @@ HOW TO USE THIS FILE
   shared across xdist workers through a lock in `work/acceptance/`, the same way the exam is shared), and each case
   asserts its node id passed. A mutant in `sandbox_cloud.py` still fails exactly its FR-26 case. The FR-25 and FR-26
   tests build each identical home once per session and copy it per test. The full gate is 55 s.
+- `gate.full_seconds` is 90 s, up from 60 s, by David's decision (2026-12-13). The 55 s above was measured on the Mac;
+  on a 4-core cloud VM main's own full gate takes 70.5 s and lane C's takes 69-74 s, so every cloud push and land
+  failed the budget with all other steps green.
