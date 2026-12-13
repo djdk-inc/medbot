@@ -10,7 +10,15 @@ from typing import Any, cast
 
 from medbot import attachments, ledger, readonly
 from medbot.eligibility import category_for, classify, is_refund, looks_medical
-from medbot.extract import Document, claim_status, extract, is_status_sender, named_persons, unreadable
+from medbot.extract import (
+    Document,
+    claim_status,
+    extract,
+    is_status_sender,
+    named_persons,
+    person_words,
+    unreadable,
+)
 from medbot.home import ROOT, Home, MedbotError, Profile, load_profile
 from medbot.ledger import Row
 from medbot.reconcile import anchor, reconcile
@@ -384,25 +392,29 @@ SELF_WORDS = frozenset(
 )
 
 
-def is_participant(name: str, participant: str) -> bool:
-    words = [word for word in re.findall(r"[a-z]+", name.lower()) if word not in SELF_WORDS]
+def is_participant(words: list[str], participant: str) -> bool:
     ours = set(re.findall(r"[a-z]+", participant.lower()))
-    return all(word in ours or (len(word) == 1 and any(own.startswith(word) for own in ours)) for word in words)
+    parts = [part for word in words for part in re.findall(r"[a-z]+", word) if part not in SELF_WORDS]
+    return all(part in ours or (len(part) == 1 and any(own.startswith(part) for own in ours)) for part in parts)
 
 
-def names_business(profile: Profile, name: str) -> bool:
-    key = normalize(name)
+def names_business(profile: Profile, name: str, words: list[str]) -> bool:
     names = [
         profile.administrator,
         *(alias for provider in profile.providers for alias in (provider.name, *provider.aliases)),
     ]
-    return provider_for(profile, name) is not None or any(key and key in normalize(known) for known in names)
+    parts = {part for word in words for part in re.findall(r"[a-z]+", word)}
+    return provider_for(profile, name) is not None or any(
+        parts <= set(re.findall(r"[a-z]+", known.lower())) for known in names
+    )
 
 
 def names_someone_else(profile: Profile, text: str) -> bool:
-    return any(
-        not is_participant(name, profile.person) and not names_business(profile, name) for name in named_persons(text)
-    )
+    for name in named_persons(text):
+        words = person_words(name)
+        if not is_participant(words, profile.person) and not names_business(profile, name, words):
+            return True
+    return False
 
 
 def tie(

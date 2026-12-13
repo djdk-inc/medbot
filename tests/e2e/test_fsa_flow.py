@@ -1161,3 +1161,173 @@ def test_fr6_status_mail_with_a_malformed_date_surfaces_once_and_decline_clears_
     ok(home, "run", "--today", "2026-12-12")
     assert len(ledger(home)) == rows
     decline_all_and_see_them_cleared(home, ids)
+
+
+def packaged_claims(home: Path, count: int) -> list[tuple[str, str, str]]:
+    days = [f"2026-{month:02d}-{day:02d}" for month in range(1, 9) for day in (4, 11, 18, 25)][:count]
+    amounts = [f"{101 + index * 7}.{(index * 37 + 11) % 100:02d}" for index in range(count)]
+    with (home / "charges" / "card.csv").open("a", encoding="utf-8") as handle:
+        handle.writelines(
+            f"{day},{amount},BRIGHT SMILE DENT,1111,r{index}\n"
+            for index, (day, amount) in enumerate(zip(days, amounts, strict=True))
+        )
+    write_messages(
+        home,
+        [
+            {
+                "id": f"e{index}",
+                "date": "2026-11-02",
+                "from": "eob@insurer.example.com",
+                "subject": "Your Explanation of Benefits is ready",
+                "body": f"Provider: Bright Smile Dental\nDate of service: {day}\nPatient responsibility: ${amount}\n",
+            }
+            for index, (day, amount) in enumerate(zip(days, amounts, strict=True))
+        ],
+    )
+    ok(home, "run", "--today", TODAY)
+    drafts = {
+        (f"{float(str(draft['amount'])):.2f}", str(draft["date_of_service"])): str(draft["draft_id"])
+        for draft in pending(home)
+    }
+    for draft_id in drafts.values():
+        ok(home, "approve", draft_id)
+    ok(home, "run", "--today", TODAY)
+    claims = [(drafts[(amount, day)], amount, day) for day, amount in zip(days, amounts, strict=True)]
+    assert {str(row["draft_id"]) for row in events(home, "packaged")} >= {draft_id for draft_id, _, _ in claims}
+    return claims
+
+
+WORD_LIKE_NAMES = ("May", "Will", "April", "June", "Mark", "Grace", "Rose", "Art", "Bill", "Faith", "Hope", "Dawn")
+PROVIDER_FRAGMENT_NAMES = ("Mary", "Al", "Tal", "Ima", "Den")
+SURNAMES = ("Chen", "Example", "Park", "Okafor", "Lindqvist")
+ROLE_GAPS = (", ", "; ", " - ", " (", " \u2013 ", " \u2014 ", ": ", " ", "\t")
+LABELS = ("Patient", "Patient Name", "Member name", "Dependent", "Claimant")
+LABEL_SEPARATORS = (": ", " - ", " \u2013 ")
+CLAIM_FOR = ("claim for", "claim for:", "claim filed for", "reimbursement for", "claim submitted for", "expense for")
+NO_PERSON_SERVICES = (
+    "orthodontia",
+    "acupuncture",
+    "urgent care",
+    "physical therapy",
+    "prescription glasses",
+    "copays",
+    "reimbursement",
+    "processing",
+    "eye exam",
+    "the visit",
+)
+NO_PERSON_TAILS = (
+    "\nQuestions? Contact Member Relations.",
+    "\nQuestions? Call Patient Financial Services.",
+    "\nThank you, Patient Advocate team",
+    "\nPatient Pay: see your portal",
+    "\nMember Owes: see your portal",
+    "\nMember Services is open weekdays.",
+    "\nYour Dependent Care FSA is not affected.",
+)
+OUR_NAMES = ("Alex Sample", "alex sample", "ALEX SAMPLE", "Alex", "A. Sample", "aLeX sAmPlE")
+STATUS_PHRASES = (("was reimbursed", "paid"), ("was approved", "paid"), ("has been paid", "paid"))
+
+
+def word_like_person(rng: random.Random) -> str:
+    first = rng.choice((*WORD_LIKE_NAMES, *WORD_LIKE_NAMES, *PROVIDER_FRAGMENT_NAMES))
+    return any_case(rng, rng.choice((first, f"{first} {rng.choice(SURNAMES)}")))
+
+
+def named_mail(rng: random.Random, name: str, claim: tuple[str, str, str], phrase: str, ours: bool) -> str:
+    _, amount, day = claim
+    form = rng.choice(("claim-for", "role", "label", "possessive"))
+    if form == "claim-for":
+        return f"Your {any_case(rng, rng.choice(CLAIM_FOR))} {name} of ${amount} for the visit on {day} {phrase}.\n"
+    if form == "role":
+        gap = rng.choice(ROLE_GAPS)
+        close = ")" if "(" in gap else "," if gap == ", " else ""
+        role = any_case(rng, rng.choice(("your dependent", "your spouse", "your child", "patient", "member")))
+        return f"The claim of ${amount} for {role}{gap}{name}{close} for the visit on {day} {phrase}.\n"
+    if form == "label" or ours:
+        label = any_case(rng, rng.choice(LABELS))
+        return (
+            f"{label}{rng.choice(LABEL_SEPARATORS)}{name}\nYour claim of ${amount} for the visit on {day} {phrase}.\n"
+        )
+    possessive = rng.choice(("'s", "\u2019s", "'S"))
+    return f"{name}{possessive} {any_case(rng, 'claim')} of ${amount} for the visit on {day} {phrase}.\n"
+
+
+def no_person_mail(rng: random.Random, claim: tuple[str, str, str], phrase: str) -> str:
+    _, amount, day = claim
+    if rng.choice((True, False)):
+        service = any_case(rng, rng.choice(NO_PERSON_SERVICES))
+        return f"Your claim for {service} of ${amount} for the visit on {day} {phrase}.\n"
+    return f"Your claim of ${amount} for the visit on {day} {phrase}.{rng.choice(NO_PERSON_TAILS)}\n"
+
+
+def judge_repros(claims: list[tuple[str, str, str]]) -> list[tuple[str, str | None]]:
+    a = [f"${amount}" for _, amount, _ in claims]
+    d = [day for _, _, day in claims]
+    return [
+        (f"Your claim for May Chen of {a[0]} for the visit on {d[0]} was reimbursed.", None),
+        (f"The claim of {a[0]} for your dependent Will Example (visit on {d[0]}) was approved.", None),
+        (f"Your claim for June Park of {a[0]} for the visit on {d[0]} was reimbursed.", None),
+        (f"The claim of {a[0]} for your dependent Grace Example for the visit on {d[0]} was reimbursed.", None),
+        (f"The claim of {a[0]} for your child, May, for the visit on {d[0]} was reimbursed.", None),
+        (f"Your claim for Mary of {a[0]} for the visit on {d[0]} was reimbursed.", None),
+        (f"Dependent: Al\nYour claim of {a[0]} for the visit on {d[0]} was reimbursed.", None),
+        (f"Your claim for Mary Elm of {a[0]} for the visit on {d[0]} was reimbursed.", None),
+        (f"The claim of {a[0]} for your dependent; Jordan Example for the visit on {d[0]} was reimbursed.", None),
+        (f"The claim of {a[0]} for your dependent - Jordan Example for the visit on {d[0]} was reimbursed.", None),
+        (f"The claim of {a[0]} for your dependent (Jordan Example) for the visit on {d[0]} was reimbursed.", None),
+        (f"Patient Name \u2013 Jordan Example\nYour claim of {a[0]} for the visit on {d[0]} was reimbursed.", None),
+        (f"Your claim for: Jordan Example of {a[0]} for the visit on {d[0]} was reimbursed.", None),
+        (f"Member Name - al\nYour claim of {a[0]} for the visit on {d[0]} was reimbursed.", None),
+        (f"Your claim for acupuncture of {a[1]} for the visit on {d[1]} was reimbursed.", "paid"),
+        (f"Your claim for orthodontia of {a[2]} for the visit on {d[2]} was reimbursed.", "paid"),
+        (f"Your claim of {a[3]} for the visit on {d[3]} was reimbursed.\nQuestions? Contact Member Relations.", "paid"),
+        (f"Your claim of {a[4]} for the visit on {d[4]} was reimbursed.\n{NO_PERSON_TAILS[1].strip()}", "paid"),
+        (f"Your claim submitted for processing of {a[5]} for the visit on {d[5]} was received.", "submitted"),
+        (f"Your claim for urgent care of {a[6]} for the visit on {d[6]} was reimbursed.", "paid"),
+        (f"Your claim of {a[7]} for the visit on {d[7]} was reimbursed. Patient Advocate team", "paid"),
+        (f"Your claim for Alex Sample of {a[8]} for the visit on {d[8]} was reimbursed.", "paid"),
+        (f"Patient Name - SAMPLE, ALEX\nYour claim of {a[9]} for the visit on {d[9]} was reimbursed.", "paid"),
+        (f"alex sample's claim of {a[10]} for the visit on {d[10]} was reimbursed.", "paid"),
+    ]
+
+
+RANDOMIZED_CASES = 48
+REPRO_CLAIMS = 11
+
+
+def test_fr6_status_mail_moves_a_claim_only_when_every_person_it_names_is_our_participant(tmp_path: Path) -> None:
+    rng = random.Random(6061)
+    kinds = [rng.choice(("other", "other", "none", "ours")) for _ in range(RANDOMIZED_CASES)]
+    home = build_home(tmp_path / "home")
+    claims = packaged_claims(home, REPRO_CLAIMS + sum(kind != "other" for kind in kinds))
+    cases = judge_repros(claims)
+    spare = iter(claims[REPRO_CLAIMS:])
+    for kind in kinds:
+        phrase, status = rng.choice(STATUS_PHRASES)
+        if kind == "other":
+            cases.append((named_mail(rng, word_like_person(rng), rng.choice(claims), phrase, False), None))
+        elif kind == "none":
+            cases.append((no_person_mail(rng, next(spare), phrase), status))
+        else:
+            cases.append((named_mail(rng, rng.choice(OUR_NAMES), next(spare), phrase, True), status))
+    ids = [f"r{index}" for index in range(len(cases))]
+    write_any(home, [neutral_status_mail(item, body) for item, (body, _) in zip(ids, cases, strict=True)])
+    ok(home, "run", "--today", "2026-12-12")
+    by_amount = {f"${amount}": draft_id for draft_id, amount, _ in claims}
+    reason = "status mail names someone other than the profile's participant"
+    seen: dict[str, tuple[list[tuple[str, str]], str | None]] = {}
+    wanted: dict[str, tuple[list[tuple[str, str]], str | None]] = {}
+    flagged = flagged_status_reasons(home)
+    for item, (body, status) in zip(ids, cases, strict=True):
+        seen[item] = (moves_of(home, item), flagged.get(item))
+        if status is None:
+            wanted[item] = ([], reason)
+        else:
+            amount = next(token for token in by_amount if token in body)
+            wanted[item] = ([(status, by_amount[amount])], None)
+    wrong = {item: (cases[ids.index(item)][0], seen[item], wanted[item]) for item in ids if seen[item] != wanted[item]}
+    assert wrong == {}
+    decline_all_and_see_them_cleared(
+        home, [item for item, (_, status) in zip(ids, cases, strict=True) if status is None]
+    )
