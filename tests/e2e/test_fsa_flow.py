@@ -442,3 +442,69 @@ def test_fr6_a_status_mail_needs_you_line_clears_when_the_user_declines_it(tmp_p
     refused = medbot(home, "decline", "s9")
     assert refused.returncode != 0
     assert "no charge, draft or status mail named s9" in refused.stderr
+
+
+def flagged_status_reasons(home: Path) -> dict[str, str]:
+    return {str(row["message_id"]): str(row["reason"]) for row in events(home, "needs_user") if "message_id" in row}
+
+
+def decline_all_and_see_them_cleared(home: Path, message_ids: list[str]) -> None:
+    report = (home / "reports" / "latest.md").read_text(encoding="utf-8")
+    for message_id in message_ids:
+        assert f"needs you: status mail {message_id} " in report
+        assert ok(home, "decline", message_id) == f"declined {message_id}\n"
+    ok(home, "run", "--today", "2026-12-12")
+    assert "needs you: status mail" not in (home / "reports" / "latest.md").read_text(encoding="utf-8")
+
+
+def test_fr6_status_mail_naming_two_claim_amounts_or_two_dates_moves_no_claim_and_decline_clears_it(
+    tmp_path: Path,
+) -> None:
+    home = build_home(tmp_path / "home")
+    two_packaged_claims(home, "120.00")
+    write_messages(
+        home,
+        [
+            status_mail("s1", "Claims of $180.00 and $120.00 were approved.\n"),
+            status_mail("s2", "We reimbursed $120.00 and $180.00 to your account.\n"),
+            status_mail(
+                "s3",
+                "We approved your claims of USD 120.00 and USD 120.00 for the visits on 10/20/2026 "
+                "and September 2, 2026. Payment will follow.\n",
+            ),
+        ],
+    )
+    ok(home, "run", "--today", "2026-12-12")
+    assert events(home, "paid") == []
+    assert flagged_status_reasons(home) == {
+        "s1": "status mail names 2 claim amounts",
+        "s2": "status mail names 2 claim amounts",
+        "s3": "status mail names 2 dates of service",
+    }
+    decline_all_and_see_them_cleared(home, ["s1", "s2", "s3"])
+
+
+def test_fr6_status_sender_mail_that_changes_no_claim_surfaces_once_and_decline_clears_it(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    two_packaged_claims(home, "120.00")
+    notice = {"date": "2026-12-12", "from": "claims@fsa.example.com", "subject": "Account notice"}
+    write_messages(
+        home,
+        [
+            {**notice, "id": "n1", "body": "Your claim was processed. Log in to see details.\n"},
+            {**notice, "id": "n2", "body": "Your remaining balance is $180.00. Available funds may change.\n"},
+            status_mail("n3", "Your claim has been reimbursed. Your remaining balance is $120.00.\n"),
+        ],
+    )
+    ok(home, "run", "--today", "2026-12-12")
+    assert events(home, "paid") == []
+    reasons = flagged_status_reasons(home)
+    assert reasons == {
+        "n1": "status mail names no claim status",
+        "n2": "status mail names no claim status",
+        "n3": "status mail names no amount or date of service; 2 claims open",
+    }
+    rows = len(ledger(home))
+    ok(home, "run", "--today", "2026-12-12")
+    assert len(ledger(home)) == rows
+    decline_all_and_see_them_cleared(home, ["n1", "n2", "n3"])

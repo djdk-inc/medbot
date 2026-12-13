@@ -104,13 +104,14 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
    documents the charge again from the mail as it is now.
 7. **Watch.** Status mail from the administrator's senders moves a packaged or filed FSA claim to submitted (claim received), paid
    (approved or reimbursed, with the amount), denied, or needs-info. The claim is matched on amount and date of service,
-   and the mail moves a claim only when it names at least one of them and ties to exactly one open claim. Both are read
-   from labeled lines or from prose: an amount (`$192.20`, `USD 392.49`) next to a claim word (claim, reimbursed, paid,
-   payment, approved, amount), never one next to balance, remaining, available, deductible or limit; a date of service
-   (`05/17/2026`, `2026-05-17`, `May 17, 2026`, `17 May 2026`) next to service, visit or appointment. A claim ties when
-   its amount is among the amounts named and its date among the dates named. Mail that ties to none or several, or names
-   neither, changes no claim and is needs-user (`needs you: status mail <id>` in the report) until the user runs
-   `medbot decline <id>`.
+   and the mail moves a claim only when it names at least one of them, names at most one amount and one date of
+   service, and ties to exactly one open claim. Both are read from labeled lines or from prose: every amount (`$192.20`,
+   `USD 392.49`) except one next to balance, remaining, available, deductible or limit; a date of service
+   (`05/17/2026`, `2026-05-17`, `May 17, 2026`, `17 May 2026`, or a list of them, `on 03/13/2026 and May 2, 2026`) next
+   to service, visit or appointment. A claim ties when its amount is the amount named and its date the date named. Every
+   other mail from a status sender changes no claim and is needs-user once (`needs you: status mail <id>` in the
+   report) until the user runs `medbot decline <id>`: mail that ties to none or several claims, names two or more
+   amounts or dates of service, names neither, or names no status word.
 8. **Report.** `reports/latest.md` starts with the Metric line, then one line per open item.
 
 - **`medbot submit <draft> [--recorded DIR]`** files a packaged claim through the adapter for its kind: one for the FSA
@@ -655,6 +656,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr6_status_mail_in_prose_naming_the_amount_and_date_moves_its_one_claim`
   - `tests/e2e/test_fsa_flow.py::test_fr6_prose_status_mail_where_two_claims_share_an_amount_never_moves_the_wrong_one`
   - `tests/e2e/test_fsa_flow.py::test_fr6_a_status_mail_needs_you_line_clears_when_the_user_declines_it`
+  - `tests/e2e/test_fsa_flow.py::test_fr6_status_mail_naming_two_claim_amounts_or_two_dates_moves_no_claim_and_decline_clears_it`
+  - `tests/e2e/test_fsa_flow.py::test_fr6_status_sender_mail_that_changes_no_claim_surfaces_once_and_decline_clears_it`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-6: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`

@@ -25,13 +25,11 @@ BILLED_AMOUNT = re.compile(r"amount\s*billed\s*:\s*" + AMOUNT, re.IGNORECASE)
 NOT_BILLED = re.compile(r"provider\s*billed\s*insurance\s*:\s*no\b", re.IGNORECASE)
 EOB_TITLE = re.compile(r"explanation\s*of\s*benefits", re.IGNORECASE)
 MONEY = r"(?:\$|USD)\s*([0-9][0-9,]*\.[0-9]{2})"
-CLAIM_WORD = r"\b(?:claim|reimburs\w*|paid|payment|approved|amount|deposit\w*|issued)\b"
-PROSE_AMOUNT = re.compile(CLAIM_WORD + r"([^.\n$]{0,60}?)" + MONEY, re.IGNORECASE)
-AMOUNT_THEN_CLAIM_WORD = re.compile(
-    MONEY + r"\s+(?:has\s+been|have\s+been|was|were|is|will\s+be)\s+(?:paid|approved|reimbursed|deposited|issued)",
-    re.IGNORECASE,
-)
+MONEY_MENTION = re.compile(MONEY, re.IGNORECASE)
+SENTENCE_END = re.compile(r"[.!?;\n](?:\s|$)")
+LEAD_CHARS = 60
 NOT_CLAIM_AMOUNT = re.compile(r"balance|remaining|available|deductible|limit|maximum|owe", re.IGNORECASE)
+NOT_CLAIM_TRAIL = re.compile(r"\s*(?:is\s+|are\s+)?(?:remaining|remains|left|available|balance)\b", re.IGNORECASE)
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 MONTH = r"\b(" + "|".join(MONTHS) + r")[a-z]*\.?"
 DAY_FORMS: tuple[tuple[str, tuple[Literal["y", "m", "d", "month"], ...]], ...] = (
@@ -42,13 +40,15 @@ DAY_FORMS: tuple[tuple[str, tuple[Literal["y", "m", "d", "month"], ...]], ...] =
 )
 SERVICE_WORD = (
     r"\b(?:date\s*of\s*service|service\s*date|dos|services?(?:\s+(?:rendered|provided|received|performed))?"
-    r"|visit|appointment)"
+    r"|visits?|appointments?)"
 )
 SERVICE_LEAD = SERVICE_WORD + r"[\s:]*(?:on|of|dated|was|from)?[\s:]*"
 SERVICE_DAYS = tuple((re.compile(SERVICE_LEAD + form, re.IGNORECASE), order) for form, order in DAY_FORMS) + tuple(
     (re.compile(r"\b" + form + r"\s+(?:visit|appointment|services?)\b", re.IGNORECASE), order)
     for form, order in DAY_FORMS
 )
+DAY_JOINER = r"\s*(?:,\s*(?:and\s+|or\s+)?|and\s+|or\s+|&\s*)"
+JOINED_DAYS = tuple((re.compile(DAY_JOINER + form, re.IGNORECASE), order) for form, order in DAY_FORMS)
 
 
 @dataclass(frozen=True)
@@ -142,13 +142,26 @@ def service_day(text: str) -> date | None:
     return parse_day(found) if found else None
 
 
+def lead_of(text: str) -> str:
+    ends = list(SENTENCE_END.finditer(text))
+    return (text[ends[-1].end() :] if ends else text)[-LEAD_CHARS:]
+
+
+def prose_amounts(text: str) -> list[str]:
+    found: list[str] = []
+    previous = 0
+    for mention in MONEY_MENTION.finditer(text):
+        lead = lead_of(text[previous : mention.start()])
+        previous = mention.end()
+        if NOT_CLAIM_AMOUNT.search(lead) or NOT_CLAIM_TRAIL.match(text, mention.end()):
+            continue
+        found.append(mention.group(1))
+    return found
+
+
 def status_amounts(text: str) -> frozenset[int]:
     labelled = [found.group(1) for found in STATUS_AMOUNT.finditer(text)]
-    after_word = [
-        found.group(2) for found in PROSE_AMOUNT.finditer(text) if not NOT_CLAIM_AMOUNT.search(found.group(1))
-    ]
-    before_word = [found.group(1) for found in AMOUNT_THEN_CLAIM_WORD.finditer(text)]
-    return frozenset(cents(amount) for amount in (*labelled, *after_word, *before_word))
+    return frozenset(cents(amount) for amount in (*labelled, *prose_amounts(text)))
 
 
 def written_day(parts: tuple[str, ...], order: tuple[Literal["y", "m", "d", "month"], ...]) -> date | None:
@@ -160,8 +173,21 @@ def written_day(parts: tuple[str, ...], order: tuple[Literal["y", "m", "d", "mon
         return None
 
 
+def joined_days(text: str, position: int) -> list[date | None]:
+    for pattern, order in JOINED_DAYS:
+        found = pattern.match(text, position)
+        if found is not None:
+            return [written_day(found.groups(), order), *joined_days(text, found.end())]
+    return []
+
+
 def status_service_days(text: str) -> frozenset[date]:
-    days = (written_day(found.groups(), order) for pattern, order in SERVICE_DAYS for found in pattern.finditer(text))
+    days = [
+        day
+        for pattern, order in SERVICE_DAYS
+        for found in pattern.finditer(text)
+        for day in (written_day(found.groups(), order), *joined_days(text, found.end()))
+    ]
     return frozenset(day for day in days if day is not None)
 
 
