@@ -72,13 +72,6 @@ def check_ledger(rows: list[Row]) -> list[Violation]:
     ]
 
 
-def document_text(path: Path) -> str | None:
-    try:
-        return path.read_text(encoding="utf-8")
-    except (OSError, ValueError):
-        return None
-
-
 def package_problem(folder: Path, draft: Row | None) -> str | None:
     if draft is None:
         return "no approved draft with its hash to compare the package against"
