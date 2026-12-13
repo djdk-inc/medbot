@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, replace
@@ -9,7 +10,7 @@ from typing import Any, cast
 
 from medbot import attachments, ledger, readonly
 from medbot.eligibility import category_for, classify, is_refund, looks_medical
-from medbot.extract import Document, claim_status, extract, unreadable
+from medbot.extract import Document, claim_status, extract, named_persons, unreadable
 from medbot.home import ROOT, Home, MedbotError, Profile, load_profile
 from medbot.ledger import Row
 from medbot.reconcile import anchor, reconcile
@@ -266,6 +267,14 @@ def judged_draft(home: Home, state: Row) -> Row | None:
     return draft if ledger.digest(draft_body(draft)) == state["draft_hash"] else None
 
 
+def approved_draft(home: Home, approved: Row | None, state: Row) -> Row | None:
+    found: object = (approved or {}).get("draft")
+    body = cast(Row, found) if isinstance(found, dict) else None
+    if body is not None and ledger.digest(body) == state.get("draft_hash"):
+        return {"draft_id": state["draft_id"], "draft_hash": state["draft_hash"], **body}
+    return judged_draft(home, state)
+
+
 def stale_requests(context: Context, rows: list[Row]) -> dict[str, list[str]]:
     return {
         str(state["draft_hash"]): ledger.charge_ids(state)
@@ -362,7 +371,37 @@ def claims_word(count: int) -> str:
     return "1 claim" if count == 1 else f"{count} claims"
 
 
-def tie(context: Context, doc: Document, drafts: dict[str, Row], states: dict[str, Row]) -> tuple[str | None, str]:
+SELF_WORDS = frozenset(
+    {"self", "you", "yourself", "employee", "subscriber", "participant", "member", "account", "holder"}
+)
+
+
+def is_participant(name: str, participant: str) -> bool:
+    words = [word for word in re.findall(r"[a-z]+", name.lower()) if word not in SELF_WORDS]
+    ours = set(re.findall(r"[a-z]+", participant.lower()))
+    return all(word in ours or (len(word) == 1 and any(own.startswith(word) for own in ours)) for word in words)
+
+
+def names_business(profile: Profile, name: str) -> bool:
+    key = normalize(name)
+    names = [
+        profile.administrator,
+        *(alias for provider in profile.providers for alias in (provider.name, *provider.aliases)),
+    ]
+    return provider_for(profile, name) is not None or any(key and key in normalize(known) for known in names)
+
+
+def names_someone_else(profile: Profile, text: str) -> bool:
+    return any(
+        not is_participant(name, profile.person) and not names_business(profile, name) for name in named_persons(text)
+    )
+
+
+def tie(
+    context: Context, doc: Document, drafts: dict[str, Row], states: dict[str, Row], approved: dict[str, Row]
+) -> tuple[str | None, str]:
+    if names_someone_else(context.profile, f"{doc.subject}\n{doc.text}"):
+        return None, "status mail names someone other than the profile's participant"
     if doc.status is None:
         return None, "status mail names no claim status"
     if len(doc.amounts) > 1:
@@ -371,21 +410,25 @@ def tie(context: Context, doc: Document, drafts: dict[str, Row], states: dict[st
         return None, f"status mail names {len(doc.service_days)} dates of service"
     open_count = 0
     matched: list[str] = []
+    unsure: list[str] = []
     for draft_id, state in states.items():
         if state.get("event") not in {"packaged", "filed", "submitted", "needs_info"}:
             continue
-        draft = drafts[draft_id]
-        if ledger.claim_kind(draft) != "fsa":
+        if ledger.claim_kind(drafts[draft_id]) != "fsa":
             continue
         open_count += 1
-        if doc.amounts and draft.get("amount_cents") not in doc.amounts:
+        claim = approved_draft(context.home, approved.get(str(state.get("draft_hash"))), state)
+        amount = (claim or drafts[draft_id]).get("amount_cents")
+        if doc.amounts and amount not in doc.amounts:
             continue
-        served = str((approval_file(context.home, draft_id) or {}).get("date_of_service"))
-        if doc.service_days and served not in {str(day) for day in doc.service_days}:
-            continue
-        matched.append(draft_id)
+        if claim is None:
+            unsure.append(draft_id)
+        elif not doc.service_days or str(claim.get("date_of_service")) in {str(day) for day in doc.service_days}:
+            matched.append(draft_id)
     if not doc.amounts and not doc.service_days:
         return None, f"status mail names no amount or date of service; {claims_word(open_count)} open"
+    if unsure:
+        return None, f"status mail may tie to {claims_word(len(unsure))} with no approved content on the ledger"
     if len(matched) == 1:
         return matched[0], ""
     if not matched:
@@ -407,6 +450,7 @@ def whole_mail(docs: list[Document]) -> Document:
 def watch(context: Context, rows: list[Row]) -> list[Row]:
     consumed = {str(row["message_id"]) for row in rows if "message_id" in row}
     drafts = {str(row["draft_id"]): row for row in rows if row.get("event") == "drafted"}
+    approved = {str(row["draft_hash"]): row for row in rows if row.get("event") == "approved"}
     states = ledger.draft_status(rows)
     by_message: dict[str, list[Document]] = {}
     for doc in context.documents:
@@ -415,7 +459,7 @@ def watch(context: Context, rows: list[Row]) -> list[Row]:
     new: list[Row] = []
     for message_id, docs in by_message.items():
         doc = whole_mail(docs)
-        draft_id, reason = tie(context, doc, drafts, states)
+        draft_id, reason = tie(context, doc, drafts, states, approved)
         if draft_id is None:
             flag: Row = {"event": "needs_user", "message_id": message_id, "reason": reason, "status": doc.status}
             new.append({**flag, "day": str(doc.received), "subject": doc.subject})

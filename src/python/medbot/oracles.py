@@ -2,11 +2,10 @@ import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
 from medbot.home import Home
-from medbot.ledger import Row, charge_ids, claim_kind, digest
-from medbot.pipeline import claim_for, judged_draft
+from medbot.ledger import Row, charge_ids, claim_kind
+from medbot.pipeline import approved_draft, claim_for
 
 CLAIM_EVENTS = frozenset({"submitted", "filed", "paid"})
 
@@ -72,14 +71,6 @@ def check_ledger(rows: list[Row]) -> list[Violation]:
         *no_redraft(rows),
         *no_fsa_card_draft(rows),
     ]
-
-
-def approved_draft(home: Home, approved: Row | None, packaged: Row) -> Row | None:
-    found: object = (approved or {}).get("draft")
-    body = cast(Row, found) if isinstance(found, dict) else None
-    if body is not None and digest(body) == packaged.get("draft_hash"):
-        return {"draft_id": packaged["draft_id"], "draft_hash": packaged["draft_hash"], **body}
-    return judged_draft(home, packaged)
 
 
 def package_problem(folder: Path, draft: Row | None) -> str | None:

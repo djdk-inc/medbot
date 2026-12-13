@@ -737,3 +737,76 @@ def test_fr6_a_labelled_claim_status_line_is_read(tmp_path: Path, case: str) -> 
     assert moves_of(home, "s1") == [(expected, draft_on(home, "2026-10-20", draft_ids))]
     if expected == "paid":
         assert events(home, "paid")[0]["amount_cents"] == 12000
+
+
+def approved_draft_on(home: Path, day: str) -> str:
+    found = [
+        str(row["draft_id"])
+        for row in events(home, "approved")
+        if cast(dict[str, object], row["draft"])["date_of_service"] == day
+    ]
+    assert len(found) == 1, found
+    return found[0]
+
+
+def test_fr6_hand_edited_approval_files_never_change_which_claim_a_status_mail_moves(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    two_packaged_claims(home, "180.00")
+    claim_a = approved_draft_on(home, "2026-09-02")
+    claim_b = approved_draft_on(home, "2026-10-20")
+    for draft_id, day in ((claim_a, "2026-10-20"), (claim_b, "2026-01-05")):
+        path = home / "approvals" / f"{draft_id}.json"
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        path.write_text(json.dumps({**saved, "date_of_service": day}), encoding="utf-8")
+    write_any(home, [neutral_status_mail("s1", "Your claim of $180.00 for the visit on 10/20/2026 was reimbursed.\n")])
+    ok(home, "run", "--today", "2026-12-12")
+    assert moves_of(home, "s1") == [("paid", claim_b)]
+    assert flagged_status_reasons(home) == {}
+    write_any(home, [neutral_status_mail("s2", "Your claim of $180.00 for the visit on 01/05/2026 was denied.\n")])
+    ok(home, "run", "--today", "2026-12-12")
+    assert moves_of(home, "s2") == []
+    assert flagged_status_reasons(home) == {"s2": "status mail ties to no open claim"}
+
+
+ANOTHER_PERSON = {
+    "N9b-dependent-amount-only": "Your dependent Jordan Example's claim of $120.00 was reimbursed.\n",
+    "claim-for-another": "Claim for Jordan Example: $120.00 for the visit on 10/20/2026 was reimbursed.\n",
+    "patient-label": "Patient: Jordan Example\nClaim status: Paid\nAmount: $120.00\nDate of service: 10/20/2026\n",
+    "member-name-label-in-pdf": "Your claim was processed. Details attached.\n",
+    "possessive": "Jordan Example's claim of $120.00 for the visit on 10/20/2026 has been paid.\n",
+    "spouse-first-name": "The claim for your spouse Jordan, $120.00 for the visit on 10/20/2026, was approved.\n",
+}
+ANOTHER_PERSON_PDF = ["Member name: Jordan Example", "Claim status: Paid", "Amount: $120.00"]
+
+
+@pytest.mark.parametrize("case", list(ANOTHER_PERSON))
+def test_fr6_status_mail_about_another_persons_claim_moves_no_claim_and_needs_you(tmp_path: Path, case: str) -> None:
+    home = build_home(tmp_path / "home")
+    two_packaged_claims(home, "120.00")
+    message = neutral_status_mail("s1", ANOTHER_PERSON[case])
+    write_any(home, [with_pdfs(home, message, [ANOTHER_PERSON_PDF]) if "pdf" in case else message])
+    ok(home, "run", "--today", "2026-12-12")
+    assert moves_of(home, "s1") == []
+    assert flagged_status_reasons(home) == {"s1": "status mail names someone other than the profile's participant"}
+    decline_all_and_see_them_cleared(home, ["s1"])
+
+
+OUR_PARTICIPANT = {
+    "patient-label": "Patient: Alex Sample\nClaim status: Paid\nAmount: $120.00\nDate of service: 10/20/2026\n",
+    "last-first-label": "Member name: SAMPLE, ALEX\nClaim status: Paid\nAmount: $120.00\nDate of service: 10/20/2026\n",
+    "possessive": "Alex Sample's claim of $120.00 for the visit on 10/20/2026 has been paid.\n",
+    "first-name": "The claim for Alex, $120.00 for the visit on 10/20/2026, was reimbursed.\n",
+    "provider-not-a-person": "Your claim for Bright Smile Dental of $120.00 for the visit on 10/20/2026 was paid.\n",
+    "month-not-a-person": "Your claim for October 20, 2026 services of $120.00 was reimbursed.\n",
+    "member-services": "Your claim of $120.00 for the visit on 10/20/2026 was reimbursed. Call Member Services.\n",
+}
+
+
+@pytest.mark.parametrize("case", list(OUR_PARTICIPANT))
+def test_fr6_status_mail_naming_our_participant_or_no_person_still_moves_its_claim(tmp_path: Path, case: str) -> None:
+    home = build_home(tmp_path / "home")
+    draft_ids = two_packaged_claims(home, "120.00")
+    write_any(home, [neutral_status_mail("s1", OUR_PARTICIPANT[case])])
+    ok(home, "run", "--today", "2026-12-12")
+    assert moves_of(home, "s1") == [("paid", draft_on(home, "2026-10-20", draft_ids))]
+    assert flagged_status_reasons(home) == {}
