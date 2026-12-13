@@ -338,6 +338,10 @@ def claim_for(draft_id: str, draft: Row) -> Row:
     }
 
 
+def claim_text(claim: Row) -> str:
+    return json.dumps(claim, indent=2) + "\n"
+
+
 def package(context: Context, rows: list[Row]) -> list[Row]:
     approved = {str(row["draft_hash"]) for row in rows if row.get("event") == "approved"}
     passed = {str(row["draft_hash"]) for row in rows if row.get("event") == "judge_pass"}
@@ -360,7 +364,7 @@ def package(context: Context, rows: list[Row]) -> list[Row]:
             doc = next(d for d in context.documents if d.sha256 == attachment["sha256"])
             (folder / str(attachment["name"])).write_text(doc.text, encoding="utf-8")
         claim = claim_for(draft_id, draft)
-        (folder / "claim.json").write_text(json.dumps(claim, indent=2) + "\n", encoding="utf-8")
+        (folder / "claim.json").write_text(claim_text(claim), encoding="utf-8")
         head = {"draft_id": draft_id, "draft_hash": draft_hash, "charge_ids": row["charge_ids"]}
         head["claim_kind"] = draft.get("claim_kind", "fsa")
         new.append({**head, "event": "packaged", "outbox": str(folder)})

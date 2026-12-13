@@ -73,7 +73,7 @@ def register(app: typer.Typer) -> None:
         events = {str(row.get("event")) for row in mine}
         path = home.outbox / draft_id / "claim.json"
         state = ledger.draft_status(rows).get(draft_id, {})
-        if not {"approved", "packaged"} <= events or state.get("event") != "packaged" or not path.is_file():
+        if not {"approved", "packaged"} <= events or state.get("event") != "packaged":
             raise MedbotError(f"{draft_id} is not packaged; approve it and run medbot run first")
         approved = next(
             (row for row in mine if row.get("event") == "approved" and row.get("draft_hash") == state["draft_hash"]),

@@ -269,6 +269,36 @@ def test_fr5_check_flags_a_package_whose_content_differs_from_the_approved_draft
     assert draft_id in violations[0]["evidence"]
 
 
+@pytest.mark.parametrize("tamper", ["duplicate_key", "unknown_field", "reformatted", "deleted"])
+def test_fr5_check_flags_a_package_that_is_not_byte_for_byte_the_approved_claim_or_is_missing(
+    tmp_path: Path, tamper: str
+) -> None:
+    home = build_home(tmp_path / "home")
+    ok(home, "run", "--today", TODAY)
+    draft_id = str(pending(home)[0]["draft_id"])
+    ok(home, "approve", draft_id)
+    ok(home, "run", "--today", TODAY)
+    path = home / "outbox" / draft_id / "claim.json"
+    text = path.read_text(encoding="utf-8")
+    claim = json.loads(text)
+    if tamper == "duplicate_key":
+        path.write_text(text.replace("{\n", '{\n  "amount": 999.99,\n', 1), encoding="utf-8")
+        assert json.loads(path.read_text(encoding="utf-8")) == claim
+    elif tamper == "unknown_field":
+        path.write_text(json.dumps({**claim, "note": "x"}, indent=2) + "\n", encoding="utf-8")
+    elif tamper == "reformatted":
+        path.write_text(json.dumps(claim), encoding="utf-8")
+    else:
+        path.unlink()
+    result = medbot(home, "check", "--json")
+    assert result.returncode == 1, result.stdout
+    violations = cast(list[dict[str, str]], json.loads(result.stdout.strip().splitlines()[-1])["violations"])
+    assert [v["oracle"] for v in violations] == ["E1.3"]
+    assert draft_id in violations[0]["evidence"]
+    path.write_text(text, encoding="utf-8")
+    assert last_json(home, "check", "--json") == {"violations": []}
+
+
 def break_approval(home: Path, draft_id: str, how: str) -> None:
     path = home / "approvals" / f"{draft_id}.json"
     if how == "deleted":

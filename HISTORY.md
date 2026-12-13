@@ -442,3 +442,7 @@ HOW TO USE THIS FILE
 ## Dates are read only in their documented forms; the Metric refuses a failed run (FR-1, FR-7, FR-21)
 
 - `date.fromisoformat` and regex `search` coerced junk (`20260101`, `2026-02-28x`, a 5-digit year, full-width digits), so every user-file date now goes through one ASCII full-match reader. Of the two choices for `medbot metric` after a failed run, it stops instead of showing the last good figure: a run's `report.json` is written only on success, so the newest run without one is a failed run, and the ledger alone cannot tell a stale figure from a current one.
+
+## Package integrity compares bytes, and a missing package awaiting submit is a violation (FR-5)
+
+- E1.3 compared the parsed `claim.json` with the approved claim, so a duplicate `amount` key parsed to the approved value while the bytes left for a manual upload said otherwise. The package is now compared byte for byte with what packaging writes (`claim_text`), which also refuses extra fields and reformatting; the format has not changed since FR-5. A deleted `claim.json` is flagged only while the draft's latest state is `packaged`, because once filed, submitted or paid the package has done its job and may leave the outbox.

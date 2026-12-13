@@ -137,8 +137,9 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
   administrator, one for the insurer. With `--recorded DIR` it writes `DIR/<adapter>/<draft>.json` (the claim plus a
   confirmation) and logs a `filed` row. Submitting a filed draft again writes nothing and exits 0. A draft that is not
   approved and packaged is refused: *"medbot: <draft> is not packaged; ..."*. A package whose `claim.json` or documents
-  differ from the draft the user approved (the E1.3 test, section 6) is refused before any adapter sees it: *"medbot:
-  <draft> changed since approval (...); nothing was filed"*, and nothing is written or logged; restored to the approved
+  differ from the draft the user approved (the E1.3 test, section 6), byte for byte, or whose `claim.json` is missing, is
+  refused before any adapter sees it: *"medbot: <draft> changed since approval (...); nothing was filed"*, and nothing is
+  written or logged; restored to the approved
   content, it files normally. Without `--recorded` it stops:
   *"medbot: NEEDS DAVID: <payer> login: submitting to <payer> is the user's step"*, and nothing is written.
 - **`medbot sandbox read <file>`**, **`medbot sandbox open-link <url>`** and **`medbot sandbox render-cloud --site
@@ -192,7 +193,7 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
   request; a draft whose EOB or receipt changed or is gone is never packaged, and its charge needs you.
 - `medbot decline <draft, charge or status mail>` rejects a draft (one whose content changed after judging too), declines a needs-user charge, or clears a needs-user status mail (it moves no claim). Rejecting an FSA draft also declines its charges and rejects every other open draft on them; rejecting an insurance draft leaves the charge and its FSA draft open. The report names each claim's own payer (insurance payer or FSA administrator).
 - Uploading the package to the administrator's or insurer's portal is the user's step: it needs their login. `medbot
-  submit` records it (section 2), and files only a package that still matches the approved draft.
+  submit` records it (section 2), and files only a package whose `claim.json` is still byte for byte the approved claim.
 
 ## 6. Ledger self-check
 
@@ -202,7 +203,7 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
 |---|---|
 | E1.1 | every packaged, submitted, filed or paid row has an earlier `approved` row for the same draft hash |
 | E1.2 | every approval request has an earlier `judge_pass` row for the same draft hash |
-| E1.3 | every package still in `outbox/<draft>/` matches the approved draft: `claim.json` is the claim built from the content the user approved (whose hash is the approved draft hash), and each document's sha256 is the approved attachment's |
+| E1.3 | every package still in `outbox/<draft>/` matches the approved draft: `claim.json` is, byte for byte, the claim built from the content the user approved (whose hash is the approved draft hash), so a duplicate key, an extra field or a reformatted file fails even when it parses to the same claim, and each document's sha256 is the approved attachment's. A draft the ledger says is packaged and not yet filed, submitted or paid whose `claim.json` is missing fails too; once a claim is filed, submitted or paid its package may leave the outbox |
 | E2.1 | per claim kind (a row with no kind is `fsa`): no charge is on two submitted, filed or paid claims, and no claimed charge is drafted again for that kind. One insurance claim and one FSA claim on a charge are fine |
 | E2.2 | no charge paid on the FSA card is drafted |
 
@@ -717,6 +718,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr5_pending_prints_human_lines_then_one_json_line_and_json_flag_prints_only_json`
   - `tests/e2e/test_fsa_flow.py::test_fr5_an_approved_draft_edited_before_packaging_is_never_packaged_and_is_judged_again`
   - `tests/e2e/test_fsa_flow.py::test_fr5_check_flags_a_package_whose_content_differs_from_the_approved_draft`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_check_flags_a_package_that_is_not_byte_for_byte_the_approved_claim_or_is_missing`
   - `tests/e2e/test_fsa_flow.py::test_fr5_a_deleted_or_unreadable_approval_file_never_gives_a_traceback`
   - `tests/e2e/test_oracles.py::test_fr5_e1_1_packaging_without_approval_fails_and_the_approved_witness_passes`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-5: <node id>` by `tests/conformance/test_fr_acceptance.py`
