@@ -24,6 +24,7 @@ DRAFT_EVENTS = frozenset(
         "denied",
         "needs_info",
         "filed",
+        "source_changed",
     }
 )
 CLAIMED = frozenset({"submitted", "filed", "paid"})

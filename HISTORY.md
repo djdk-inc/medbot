@@ -383,3 +383,11 @@ HOW TO USE THIS FILE
 ## Hand-added attachment entries (FR-24)
 
 - An attachment path falls back from `mail/` to the data home because hand-added mail names files from the home, but never into `secrets/`, so a mail entry cannot feed a token to the sandbox. A missing file whose mail names no charge's provider stops `run` instead of warning: it would otherwise be invisible, and the entry stays wrong until the user fixes it.
+
+## A draft whose EOB or receipt changed after judging is never packaged (FR-5)
+
+- The judge graded the document's exact text (its sha256), so a later edit or delete in mail voids the grade: the run
+  writes a `source_changed` draft row and makes the charge needs-user rather than packaging stale text or stopping, and
+  `approve` re-reads only that draft's own documents to refuse it at once. The next run re-documents the charge from
+  mail as it is now; a mail restored byte for byte gives the same draft hash, which is never redrafted, so the user
+  declines the charge instead.
