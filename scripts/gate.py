@@ -4,6 +4,7 @@ import subprocess
 import sys
 import time
 import tomllib
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,6 +36,9 @@ MIRROR = (
     "command -v mirror >/dev/null || { echo 'mirror not installed: uv tool install --force "
     "git+https://github.com/djdk-inc/development'; exit 1; }; exec mirror check .",
 )
+TESTS_REPORT = "work/gate/tests-report.json"
+CONFORMANCE_REPORT = "work/gate/conformance-report.json"
+ACCEPTANCE = "tests/conformance/test_fr_acceptance.py::test_fr_acceptance_node_passes"
 STEP_ENV = {
     "SEMGREP_SETTINGS_FILE": "work/semgrep/settings.yml",
     "SEMGREP_LOG_FILE": "work/semgrep/semgrep.log",
@@ -46,6 +50,7 @@ STEP_ENV = {
 class Step:
     name: str
     cmd: tuple[str, ...]
+    env: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -121,10 +126,15 @@ def test_files(root: Path) -> list[str]:
     )
 
 
-def suite(files: list[str]) -> tuple[tuple[Step, ...], tuple[Step, ...]]:
+def reporting(report: str | None) -> tuple[tuple[str, str], ...]:
+    return (("MEDBOT_TEST_REPORT", report),) if report else ()
+
+
+def suite(files: list[str], report: str | None = None) -> tuple[tuple[Step, ...], tuple[Step, ...]]:
     parallel = [f for f in files if not BUDGET.search(f)]
     serial = [f for f in files if BUDGET.search(f)]
-    steps = (Step("tests", (*PYTEST, "-n", "auto", "--dist", "loadfile", *parallel)),) if parallel else ()
+    tests = Step("tests", (*PYTEST, "-n", "auto", "--dist", "worksteal", *parallel), reporting(report))
+    steps = (tests,) if parallel else ()
     after = (Step("budget-tests", (*PYTEST, *serial)),) if serial else ()
     return steps, after
 
@@ -164,13 +174,16 @@ def plan_for(changed: tuple[str, ...] | None, full: bool, root: Path = ROOT) -> 
 
 
 def full_plan(changed: tuple[str, ...]) -> Plan:
-    tested, after = suite(test_files(ROOT))
+    tested, after = suite(test_files(ROOT), TESTS_REPORT)
+    reports = [*([TESTS_REPORT] if tested else []), CONFORMANCE_REPORT]
+    conformance = (*PYTEST, "-n", "auto", "--deselect", f"{ACCEPTANCE}[", "tests/conformance")
+    acceptance = Step("acceptance", (*PYTEST, ACCEPTANCE), (("MEDBOT_ACCEPTANCE_REPORTS", os.pathsep.join(reports)),))
     steps = (
         Step("check", (*UV, "python", "scripts/check.py")),
         lint([]),
         Step("pyright", (*UV, "pyright")),
         Step("ast-grep", (*UV, "ast-grep", "scan")),
-        Step("conformance", (*PYTEST, "-n", "auto", "tests/conformance")),
+        Step("conformance", conformance, reporting(CONFORMANCE_REPORT)),
         *tested,
         Step("evals", (*UV, "python", "evals/run.py")),
         Step("lock", ("uv", "lock", "--check")),
@@ -180,7 +193,12 @@ def full_plan(changed: tuple[str, ...]) -> Plan:
         Step("audit", (*UV, "python", "scripts/audit.py")),
         Step("zizmor", (*UV, "zizmor", "--offline", ".github/workflows")),
     )
-    return Plan(changed, "full", steps, after)
+    return Plan(changed, "full", steps, (acceptance, *after))
+
+
+def shown(step: Step) -> str:
+    env = " ".join(f"{key}={value}" for key, value in step.env)
+    return f"{env + ' ' if env else ''}{' '.join(step.cmd)}"
 
 
 def describe(plan: Plan) -> None:
@@ -191,19 +209,20 @@ def describe(plan: Plan) -> None:
         for step in SETUP:
             sys.stdout.write(f"  first:      {step.name} — {' '.join(step.cmd)}\n")
     for step in plan.steps:
-        sys.stdout.write(f"  concurrent: {step.name} — {' '.join(step.cmd)}\n")
+        sys.stdout.write(f"  concurrent: {step.name} — {shown(step)}\n")
     for step in plan.after:
-        sys.stdout.write(f"  after:      {step.name} — {' '.join(step.cmd)}\n")
+        sys.stdout.write(f"  after:      {step.name} — {shown(step)}\n")
     sys.stdout.flush()
 
 
-def execute(step: Step) -> Result:
+def execute(step: Step, run_id: str = "") -> Result:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     log = LOG_DIR / f"{step.name}.log"
+    env = {**os.environ, **STEP_ENV, "MEDBOT_GATE_RUN": run_id, **dict(step.env)}
     started = time.monotonic()
     with log.open("w", encoding="utf-8") as handle:
         code = subprocess.run(
-            step.cmd, cwd=ROOT, env={**os.environ, **STEP_ENV}, stdout=handle, stderr=subprocess.STDOUT, check=False
+            step.cmd, cwd=ROOT, env=env, stdout=handle, stderr=subprocess.STDOUT, check=False
         ).returncode
     seconds = time.monotonic() - started
     sys.stdout.write(f"{'PASS' if code == 0 else 'FAIL'}  {step.name:<13} {seconds:6.1f}s  {log.relative_to(ROOT)}\n")
@@ -219,14 +238,17 @@ def budget_seconds() -> float:
 def run_steps(plan: Plan) -> list[Result]:
     if plan.selection == "none":
         return []
+    run_id = uuid.uuid4().hex
+    for report in (TESTS_REPORT, CONFORMANCE_REPORT):
+        (ROOT / report).unlink(missing_ok=True)
     results: list[Result] = []
     for step in SETUP:
-        results.append(execute(step))
+        results.append(execute(step, run_id))
         if results[-1].code != 0:
             return results
     with ThreadPoolExecutor(max_workers=max(1, len(plan.steps))) as pool:
-        results.extend(pool.map(execute, plan.steps))
-    results.extend(execute(step) for step in plan.after)
+        results.extend(pool.map(execute, plan.steps, [run_id] * len(plan.steps)))
+    results.extend(execute(step, run_id) for step in plan.after)
     return results
 
 

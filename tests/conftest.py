@@ -14,6 +14,9 @@ TIMINGS = ROOT / "work" / "test-timings.json"
 STATE: dict[str, Path] = {}
 DURATIONS: defaultdict[str, float] = defaultdict(float)
 STALE_AFTER_SECONDS = 3600.0
+REPORT = "MEDBOT_TEST_REPORT"
+RUN = "MEDBOT_GATE_RUN"
+OUTCOMES: list[tuple[str, str]] = []
 
 
 def sweep_stale(base: Path, keep: Path) -> None:
@@ -61,8 +64,27 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     items.sort(key=lambda item: -timings.get(item.location[0], 0.0))
 
 
+def outcome_of(report: pytest.TestReport) -> str | None:
+    if report.when == "call":
+        return "XFAIL" if hasattr(report, "wasxfail") else report.outcome.upper()
+    if report.failed:
+        return "ERROR"
+    return "SKIPPED" if report.skipped else None
+
+
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     DURATIONS[report.location[0]] += report.duration
+    outcome = outcome_of(report)
+    if outcome is not None:
+        OUTCOMES.append((report.nodeid, outcome))
+
+
+def write_report(target: str) -> None:
+    path = ROOT / target
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(f"{path.name}.partial")
+    partial.write_text(json.dumps({"run": os.environ.get(RUN, ""), "outcomes": OUTCOMES}), encoding="utf-8")
+    partial.replace(path)
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
@@ -73,3 +95,6 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         merged = {**recorded_timings(), **{path: round(seconds, 3) for path, seconds in DURATIONS.items()}}
         TIMINGS.parent.mkdir(parents=True, exist_ok=True)
         TIMINGS.write_text(json.dumps(dict(sorted(merged.items())), indent=2) + "\n", encoding="utf-8")
+    target = os.environ.get(REPORT)
+    if is_controller(session.config) and target:
+        write_report(target)

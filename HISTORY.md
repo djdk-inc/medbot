@@ -340,6 +340,14 @@ HOW TO USE THIS FILE
 - `gate.full_seconds` is 90 s, up from 60 s, by David's decision (2026-12-13). The 55 s above was measured on the Mac;
   on a 4-core cloud VM main's own full gate takes 70.5 s and lane C's takes 69-74 s, so every cloud push and land
   failed the budget with all other steps green.
+- Round 2 of FR-5 and FR-6 (2026-12-13) took the cloud VM's full gate to 126-150 s. The conformance step re-ran all
+  171 acceptance node ids, nearly all the same tests the tests step ran, concurrently and on the same 4 cores, and
+  `--dist loadfile` left `test_fsa_flow.py` (about 60 s of tests) as one worker's serial chain. Now no test runs twice:
+  the tests and conformance steps write each node's outcome to `work/gate/<step>-report.json` (`tests/conftest.py`),
+  and an `acceptance` step after them proves every acceptance node id from those reports; a node no report covers still
+  runs, and a missing report or one from another run (`MEDBOT_GATE_RUN`, a fresh id per gate) fails closed. The tests
+  step uses `--dist worksteal`: the per-file built-home caches are per process, so a worker that steals a test builds
+  its own copy. The full gate is about 71 s here.
 ## Lane C: portal list, Walgreens status, pickup nudge, refill loop (FR-29, FR-31, FR-32, FR-33) (2026-12-12)
 
 `config/portals.toml`, `src/python/medbot/portal.py`, `src/python/medbot/rx.py`, `src/python/medbot/cadence.py`,
