@@ -18,6 +18,7 @@ ACCEPTANCE = re.compile(r"^- \*\*Acceptance:\*\*(.*?)(?=^- \*\*|\Z)", flags=re.M
 NODE = re.compile(r"^`(tests/[\w/]+\.py::\w+)`$")
 EVAL = "`evals/run.py`"
 EXAM = re.compile(r"^`exam\.py::(O\d+)`$")
+OUTCOME = re.compile(r"^(PASSED|FAILED|ERROR) (tests/\S+?)(?:\[.*?\])?(?: - .*)?$", flags=re.MULTILINE)
 
 
 def acceptance(product: str) -> dict[str, list[str]]:
@@ -68,11 +69,19 @@ def exam_results() -> dict[str, bool]:
         return {str(key): bool(value) for key, value in json.loads(saved.read_text()).items()}
 
 
+def passed_in(summary: str) -> list[str]:
+    """Node ids that passed in a `pytest -rA` summary. A parametrized node prints one line per case
+    (`PASSED node[case]`); it counts as passed only when no case failed or errored."""
+    outcomes = OUTCOME.findall(summary)
+    failed = {node for outcome, node in outcomes if outcome != "PASSED"}
+    return sorted({node for outcome, node in outcomes if outcome == "PASSED"} - failed)
+
+
 def run_nodes() -> list[str]:
     nodes = sorted({match.group(1) for _, line in CASES if (match := NODE.match(line))})
     args = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-rA", "-n", "auto", "--dist", "loadfile"]
     result = run([*args, *nodes])
-    return re.findall(r"^PASSED (\S+)$", result.stdout, flags=re.MULTILINE)
+    return passed_in(result.stdout)
 
 
 @functools.cache
@@ -88,6 +97,21 @@ def passed_nodes() -> frozenset[str]:
         if not saved.exists():
             saved.write_text(json.dumps(run_nodes()))
         return frozenset(str(node) for node in json.loads(saved.read_text()))
+
+
+def test_a_parametrized_node_passes_only_when_every_case_passes() -> None:
+    summary = "\n".join(
+        [
+            "PASSED tests/a.py::test_plain",
+            "PASSED tests/a.py::test_cases[one]",
+            "PASSED tests/a.py::test_cases[two words]",
+            "PASSED tests/a.py::test_mixed[ok]",
+            "FAILED tests/a.py::test_mixed[bad] - AssertionError: no",
+            "ERROR tests/a.py::test_broken[x] - fixture missing",
+            "FAILED tests/a.py::test_failed - AssertionError",
+        ]
+    )
+    assert passed_in(summary) == ["tests/a.py::test_cases", "tests/a.py::test_plain"]
 
 
 def test_every_shipped_fr_names_its_acceptance() -> None:
