@@ -204,6 +204,27 @@ HOW TO USE THIS FILE
   with a traceback. Reading a provider name off an HTML page could not tell in-network from out-of-network, so a page
   that isn't JSON gives `unknown`, the default the product already promises, and the source is still named.
 
+## Network status from public FHIR directories and HTML result cards (2026-12-13)
+
+`src/python/medbot/directory.py`, `config/directories.toml`, `tests/fixtures/directory/`
+
+- The insurer was not known yet, so the reader had to work across insurers. Every major US insurer publishes a public
+  provider directory in one shape, Da Vinci Plan-Net FHIR, under the CMS interoperability rule; Cigna's and Kaiser's
+  answered with no sign-in on 2026-12-13 and carry commercial networks too. Their find-a-doctor web pages mostly render
+  results with scripts, so a plain read sees no result. FHIR is the primary path; HTML result cards are a careful
+  second.
+- In-network needs the plan's network, because one practitioner sits in many networks of one insurer. Without it the
+  answer stays `unknown`, never a guess from being listed at all.
+- `out_of_network` is given only when the plan's network is known to the directory (an `Organization` search or an
+  inline reference) and none of the provider's current roles carry it, so a misspelled network name reads `unknown`,
+  not out of network.
+- HTML: a badge counts only inside the provider's own result card. A badge on a sibling result, a page banner, a
+  hedge or a question is `unknown`, because a wrong in-network answer costs the user money and `unknown` costs a call.
+- `config/directories.toml` lists only directories checked to answer publicly. UnitedHealthcare's and Humana's public
+  endpoints did not answer a browser read from the cloud that day, so they are not listed.
+- Recorded pages are trimmed to the fields the reader uses. Cases built around a recorded resource (a second network,
+  a second practitioner) say so in `cases.json`.
+
 ## Read-only mode skips writes at the point of writing (2026-12-12)
 
 `src/python/medbot/readonly.py` and every module that writes

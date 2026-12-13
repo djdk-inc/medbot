@@ -1,0 +1,140 @@
+[
+ {
+  "case": "cigna-in-network",
+  "provider": "Grace Bandow, MD",
+  "expected": "in_network",
+  "provenance": "recorded: Cigna Plan-Net"
+ },
+ {
+  "case": "cigna-network-by-id",
+  "provider": "Dr. Grace Bandow",
+  "expected": "in_network",
+  "provenance": "recorded: Cigna Plan-Net"
+ },
+ {
+  "case": "cigna-out-of-network",
+  "provider": "Grace Bandow",
+  "expected": "out_of_network",
+  "provenance": "recorded roles, synthetic plan network"
+ },
+ {
+  "case": "cigna-no-plan-network",
+  "provider": "Grace Bandow",
+  "expected": "unknown",
+  "provenance": "recorded: Cigna Plan-Net"
+ },
+ {
+  "case": "cigna-unknown-network-name",
+  "provider": "Grace Bandow",
+  "expected": "unknown",
+  "provenance": "recorded roles, plan network absent from directory"
+ },
+ {
+  "case": "cigna-not-listed",
+  "provider": "Zelda Quorum",
+  "expected": "unknown",
+  "provenance": "Plan-Net shape, empty search"
+ },
+ {
+  "case": "cigna-other-grace",
+  "provider": "Grace Q Bandow",
+  "expected": "unknown",
+  "provenance": "recorded roles; the middle initial matches no listed name"
+ },
+ {
+  "case": "kaiser-in-network",
+  "provider": "Cecilia Romo Divin, MD",
+  "expected": "in_network",
+  "provenance": "recorded: Kaiser Plan-Net"
+ },
+ {
+  "case": "kaiser-network-spaces",
+  "provider": "Dr. Cecilia Divin",
+  "expected": "in_network",
+  "provenance": "recorded: Kaiser Plan-Net"
+ },
+ {
+  "case": "kaiser-out-of-network",
+  "provider": "Cecilia Divin",
+  "expected": "out_of_network",
+  "provenance": "recorded roles, synthetic plan network"
+ },
+ {
+  "case": "kaiser-two-divins-one-named",
+  "provider": "Cecilia Divin",
+  "expected": "in_network",
+  "provenance": "recorded plus a synthetic second Divin"
+ },
+ {
+  "case": "kaiser-two-divins-ambiguous",
+  "provider": "Divin",
+  "expected": "unknown",
+  "provenance": "recorded plus a synthetic second Divin"
+ },
+ {
+  "case": "kaiser-inactive-role",
+  "provider": "Cecilia Divin",
+  "expected": "unknown",
+  "provenance": "recorded role marked inactive"
+ },
+ {
+  "case": "kaiser-ended-role",
+  "provider": "Cecilia Divin",
+  "expected": "unknown",
+  "provenance": "recorded role with an ended period"
+ },
+ {
+  "case": "facility-in-network",
+  "provider": "Seattle Skin Clinic",
+  "expected": "in_network",
+  "provenance": "synthetic Plan-Net facility"
+ },
+ {
+  "case": "html-card-in",
+  "provider": "Grace Bandow",
+  "expected": "in_network",
+  "provenance": "synthetic result-card page"
+ },
+ {
+  "case": "html-card-out",
+  "provider": "Grace Bandow",
+  "expected": "out_of_network",
+  "provenance": "synthetic result-card page"
+ },
+ {
+  "case": "html-card-not-in",
+  "provider": "Grace Bandow",
+  "expected": "out_of_network",
+  "provenance": "synthetic result-card page"
+ },
+ {
+  "case": "html-badge-on-other-card",
+  "provider": "Grace Bandow",
+  "expected": "unknown",
+  "provenance": "synthetic: only the other result carries a badge"
+ },
+ {
+  "case": "html-hedged",
+  "provider": "Grace Bandow",
+  "expected": "unknown",
+  "provenance": "synthetic: hedged badge"
+ },
+ {
+  "case": "html-question",
+  "provider": "Grace Bandow",
+  "expected": "unknown",
+  "provenance": "synthetic: question, not an answer"
+ },
+ {
+  "case": "html-app-shell",
+  "provider": "Grace Bandow",
+  "expected": "unknown",
+  "provenance": "synthetic: script-rendered directory shell"
+ },
+ {
+  "case": "html-banner-only",
+  "provider": "Grace Bandow",
+  "expected": "unknown",
+  "provenance": "synthetic: a page banner, not a result badge"
+ }
+]
