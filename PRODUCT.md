@@ -434,8 +434,8 @@ Parsing and scope:
   add up exactly to one document, and only when at most 100 charges at that provider, each smaller than the
   document's amount and without a document of its own, fall in its window (FR-35); anything else stays needs-user.
   A visit with a fixed copay whose window also holds the next visits' copays adds up more than one way, so a series
-  of such visits stays needs-user unless the pairing settles it; when the pairing search grows past its work limit,
-  every visit in that group stays needs-user.
+  of such visits stays needs-user unless the pairing settles it. A document whose charges add up to it more than 400
+  ways, or a pairing search that grows past its work limit (a few seconds), leaves every visit it touches needs-user.
 - The lane A gaps (FR-1 lab and hearing-aid merchants and refund rows, FR-2 dateless receipts, FR-5 the edited-draft
   message, FR-6 status mail that ties to no single claim, FR-24 split provider lines) were fixed and landed on
   2026-12-13 (21a6356); a blind clean-room round confirmed each.
@@ -1460,6 +1460,9 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_split_payments_edges.py::test_fr35_a_second_copy_of_a_dateless_total_receipt_after_the_split_claim_adds_nothing`
   - `tests/e2e/test_split_payments_edges.py::test_fr35_a_dateless_total_receipt_and_its_eob_are_one_claim_whatever_the_payment_day`
   - `tests/e2e/test_split_payments_edges.py::test_fr35_a_later_visit_with_a_dated_receipt_of_the_same_amount_is_its_own_claim`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_sixty_ten_dollar_charges_and_a_forty_dollar_eob_draft_nothing_and_say_why_within_ten_seconds`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_twice_weekly_visits_for_half_a_year_never_claim_a_charge_twice_within_ten_seconds`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_twenty_five_copay_and_fee_visits_five_days_apart_never_claim_a_charge_twice_within_ten_seconds`
 - **Status:** open
 - **PR:** none yet
 - **Eval:** `tests/e2e/test_split_payments.py`, `tests/e2e/test_split_payments_more.py`,

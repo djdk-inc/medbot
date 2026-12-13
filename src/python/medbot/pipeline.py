@@ -35,7 +35,7 @@ from medbot.sources import (
     read_mail,
     read_messages,
 )
-from medbot.splits import Visit, paid_for, settle, ways
+from medbot.splits import MAX_WAYS, Visit, paid_for, settle, ways
 
 SERVICE_WINDOW_BEFORE = timedelta(days=120)
 SERVICE_WINDOW_AFTER = timedelta(days=7)
@@ -317,6 +317,7 @@ def split_visits(context: Context, charges: list[Charge], owners: dict[str, set[
 
     by_parts: dict[frozenset[str], list[Visit]] = {}
     covers: dict[frozenset[str], tuple[Visit, frozenset[str]]] = {}
+    flooded: set[str] = set()
     for doc in context.documents:
         target = charged_amount(context.profile, doc)
         if doc.kind not in ("eob", "receipt") or doc.service_day is None or target is None:
@@ -325,7 +326,10 @@ def split_visits(context: Context, charges: list[Charge], owners: dict[str, set[
             if not doc.names_provider(provider):
                 continue
             near = [ch for ch, p, _ in pool if p == provider and paid_for(doc, ch.day)]
-            for combo in ways(target, near):
+            combos = ways(target, near)
+            if len(combos) > MAX_WAYS:
+                flooded.add(doc.sha256)
+            for combo in combos:
                 ids = frozenset(charge.charge_id for charge in combo)
                 days = {charge.day for charge in combo}
                 parts = tuple(sorted(combo, key=lambda charge: (charge.day, charge.charge_id)))
@@ -355,7 +359,7 @@ def split_visits(context: Context, charges: list[Charge], owners: dict[str, set[
                     continue
                 by_parts.setdefault(ids, []).append(visit)
     options = [visit for found in by_parts.values() for visit in one_per_visit(found)]
-    sure, unsure = settle(options)
+    sure, unsure = settle(options, frozenset(flooded))
     visits = {charge.charge_id: visit for visit in sure for charge in visit.charges}
     tangled: dict[str, str] = {}
     for visit in sorted(unsure, key=lambda visit: -(charged_amount(context.profile, visit.doc) or 0)):

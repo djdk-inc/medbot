@@ -254,3 +254,41 @@ def test_fr35_a_later_visit_with_a_dated_receipt_of_the_same_amount_is_its_own_c
     write_messages(home, [dated])
     ok(home, "run", "--today", "2026-08-15")
     assert drafted_txns(home) == [(18_000, ["a1", "a2"]), (18_000, ["b1", "b2"])]
+
+
+def test_fr35_sixty_ten_dollar_charges_and_a_forty_dollar_eob_draft_nothing_and_say_why_within_ten_seconds(
+    tmp_path: Path,
+) -> None:
+    rows = [row(date(2026, 9, 8) + timedelta(days=day), 1_000, "ELM ST PRIMARY", f"t{day}") for day in range(60)]
+    home = home_with(tmp_path, rows, [elm_eob("e1", "2026-09-08", 4_000)])
+    took = timed_run(home, "2027-02-15")
+    assert pending(home) == []
+    assert any("more than one way" in reason for reason in needs_user(home).values())
+    assert took < 10, f"run took {took:.1f}s"
+
+
+def test_fr35_twice_weekly_visits_for_half_a_year_never_claim_a_charge_twice_within_ten_seconds(tmp_path: Path) -> None:
+    rows: list[str] = []
+    mails: list[dict[str, str]] = []
+    for week in range(26):
+        for offset in (0, 3):
+            visit = 2 * week + offset // 3
+            service = date(2026, 1, 5) + timedelta(days=7 * week + offset)
+            rows.append(row(service, 3_000, "SQ *ELM ST PRIMARY", f"c{visit}"))
+            rows.append(row(service + timedelta(days=30), 1_500, "ELM ST PRIMARY", f"b{visit}"))
+            mails.append(elm_eob(f"e{visit}", service, 4_500))
+    home = home_with(tmp_path, rows, mails)
+    took = timed_run(home, "2027-02-15")
+    no_charge_twice(home)
+    assert all(amount == 4_500 for amount, _ in fsa_drafts(home))
+    assert took < 10, f"run took {took:.1f}s"
+
+
+def test_fr35_twenty_five_copay_and_fee_visits_five_days_apart_never_claim_a_charge_twice_within_ten_seconds(
+    tmp_path: Path,
+) -> None:
+    rows, mails = copay_and_fee_series(25, 5)
+    home = home_with(tmp_path, rows, mails)
+    took = timed_run(home, "2027-02-15")
+    no_charge_twice(home)
+    assert took < 10, f"run took {took:.1f}s"

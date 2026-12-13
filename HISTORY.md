@@ -507,3 +507,9 @@ HOW TO USE THIS FILE
   for the same reason as the first finding. And visits that share two charges each (a copay plus a fee) made the
   pairing search exponential; it is now an exact layered search over documents in reverse date order, with a work
   limit past which the group fails closed, and it agrees with brute force on random small cases.
+- Clean-room round 6's judge probed speed and found runs that never ended: sixty $10 charges against one $40 EOB
+  (487,635 ways for one document), a year of twice-weekly visits with a $30 copay and a $15 balance, and dense copay
+  plus fee series (46 to 92 seconds, all failing closed in the end). A document past 400 ways now leaves its group
+  needs-user at once, and the pairing search's work limit counts its real cost and is shared by the whole run, so
+  every probe ends within about 8 seconds. Some dense series that used to settle after a long search now stay
+  needs-user: the cost of a run that always ends.

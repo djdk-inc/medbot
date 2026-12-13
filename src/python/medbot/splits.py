@@ -8,7 +8,8 @@ from medbot.sources import Charge
 
 MAX_PARTS = 4
 MAX_POOL = 100
-MAX_WORK = 300_000
+MAX_WORK = 600_000
+MAX_WAYS = 400
 PAID_BEFORE_SERVICE = timedelta(days=7)
 PAID_AFTER_SERVICE = timedelta(days=120)
 PAID_BEFORE_RECEIPT = timedelta(days=120)
@@ -53,6 +54,8 @@ def ways(target: int, pool: Sequence[Charge]) -> list[tuple[Charge, ...]]:
             found.extend(
                 (*(parts[index] for index in head), parts[last]) for last in at.get(rest, []) if last > head[-1]
             )
+            if len(found) > MAX_WAYS:
+                return found
     return found
 
 
@@ -116,7 +119,7 @@ def matched(group: list[Visit]) -> tuple[list[Visit], list[Visit]] | None:
     return sure, unsure
 
 
-def layered(group: list[Visit]) -> tuple[list[Visit], list[Visit]]:
+def layered(group: list[Visit], budget: list[int]) -> tuple[list[Visit], list[Visit]]:
     by_doc: dict[str, list[Visit]] = {}
     for visit in sorted(group, key=lambda visit: (visit.charges[-1].day, visit.doc.sha256), reverse=True):
         by_doc.setdefault(visit.doc.sha256, []).append(visit)
@@ -126,16 +129,16 @@ def layered(group: list[Visit]) -> tuple[list[Visit], list[Visit]]:
         ahead[index] = ahead[index + 1].union(*(visit.charge_ids for visit in docs[index]))
     floor = greedy(docs)
     layers: list[dict[frozenset[str], int]] = [{frozenset(): 0}]
-    work = 0
     for index, options in enumerate(docs):
         nxt: dict[frozenset[str], int] = {}
         for used, count in layers[index].items():
-            work += len(options) + 1
-            if work > MAX_WORK:
+            budget[0] -= len(options) + 1
+            if budget[0] < 0:
                 raise TooMany
             for pick, gain in moves(options, used):
                 key = (used | pick) & ahead[index + 1]
                 total = count + gain
+                budget[0] -= len(docs) - index
                 if total + room(docs, index + 1, key) < floor:
                     continue
                 if nxt.get(key, -1) < total:
@@ -189,13 +192,16 @@ def greedy(docs: list[list[Visit]]) -> int:
     return count
 
 
-def settle(options: list[Visit]) -> tuple[list[Visit], list[Visit]]:
+def settle(options: list[Visit], flooded: frozenset[str] = frozenset()) -> tuple[list[Visit], list[Visit]]:
     sure: list[Visit] = []
     unsure: list[Visit] = []
+    budget = [MAX_WORK]
     for group in tangles(options):
         found: tuple[list[Visit], list[Visit]]
         try:
-            found = matched(group) or layered(group)
+            if any(visit.doc.sha256 in flooded for visit in group):
+                raise TooMany
+            found = matched(group) or layered(group, budget)
         except TooMany:
             found = ([], group)
         sure.extend(found[0])
