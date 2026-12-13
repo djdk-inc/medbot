@@ -64,6 +64,20 @@ def test_fr5_approving_an_unknown_or_changed_draft_is_refused(tmp_path: Path) ->
     assert events(home, "approved") == []
 
 
+def test_fr5_approving_a_draft_edited_after_judging_is_refused_with_the_section_5_message(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    ok(home, "run", "--today", TODAY)
+    draft_id = str(pending(home)[0]["draft_id"])
+    path = home / "approvals" / f"{draft_id}.json"
+    draft = json.loads(path.read_text(encoding="utf-8"))
+    draft["amount_cents"] += 100
+    path.write_text(json.dumps(draft), encoding="utf-8")
+    refused = medbot(home, "approve", draft_id)
+    assert refused.returncode != 0
+    assert refused.stderr == f"medbot: no approval request open for {draft_id}\n"
+    assert events(home, "approved") == []
+
+
 def test_fr6_fr7_status_mail_moves_the_claim_and_the_metric_reads_the_administrator(tmp_path: Path) -> None:
     home = build_home(tmp_path / "home")
     ok(home, "run", "--today", TODAY)
