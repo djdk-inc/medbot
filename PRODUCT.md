@@ -146,7 +146,9 @@ directory).
 - **History keeps itself current (FR-34).** `medbot history sync [--today] [--calendar] [--mail] [--drive] [--sheet]
   [--trace]` reads past medical calendar events, mail (EOBs with `Provider:`, `Date of service:`, `Service:`; visit
   mail with `Provider:`, `Date:`, `Type:`) and the medical records in the Google Drive folder `records_folder_id`
-  (`--drive` stands in with `{"files": [{id, name, text}]}`), and writes each record once to its tab. A record seen in
+  (`--drive` stands in with `{"files": [{id, name, text}]}`), and writes each record dated on or before `--today` once to its tab. The kind comes from any word of the
+  label (`Annual physical`, `Flu shot`, `COVID booster`, `Teeth cleaning`, `Rx refill`); dates are `YYYY-MM-DD` or
+  `MM/DD/YYYY`; a record of an unknown kind prints `{"source", "skipped", "reason": "unknown kind"}`. A record seen in
   several sources (same date, kind and provider, ignoring case and spacing) is one row; a rerun adds nothing. A source
   it cannot read prints `{"source", "blocked"}` and the rest still sync. It runs on its own as a Cloud Run job in GCP
   project `djdk-inc` started by Cloud Scheduler (`[history_sync]` in `config/default.toml`), never launchd or cron on
@@ -169,7 +171,8 @@ directory).
   open slots for the service, starting between the two dates, minus any that overlap a calendar event that is not
   cancelled (touching ends do not overlap). The slots file is JSON `{"slots": [{provider, service, start, end}]}`,
   default `slots.json` in the data home. `book` and `reschedule` take `--slots` too and refuse an `--at` that is not
-  the start of an offered open slot: exit 1, the time named, nothing changed.
+  the start of an offered open slot: exit 1, the time named, nothing changed A hold spans its slot, so a held slot is no longer open for
+  any service. A malformed date or time on any of these commands exits 1 with a `medbot:` message.
 - **Portals and appointment mail (FR-14).** `medbot portal sync <portal> --store <file> [--recorded]` stores each
   portal message once. `medbot portal approve <draft> --outbox <dir> [--recorded]` sends an approved draft once.
   `medbot portal sent <portal>` lists what was sent. `medbot portal pending --mail <file>` lists portal notification
@@ -182,9 +185,10 @@ directory).
   service, from its site, and whether it is in network, from the plan's public directory (`directory_url` in the plan
   file), each `unknown` by default and each naming its source. A page that doesn't clearly say whether the provider offers
   the service gives `{"offers": "skipped", "skipped": "unclear", "offers_source": <url>, ...}` and never `offers`
-  (FR-30). The rule, over the page's sentences that name the service: a negated one ("do not", "no longer", "not
-  offer", ...) is `does_not_offer`; else a hedged one ("may", "ask whether", "coming soon", a question, ...) is
-  unclear; else a plain one is `offers`. A page that never names the service is `does_not_offer` when it has a services
+  (FR-30). The rule, over the visible text's sentences that name the service (scripts, styles and the page head are
+  not read; entities are decoded): a negated one ("do not", "isn't", "no longer", "unavailable", "discontinued",
+  "can't", "never", "No <service>", ...) is `does_not_offer`; else a hedged one ("may", "could", "whether", "inquire",
+  "coming soon", "planned", "considering", a question, ...) is unclear; else a plain one is `offers`. A page that never names the service is `does_not_offer` when it has a services
   list (`services:`) and unclear otherwise. The directory is read with no credentials. A directory
   that doesn't answer JSON, such as a search web page, gives `unknown`. An unreachable page prints a Failed receipt.
 - **Prescription pickup (FR-16).** `medbot pickups [--mail <file>] [--pharmacy <name>...]` prints one line per
@@ -728,6 +732,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_visits.py::test_fr27_undo_revokes_everything_derived_and_queues_a_booking_draft`
   - `tests/phase2/test_visits.py::test_fr27_rerunning_sync_adds_nothing`
   - `tests/phase2/test_visits.py::test_fr27_rerunning_undo_adds_nothing_and_a_revoked_visit_stays_revoked`
+  - `tests/phase2/test_visits.py::test_fr27_a_hold_missing_its_service_does_not_stop_the_sync`
 - **Status:** open (evals pinned, red; build in progress)
 - **PR:** none yet
 - **Eval:** the node ids under Acceptance
@@ -745,6 +750,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_slots.py::test_fr28_book_refuses_a_time_outside_the_offered_slots_and_changes_nothing`
   - `tests/phase2/test_slots.py::test_fr28_reschedule_refuses_a_time_outside_the_offered_slots_and_changes_nothing`
   - `tests/phase2/test_slots.py::test_fr28_a_booking_from_an_offered_slot_is_a_draft_until_portal_approve`
+  - `tests/phase2/test_slots.py::test_fr28_a_booked_hold_blocks_its_slot_for_every_service`
+  - `tests/phase2/test_slots.py::test_fr28_a_malformed_date_or_time_is_refused_not_a_traceback`
 - **Status:** open (evals pinned, red; build in progress)
 - **PR:** none yet
 - **Eval:** the node ids under Acceptance
@@ -815,6 +822,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_history_sync.py::test_fr34_sync_writes_each_new_record_from_every_source_once_to_its_tab`
   - `tests/phase2/test_history_sync.py::test_fr34_a_record_seen_in_several_sources_is_written_once`
   - `tests/phase2/test_history_sync.py::test_fr34_a_rerun_adds_nothing`
+  - `tests/phase2/test_history_sync.py::test_fr34_records_named_in_common_words_or_us_dates_are_kept`
+  - `tests/phase2/test_history_sync.py::test_fr34_a_record_dated_after_today_is_not_written`
   - `tests/phase2/test_history_sync.py::test_fr34_a_visit_already_marked_done_is_not_written_again`
   - `tests/phase2/test_history_sync.py::test_fr34_the_sync_runs_as_a_scheduled_cloud_run_job_in_djdk_inc`
 - **Status:** open (evals pinned, red; build in progress)

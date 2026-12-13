@@ -224,3 +224,29 @@ HOW TO USE THIS FILE
   data the owner asked for (2026-12-12). It now defaults to the home mailbox and the home's `cadences.jsonl`, and tries
   the live portal. What it cannot reach is printed as `blocked` with the reason, because a silent skip reads as
   "nothing to do".
+
+## Lane B: visits done by time, open slots, unclear providers, a self-hydrating history (FR-27, FR-28, FR-30, FR-34) (2026-12-12)
+
+`src/python/medbot/{visits,slots,historysync,cloudrun,gcalendar,cadence,booking,providers,sheet,history,home,cleanse}.py`, `tests/phase2/test_{visits,slots,history_sync,providers}.py`
+
+- The workflow workshop (2026-12-12) found proof that a visit happened too hard to get, so a confirmed appointment
+  counts as done once its end date is before today. Because that can be wrong, `visit undo` revokes everything that
+  followed (done mark, history row, moved due date), each as its own traced effect, and queues a booking draft. The
+  revocations live in the trace so `next-due` and `due` stay derived from the calendar, not from a second copy of the
+  cadences: a revoked event id never counts again.
+- Booking and rescheduling pick from open slots. `--at` must be the start of an offered slot that is free on the
+  calendar, refused before any write and failing closed when no slots file exists (directive 19). The clean-room run
+  found holds were zero-length and blocked nothing, so a hold now spans its slot.
+- FR-30's "unclear" needs a rule a reader can check, not a model call: sentences that name the service are read for
+  negation first, then hedging; a page that never names it is a clear no only when it lists its services. Clean-room
+  probing added the missed negations ("isn't", "unavailable", "never"), hedges, and reading visible text only.
+- `history sync` merges calendar, EOB mail, visit mail and a Drive folder; one record per (kind, date, provider with
+  case and spacing ignored), and its record id is shared with `visit sync`, so the two never write one visit twice.
+  It runs on its own as a Cloud Run job started by Cloud Scheduler in `djdk-inc`, rendered from `[history_sync]` in
+  `config/default.toml`, because the Mac is scarce (directive 33) and launchd would tie it to one machine. On Cloud
+  Run Google auth comes from the metadata server (`MEDBOT_GOOGLE_AUTH=metadata`) and the sheet id from
+  `MEDBOT_HISTORY_SHEET_ID`. The container has no mailbox, so mail reports `blocked` there until Gmail is read
+  directly; deploying is the user's step.
+- The full gate on main was red: the clean-separation scan read a diff's `index <hash>..<hash> 100644` line in an
+  already-landed commit as a Luhn-valid card number. History scanning now skips git index lines; the service account
+  domain is allowed.
