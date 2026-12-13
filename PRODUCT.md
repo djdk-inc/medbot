@@ -733,9 +733,9 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_visits.py::test_fr27_rerunning_sync_adds_nothing`
   - `tests/phase2/test_visits.py::test_fr27_rerunning_undo_adds_nothing_and_a_revoked_visit_stays_revoked`
   - `tests/phase2/test_visits.py::test_fr27_a_hold_missing_its_service_does_not_stop_the_sync`
-- **Status:** open (evals pinned, red; build in progress)
-- **PR:** none yet
-- **Eval:** the node ids under Acceptance
+- **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-27: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/compare/2762b5f...3e11fc404fcb (work/lane-b, landed with `land`)
+- **Eval:** `tests/phase2/test_visits.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12: proof that a visit happened is too hard to get.
 
@@ -752,10 +752,10 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_slots.py::test_fr28_a_booking_from_an_offered_slot_is_a_draft_until_portal_approve`
   - `tests/phase2/test_slots.py::test_fr28_a_booked_hold_blocks_its_slot_for_every_service`
   - `tests/phase2/test_slots.py::test_fr28_a_malformed_date_or_time_is_refused_not_a_traceback`
-- **Status:** open (evals pinned, red; build in progress)
-- **PR:** none yet
-- **Eval:** the node ids under Acceptance
-- **Live:** not run
+- **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-28: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/compare/2762b5f...3e11fc404fcb (work/lane-b, landed with `land`)
+- **Eval:** `tests/phase2/test_slots.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
+- **Live:** not run; no live slots source yet, so book and reschedule need a slots file (`slots.json` in the data home)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-29: A list of portals, built out as they come up
@@ -776,9 +776,9 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Acceptance:**
   - `tests/phase2/test_providers.py::test_fr30_a_page_that_is_unclear_about_the_service_is_skipped_with_its_source`
   - `tests/phase2/test_providers.py::test_fr30_pages_that_clearly_say_yes_or_no_keep_todays_answers`
-- **Status:** open (evals pinned, red; build in progress)
-- **PR:** none yet
-- **Eval:** the node ids under Acceptance
+- **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-30: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/compare/2762b5f...3e11fc404fcb (work/lane-b, landed with `land`)
+- **Eval:** `tests/phase2/test_providers.py` (the `test_fr30_` cases), run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
 
@@ -826,8 +826,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_history_sync.py::test_fr34_a_record_dated_after_today_is_not_written`
   - `tests/phase2/test_history_sync.py::test_fr34_a_visit_already_marked_done_is_not_written_again`
   - `tests/phase2/test_history_sync.py::test_fr34_the_sync_runs_as_a_scheduled_cloud_run_job_in_djdk_inc`
-- **Status:** open (evals pinned, red; build in progress)
-- **PR:** none yet
-- **Eval:** the node ids under Acceptance
-- **Live:** not run
+- **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-34: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/compare/2762b5f...3e11fc404fcb (work/lane-b, landed with `land`)
+- **Eval:** `tests/phase2/test_history_sync.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
+- **Live:** not run; needs the Cloud Run job deployed in `djdk-inc` and `history_sheet_id` and `records_folder_id` set (section 1)
 - **Source:** owner, workflow workshop, 2026-12-12.
