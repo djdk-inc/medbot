@@ -126,7 +126,10 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 - **`medbot submit <draft> [--recorded DIR]`** files a packaged claim through the adapter for its kind: one for the FSA
   administrator, one for the insurer. With `--recorded DIR` it writes `DIR/<adapter>/<draft>.json` (the claim plus a
   confirmation) and logs a `filed` row. Submitting a filed draft again writes nothing and exits 0. A draft that is not
-  approved and packaged is refused: *"medbot: <draft> is not packaged; ..."*. Without `--recorded` it stops:
+  approved and packaged is refused: *"medbot: <draft> is not packaged; ..."*. A package whose `claim.json` or documents
+  differ from the draft the user approved (the E1.3 test, section 6) is refused before any adapter sees it: *"medbot:
+  <draft> changed since approval (...); nothing was filed"*, and nothing is written or logged; restored to the approved
+  content, it files normally. Without `--recorded` it stops:
   *"medbot: NEEDS DAVID: <payer> login: submitting to <payer> is the user's step"*, and nothing is written.
 - **`medbot sandbox read <file>`**, **`medbot sandbox open-link <url>`** and **`medbot sandbox render-cloud --site
   <host>`** run one untrusted job (an attachment, a link, a rendered page) in its own throwaway sandbox with the network
@@ -175,7 +178,7 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
   request; a draft whose EOB or receipt changed or is gone is never packaged, and its charge needs you.
 - `medbot decline <draft, charge or status mail>` rejects a draft (one whose content changed after judging too), declines a needs-user charge, or clears a needs-user status mail (it moves no claim). Rejecting an FSA draft also declines its charges and rejects every other open draft on them; rejecting an insurance draft leaves the charge and its FSA draft open. The report names each claim's own payer (insurance payer or FSA administrator).
 - Uploading the package to the administrator's or insurer's portal is the user's step: it needs their login. `medbot
-  submit` records it (section 2).
+  submit` records it (section 2), and files only a package that still matches the approved draft.
 
 ## 6. Ledger self-check
 
@@ -972,6 +975,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_claims.py::test_fr25_submitting_a_claim_twice_files_it_once`
   - `tests/e2e/test_claims.py::test_fr25_a_live_submit_is_the_users_step_and_files_nothing`
   - `tests/e2e/test_claims.py::test_fr25_a_claim_not_yet_approved_is_never_submitted`
+  - `tests/e2e/test_claims.py::test_fr25_a_package_changed_since_approval_is_never_filed_until_restored`
   - `tests/e2e/test_claims.py::test_fr25_e2_1_a_charge_on_two_claims_of_the_same_kind_fails_the_check`
   - `tests/e2e/test_claims.py::test_fr25_e2_1_a_charge_on_one_insurance_claim_and_one_fsa_claim_passes_the_check`
   - `tests/e2e/test_claims.py::test_fr25_an_approved_insurance_claim_is_reported_for_the_insurance_payer`
