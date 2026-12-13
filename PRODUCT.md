@@ -699,7 +699,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_live_check.py::test_fr22_a_missing_mailbox_fails_the_features_that_read_mail`
   - `tests/e2e/test_live_check.py::test_fr22_a_bad_date_is_a_one_line_error_and_writes_nothing`
 - **Status:** done (2026-12-12); proven by the node ids under Acceptance, each run as `FR-22: <node id>` by `tests/conformance/test_fr_acceptance.py`
-- **PR:** https://github.com/djdk-inc/medbot/commit/4e13005ffac6f53ed9674fba1da966221f8b097e (landed through `land`, no pull request)
+- **PR:** https://github.com/djdk-inc/medbot/commit/78849e10bbabded4562282e8dd11d974ba9dcdb6 (landed through `land`, no pull request)
 - **Eval:** `tests/e2e/test_live_check.py`
 - **Live:** not run
 - **Nightly:** `medbot live-check --today <date>`, a command of the one root app (development directive 32), run
