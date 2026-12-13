@@ -1,11 +1,10 @@
 import hashlib
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
 from medbot.home import Home
-from medbot.ledger import Row, charge_ids, claim_kind
-from medbot.pipeline import approved_draft, claim_for
+from medbot.ledger import Row, charge_ids, claim_kind, draft_status
+from medbot.pipeline import approved_draft, claim_for, claim_text
 
 CLAIM_EVENTS = frozenset({"submitted", "filed", "paid"})
 
@@ -76,11 +75,14 @@ def check_ledger(rows: list[Row]) -> list[Violation]:
 def package_problem(folder: Path, draft: Row | None) -> str | None:
     if draft is None:
         return "no approved draft with its hash to compare the package against"
+    path = folder / "claim.json"
+    if not path.is_file():
+        return f"claim.json is missing from outbox/{draft['draft_id']}"
     try:
-        claim: object = json.loads((folder / "claim.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        found = path.read_bytes()
+    except OSError:
         return "claim.json is unreadable"
-    if claim != claim_for(str(draft["draft_id"]), draft):
+    if found != claim_text(claim_for(str(draft["draft_id"]), draft)).encode():
         return f"claim.json differs from the approved draft {str(draft['draft_hash'])[:12]}"
     for item in draft["attachments"]:
         path = folder / str(item["name"])
@@ -92,10 +94,13 @@ def package_problem(folder: Path, draft: Row | None) -> str | None:
 
 def check_packages(home: Home, rows: list[Row]) -> list[Violation]:
     approved = {str(row.get("draft_hash")): row for row in rows if row.get("event") == "approved"}
+    awaiting = {draft_id for draft_id, state in draft_status(rows).items() if state.get("event") == "packaged"}
     found: list[Violation] = []
     for index, row in enumerate(rows):
         folder = home.outbox / str(row.get("draft_id"))
-        if row.get("event") != "packaged" or not (folder / "claim.json").is_file():
+        if row.get("event") != "packaged":
+            continue
+        if not (folder / "claim.json").is_file() and row.get("draft_id") not in awaiting:
             continue
         problem = package_problem(folder, approved_draft(home, approved.get(str(row.get("draft_hash"))), row))
         if problem is not None:

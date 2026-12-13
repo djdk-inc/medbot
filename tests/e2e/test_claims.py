@@ -174,6 +174,30 @@ def test_fr25_a_package_changed_since_approval_is_never_filed_until_restored(tmp
     assert (filed, len(list(recorded.rglob("*.json")))) == (sorted(by_kind.values()), 2)
 
 
+def test_fr25_a_package_with_a_duplicate_key_or_a_deleted_claim_is_refused_and_a_filed_one_may_leave(
+    tmp_path: Path,
+) -> None:
+    home, by_kind = submitted_home(tmp_path)
+    recorded = tmp_path / "recorded"
+    paths = {kind: home / "outbox" / draft_id / "claim.json" for kind, draft_id in by_kind.items()}
+    originals = {kind: path.read_text(encoding="utf-8") for kind, path in paths.items()}
+    paths["fsa"].write_text(originals["fsa"].replace("{\n", '{\n  "amount": 999.99,\n', 1), encoding="utf-8")
+    paths["insurance"].unlink()
+    for kind in by_kind:
+        result = medbot(home, "submit", by_kind[kind], "--recorded", str(recorded))
+        lines = result.stderr.strip().splitlines()
+        assert (result.returncode, len(lines)) == (1, 1), result.stderr + result.stdout
+        assert lines[0].startswith(f"medbot: {by_kind[kind]} changed since approval"), lines
+        assert lines[0].endswith("nothing was filed"), lines
+    assert ([row for row in ledger(home) if row["event"] == "filed"], list(recorded.rglob("*.json"))) == ([], [])
+    assert medbot(home, "check", "--json").returncode == 1
+    for kind, text in originals.items():
+        paths[kind].write_text(text, encoding="utf-8")
+        ok(home, "submit", by_kind[kind], "--recorded", str(recorded))
+    shutil.rmtree(paths["fsa"].parent)
+    assert last_json(home, "check", "--json") == {"violations": []}
+
+
 TRACES = ROOT / "tests" / "fixtures" / "traces"
 
 
