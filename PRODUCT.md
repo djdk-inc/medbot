@@ -586,6 +586,37 @@ flowchart TD
   live -->|pass or fail per feature| lines["Live lines in this file"]
 ```
 
+### W9: Keep personal data out of the repo
+
+- **Starts:** code is committed or pushed.
+- **Ends:** the repo's tree and history hold no personal item; tests run on synthetic fixtures.
+- **FRs:** FR-10.
+
+```mermaid
+flowchart TD
+  code(["Code lands"]) -->|tree and full git history| scan["Scan for SSNs, card numbers, personal email, profile names<br/>FR-10"]
+  scan -->|clean| gate["Gate passes"]
+  scan -->|named item| fix(["Builder removes it"])
+```
+
+## Owner inputs
+
+Everything only David can give, numbered once; each FR's **Owner inputs:** line names the numbers it needs.
+
+1. **Data home profile** (`profile.toml` in the data home on his Mac, after `medbot init`: name, FSA administrator, `[fsa]` plan year and run-out days, FSA card last 4, status-mail senders, providers, optional `[insurance]` payer and member id): waiting (the Mac's profile held only `[google] auth = "gcloud"`, no `[fsa]`, HISTORY.md 2026-12-12)
+2. **Card or bank exports** (CSV files `date,amount,merchant,card_last4,txn_id` dropped into the data home's `charges/`): waiting
+3. **Google login with Gmail read-only, Calendar and Sheets scopes** (`gcloud auth application-default login --scopes=...` on his Mac with `[google] auth = "gcloud"` in `profile.toml`, or access tokens at `secrets/gmail_token` and `secrets/google_token`): waiting (gcloud was chosen 2026-12-11, but the login lacks the scopes: 403 `ACCESS_TOKEN_SCOPE_INSUFFICIENT`, HISTORY.md)
+4. **History sheet** (a Google Sheet with the tabs vaccines, prescriptions, dental records, physicals; its id as `history_sheet_id` in `~/.config/medbot/config.toml`): waiting
+5. **Medical records Drive folder** (its id as `records_folder_id` in `~/.config/medbot/config.toml`): waiting
+6. **Tebra portal session** (`secrets/portals/tebra.json` in the data home, or his signed-in Chrome on the Mac once that read is wired): waiting
+7. **Insurance plan** (`plan.json` in the data home: `insurer` or `directory_url`, and the plan's `network`): waiting
+8. **Provider sites** (`sites.jsonl` in the data home: provider, url, service per row): waiting
+9. **Follow-up cadences** (`cadences.jsonl` in the data home: service, interval_months, last_done per row): waiting
+10. **Prescriptions to refill** (`rx/refills.jsonl` in the data home: rx, drug, prescriber, portal, pharmacy, last_fill, days_supply): waiting
+11. **The Pixel with the Walgreens app signed in** (his phone, for the prescription status read; Walgreens has no status API, HISTORY.md): waiting
+12. **His Mac as the live-check host** (runs `medbot live-check` nightly with his logins, data home and signed-in Chrome; the schedule is wired on the Mac): given (the first live check ran on the Mac 2026-12-12, HISTORY.md)
+13. **GCP deploys in djdk-inc** (with his GCP credentials: the history-sync Cloud Run job and Cloud Scheduler from `medbot history schedule`, and the cloud sandbox job `sandbox_cloud.render` defines): waiting
+
 ---
 
 ## Feature requests
@@ -598,6 +629,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 ### FR-1: Find off-FSA medical charges
 
 - **Workflow:** W1
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 1, 2, 12
 - **Outcome:** When the user pays for medical care with a non-FSA card, they end up with that charge listed as a candidate for reimbursement; charges on an FSA card are excluded and non-medical ones ignored.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr2_fr3_a_run_finds_documents_and_classifies_every_off_fsa_medical_charge`
@@ -611,11 +644,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): needs card or bank exports in the data home's charges folder
+- **Live eval:** `src/python/medbot/live.py` (the FR-1 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** packet D0, D2.
 
 ### FR-2: Match documentation and the claim amount
 
 - **Workflow:** W1
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 1, 3, 12
 - **Outcome:** When a candidate charge has an EOB or itemized receipt in mail, the user ends up with a claim amount taken from that document, never from the card charge.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr2_fr3_a_run_finds_documents_and_classifies_every_off_fsa_medical_charge`
@@ -625,11 +661,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): needs Gmail synced into the data home (gcloud login lacks the Gmail scope)
+- **Live eval:** `src/python/medbot/live.py` (the FR-2 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** packet D2, tightening T1.8.
 
 ### FR-3: Classify eligibility
 
 - **Workflow:** W1
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 1, 2, 12
 - **Outcome:** When a charge is classified, the user ends up never seeing an ineligible service drafted, and a merchant medbot doesn't know comes to them to decide.
 - **Acceptance:**
   - `evals/run.py`
@@ -638,11 +677,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `evals/run.py`, `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): needs card or bank exports in the data home's charges folder
+- **Live eval:** `src/python/medbot/live.py` (the FR-3 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** packet D2, tightening T1.21, T1.22.
 
 ### FR-4: Blind runtime judge
 
 - **Workflow:** W1
+- **Substrate:** cloud
+- **Owner inputs:** none
 - **Outcome:** When a claim is drafted, the user ends up with a grade from a separate blind process that names each defect, and a failing draft comes back to them.
 - **Acceptance:**
   - `tests/e2e/test_judge.py::test_fr4_ej1_the_judge_refuses_input_carrying_producer_reasoning`
@@ -655,11 +697,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_judge.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
+- **Live eval:** none yet
 - **Source:** packet Eval EJ.
 
 ### FR-5: Per-draft approval before any claim leaves
 
 - **Workflow:** W1
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are), owner (he approves each draft himself)
+- **Owner inputs:** 1, 2, 3, 12
 - **Outcome:** When a draft passes the judge, the user ends up deciding on that exact draft before anything is packaged.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr5_nothing_is_packaged_without_approval_and_approval_packages_exactly_that_draft`
@@ -678,11 +723,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not proven: passed on a data home with no ledger or drafts yet, so nothing was read (2026-12-12)
+- **Live eval:** `src/python/medbot/live.py` (the FR-5 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** packet D3.
 
 ### FR-6: Watch the administrator's status mail
 
 - **Workflow:** W1
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 1, 3, 12
 - **Outcome:** When the administrator mails about a claim, the user ends up with that claim shown as submitted, paid, denied or needs-info.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr6_fr7_status_mail_moves_the_claim_and_the_metric_reads_the_administrator`
@@ -703,11 +751,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): needs Gmail synced into the data home (gcloud login lacks the Gmail scope)
+- **Live eval:** `src/python/medbot/live.py` (the FR-6 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** packet D0 ("watches them"), tightening T1.12.
 
 ### FR-7: The Metric and the report
 
 - **Workflow:** W1
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 1, 2, 3, 12
 - **Outcome:** When medbot runs, the user ends up with a report that opens with Unclaimed FSA $ older than 30 days, read from the administrator's confirmations, followed by every open item.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr6_fr7_status_mail_moves_the_claim_and_the_metric_reads_the_administrator`
@@ -718,11 +769,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not proven: passed on a data home with no ledger or drafts yet, so nothing was read (2026-12-12)
+- **Live eval:** `src/python/medbot/live.py` (the FR-7 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** packet D4.
 
 ### FR-8: No duplicates, declines stick
 
 - **Workflow:** W1
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 1, 2, 3, 12
 - **Outcome:** When medbot runs again, the user ends up with no duplicate rows, and a charge they declined or a draft they rejected never comes back.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr8_repeated_runs_add_no_duplicate_rows`
@@ -733,11 +787,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not proven: passed on a data home with no ledger or drafts yet, so nothing was read (2026-12-12)
+- **Live eval:** `src/python/medbot/live.py` (the FR-8 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** tightening T1.6, T1.17.
 
 ### FR-9: Gmail sync
 
 - **Workflow:** W1
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 3, 12
 - **Outcome:** When receipts, EOBs and status mail arrive in Gmail, the user ends up with each one in the data home exactly once.
 - **Acceptance:**
   - `tests/e2e/test_gmail_sync.py::test_fr9_gmail_sync_appends_plain_text_messages_once`
@@ -746,11 +803,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_gmail_sync.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): the gcloud login lacks the Gmail scope (Google returns 403 ACCESS_TOKEN_SCOPE_INSUFFICIENT); rerun the login with `--scopes`, and set `[google] auth = "gcloud"` in profile.toml
+- **Live eval:** `src/python/medbot/live.py` (the FR-9 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** packet D0 ("connected to mail").
 
 ### FR-10: No personal data in the repo
 
-- **Workflow:** all workflows
+- **Workflow:** W9: Scan the tree and history for personal data; all workflows
+- **Substrate:** cloud
+- **Owner inputs:** none
 - **Outcome:** When code lands, the user ends up with no personal item in the repo's tree or history; tests run on synthetic fixtures.
 - **Acceptance:**
   - `tests/conformance/test_clean_separation.py::test_fr10_e5_1_this_repo_holds_no_personal_item_in_tree_or_history`
@@ -760,11 +820,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/conformance/test_clean_separation.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
+- **Live eval:** none yet
 - **Source:** development directive 15.
 
 ### FR-11: Medical history sheet
 
 - **Workflow:** W7
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 3, 4, 12
 - **Outcome:** When the user adds records, they end up with one row per vaccine, prescription, dental record or physical in its own tab of one Google Sheet, and past medical calendar events offered as records.
 - **Acceptance:**
   - `exam.py::O9`
@@ -777,11 +840,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request); follow-up fix https://github.com/djdk-inc/medbot/pull/6
 - **Eval:** `exam.py` (O9, O10, O11, O27, O34), `tests/phase2/test_history.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): needs history_sheet_id in the user config
+- **Live eval:** `src/python/medbot/live.py` (the FR-11 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-12: Follow-up cadences and the due list
 
 - **Workflow:** W2
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 3, 9, 12
 - **Outcome:** When a follow-up's interval runs out, the user ends up knowing its next due date (a past confirmed visit counts) and seeing every follow-up due within 30 days that has nothing on the calendar.
 - **Acceptance:**
   - `exam.py::O1`
@@ -799,11 +865,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request)
 - **Eval:** `exam.py` (O1–O8, O31–O33), run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): the gcloud login lacks the Calendar scope (403 ACCESS_TOKEN_SCOPE_INSUFFICIENT)
+- **Live eval:** `src/python/medbot/live.py` (the FR-12 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-13: Booking and rescheduling drafts with calendar holds
 
 - **Workflow:** W2
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 3, 12
 - **Outcome:** When a follow-up is due or the user asks to move a visit, they end up with a drafted request queued for their approval and a tentative hold on their calendar; medbot never emails, phones or invites a provider.
 - **Acceptance:**
   - `exam.py::O17`
@@ -818,11 +887,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request)
 - **Eval:** `exam.py` (O17, O18, O20–O24, O30), run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): the gcloud login lacks the Calendar scope (403 ACCESS_TOKEN_SCOPE_INSUFFICIENT)
+- **Live eval:** `src/python/medbot/live.py` (the FR-13 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-14: Patient portals and appointment mail
 
 - **Workflow:** W3
+- **Substrate:** cloud, mac (portal sessions are to come from his signed-in Chrome; the live check runs on his Mac)
+- **Owner inputs:** 3, 6, 12
 - **Outcome:** When a portal message or appointment mail arrives, the user ends up with each message stored once (Tebra first, then athenahealth), relayed and contentless notifications attributed and marked waiting, appointment mail turned into appointments, and a drafted message sent once, only after approval; the user's session never leaks.
 - **Acceptance:**
   - `exam.py::O19`
@@ -836,11 +908,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request)
 - **Eval:** `exam.py` (O19, O25, O26, O28, O29, O35, O36), run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): needs the Tebra portal session and synced mail; Chrome portal read queued
+- **Live eval:** `src/python/medbot/live.py` (the FR-14 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-15: Provider services and network status
 
 - **Workflow:** W4
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 1, 7, 8, 12
 - **Outcome:** When the user asks about a provider and a service, they end up knowing whether the provider offers it (from its site) and whether it is in network (from the insurer's public directory: a FHIR Plan-Net directory, a JSON list or an HTML result card; unknown by default), with each source named.
 - **Acceptance:**
   - `exam.py::O12`
@@ -855,11 +930,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request); follow-up fix https://github.com/djdk-inc/medbot/pull/7; directory reader https://github.com/djdk-inc/medbot/pull/14
 - **Eval:** `exam.py` (O12–O16), `tests/phase2/test_providers.py`, `tests/phase2/test_fr15_directory_eval.py` (38 directory cases in `tests/fixtures/directory/`: Cigna and Kaiser Plan-Net recorded 2026-12-13, HTML result pages synthetic, 15 added by the clean-room judge), run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): needs plan.json; now with the user's insurer and plan network
+- **Live eval:** `src/python/medbot/live.py` (the FR-15 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-16: Prescription pickup
 
 - **Workflow:** W5
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 3, 12
 - **Outcome:** When pharmacy mail arrives, the user ends up knowing for each pharmacy whether a prescription was sent, ordered (with its pickup time), ready or due for refill, with the last refill flagged; a pharmacy with no mail is unknown.
 - **Acceptance:**
   - `exam.py::O37`
@@ -873,11 +951,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request)
 - **Eval:** `exam.py` (O37–O43), run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): needs Gmail synced into the data home (gcloud login lacks the Gmail scope)
+- **Live eval:** `src/python/medbot/live.py` (the FR-16 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-17: Read-only dry run
 
 - **Workflow:** W8
+- **Substrate:** cloud, mac (the dry run reads his live mail, calendar and portal, which only his Mac holds logins for)
+- **Owner inputs:** 3, 6, 9
 - **Outcome:** When the user asks for a dry run, they end up seeing every read and plan step against live mail, calendar and portals, with nothing written, so real traces sharpen the oracles.
 - **Acceptance:**
   - `exam.py::O44`
@@ -886,11 +967,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request); follow-up fix https://github.com/djdk-inc/medbot/pull/9
 - **Eval:** `exam.py` (O44), `tests/phase2/test_dryrun.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
+- **Live eval:** none yet
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-21: Create the data home
 
 - **Workflow:** W8
+- **Substrate:** cloud, mac (his data home is on his Mac)
+- **Owner inputs:** 1, 12
 - **Outcome:** When the user sets up medbot, they end up with a data home holding a sample `profile.toml` and empty `charges/`, `mail/` and `secrets/`; no token is written and an existing profile is never overwritten.
 - **Acceptance:**
   - `tests/e2e/test_init.py::test_init_builds_an_empty_data_home_that_runs_and_holds_no_secret`
@@ -901,11 +985,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/0a7267d7721188c7e515a70037de5132ec53ec5d (merge of prepare/yes, no pull request)
 - **Eval:** `tests/e2e/test_init.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): data home has no charges or mail folder yet
+- **Live eval:** `src/python/medbot/live.py` (the FR-21 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** decision "prepare = yes", 2026-12-11 (`HISTORY.md`).
 
 ### FR-22: Live read-only check
 
 - **Workflow:** W8
+- **Substrate:** cloud, mac (it needs his real logins and signed-in Chrome, which no cloud session holds)
+- **Owner inputs:** 12 (the host; each feature's own inputs are named on that FR)
 - **Outcome:** When the nightly live check runs, the user ends up with a pass or fail per feature, with what failed, from every read step of every workflow against their real Gmail, Calendar, history sheet, portals, provider sites and directory; every write is refused and the output stays under `runs/live/<date>/` in the data home.
 - **Acceptance:**
   - `tests/e2e/test_live_check.py::test_fr22_one_command_runs_every_read_step_with_read_only_forced`
@@ -925,6 +1012,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/78849e10bbabded4562282e8dd11d974ba9dcdb6 (landed through `land`, no pull request)
 - **Eval:** `tests/e2e/test_live_check.py`
 - **Live:** not run
+- **Live eval:** `src/python/medbot/live.py` (the FR-22 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Nightly:** `medbot live-check --today <date>`, a command of the one root app (development directive 32), run
   nightly on the user's Mac: it needs the user's real logins and signed-in Chrome, which no cloud session holds. The
   schedule is wired on the Mac; this repo ships no launchd or cron job.
@@ -934,6 +1022,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 ### FR-23: Reconcile charges from card exports and email receipts
 
 - **Workflow:** W1
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 1, 2, 3, 12
 - **Outcome:** When a payment shows up in a card export, an email receipt or both, the user ends up with one charge for
   it (same amount, same merchant, dates within a few days of each other), filed once, even across overlapping or
   renamed exports.
@@ -955,11 +1045,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8
 - **Eval:** `tests/e2e/test_reconcile.py`
 - **Live:** fail (2026-12-12): needs Gmail synced into the data home (gcloud login lacks the Gmail scope)
+- **Live eval:** `src/python/medbot/live.py` (the FR-23 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-24: Read PDF and scanned EOBs
 
 - **Workflow:** W1
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 3, 12
 - **Outcome:** When an EOB or receipt arrives as a PDF attachment or a scanned image, the user ends up with its provider,
   date of service and amounts read as if it were plain text: medbot fetches the attachment and reads scanned pages with
   OCR.
@@ -980,11 +1073,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8
 - **Eval:** `tests/e2e/test_attachments.py`
 - **Live:** fail (2026-12-12): needs Gmail synced into the data home (gcloud login lacks the Gmail scope)
+- **Live eval:** `src/python/medbot/live.py` (the FR-24 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-25: File the insurance and FSA claims end to end
 
 - **Workflow:** W1
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are), owner (he approves each claim, and filing with the payer is his step: it needs his login)
+- **Owner inputs:** 1, 2, 3, 12
 - **Outcome:** When the user pays for medical care with a non-FSA card, they end up with both the insurance claim and the
   FSA claim filed: medbot catches the charge, fetches the EOB, reads the right amounts and files both claims.
 - **Acceptance:**
@@ -1006,11 +1102,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8
 - **Eval:** `tests/e2e/test_claims.py`
 - **Live:** not proven: passed on a data home with no ledger or drafts yet, so nothing was read (2026-12-12)
+- **Live eval:** `src/python/medbot/live.py` (the FR-25 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-26: Open untrusted content only in a throwaway sandbox
 
-- **Workflow:** all workflows
+- **Workflow:** W1: Read EOBs and receipts in a sandbox; all workflows
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are), owner (deploying the cloud sandbox job needs his GCP credentials)
+- **Owner inputs:** 12, 13
 - **Outcome:** When medbot opens untrusted content (an email attachment, a link, a patient portal), the user ends up with
   only the extracted data back: each job runs in its own throwaway cloud sandbox, as air-gapped as possible, with the
   network open only to that one site, and the sandbox is destroyed after the job.
@@ -1028,11 +1127,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8
 - **Eval:** `tests/e2e/test_sandbox.py`
 - **Live:** pass (2026-12-12, medbot live-check on the Mac)
+- **Live eval:** `src/python/medbot/live.py` (the FR-26 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-27: A visit counts as done once its time passes
 
 - **Workflow:** W2
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 3, 4, 9, 12
 - **Outcome:** When an appointment's time passes, the user ends up with that visit counted as done and its next due date
   moved forward. When the user says it didn't happen, everything that followed from it is revoked and the visit is
   scheduled again.
@@ -1047,11 +1149,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/compare/2762b5f...3e11fc404fcb (work/lane-b, landed with `land`)
 - **Eval:** `tests/phase2/test_visits.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): the gcloud login lacks the Calendar scope (403 ACCESS_TOKEN_SCOPE_INSUFFICIENT)
+- **Live eval:** `src/python/medbot/live.py` (the FR-27 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12: proof that a visit happened is too hard to get.
 
 ### FR-28: Pick from open slots before booking or moving a visit
 
 - **Workflow:** W2
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 3, 12
 - **Outcome:** When a follow-up is due or the user asks to move a visit, they end up choosing from the provider's open
   slots that are also free on their calendar before medbot books or moves it. Every booking waits for the user's
   approval for now; booking on its own comes later.
@@ -1066,11 +1171,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/compare/2762b5f...3e11fc404fcb (work/lane-b, landed with `land`)
 - **Eval:** `tests/phase2/test_slots.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): the gcloud login lacks the Calendar scope (403 ACCESS_TOKEN_SCOPE_INSUFFICIENT)
+- **Live eval:** `src/python/medbot/live.py` (the FR-28 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-29: A list of portals, built out as they come up
 
 - **Workflow:** W3
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 1, 12
 - **Outcome:** When a provider uses a patient portal, the user ends up with that portal on medbot's portal list. Tebra is
   the only active portal; each new portal is added to the list and built out when it comes up.
 - **Acceptance:**
@@ -1084,11 +1192,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_portal_list.py`
 - **Live:** pass (2026-12-12, medbot live-check on the Mac)
+- **Live eval:** `src/python/medbot/live.py` (the FR-29 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-30: Skip a provider whose page is unclear
 
 - **Workflow:** W4
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 1, 8, 12
 - **Outcome:** When a provider's page doesn't clearly say whether it offers a service, the user ends up with that
   provider skipped for that service.
 - **Acceptance:**
@@ -1098,11 +1209,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/compare/2762b5f...3e11fc404fcb (work/lane-b, landed with `land`)
 - **Eval:** `tests/phase2/test_providers.py` (the `test_fr30_` cases), run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not proven: passed with no sites.jsonl in the data home, so no provider page was read (2026-12-12)
+- **Live eval:** `src/python/medbot/live.py` (the FR-30 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-31: Read prescription status from Walgreens
 
 - **Workflow:** W5
+- **Substrate:** cloud, device (Walgreens has no status API, so status is read from the Walgreens app on his Pixel), mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 11, 12
 - **Outcome:** When the user's prescription changes status, they end up with that status read from Walgreens, the only
   pharmacy for now: through a Walgreens API if one exists, otherwise by navigating the Walgreens app on the user's phone.
 - **Acceptance:**
@@ -1115,11 +1229,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_rx.py`
 - **Live:** fail (2026-12-12): Walgreens app on the Pixel not wired; Pixel read queued
+- **Live eval:** `src/python/medbot/live.py` (the FR-31 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-32: Nudge when a refill is ready but not picked up
 
 - **Workflow:** W5
+- **Substrate:** cloud, device (status is read from the Walgreens app on his Pixel), mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 11, 12
 - **Outcome:** When a refill is ready but not picked up, the user ends up with a nudge to pick it up.
 - **Acceptance:**
   - `tests/phase2/test_rx.py::test_fr32_a_ready_refill_is_nudged_only_after_ready_nudge_days`
@@ -1133,11 +1250,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_rx.py`
 - **Live:** fail (2026-12-12): Walgreens app on the Pixel not wired; Pixel read queued
+- **Live eval:** `src/python/medbot/live.py` (the FR-32 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-33: Refill loop
 
 - **Workflow:** W6
+- **Substrate:** cloud, device (status is read from the Walgreens app on his Pixel), mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 6, 10, 11, 12
 - **Outcome:** When a refill comes due, the user ends up with that month's prescription at the pharmacy and picked up:
   medbot messages the provider to send it to the pharmacy, verifies the pharmacy has it, nudges pickup and closes the
   loop once it is picked up. The message is a draft for the user's approval for now; it sends on its own later.
@@ -1165,11 +1285,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_refill.py`
 - **Live:** fail (2026-12-12): needs rx/refills.jsonl (current prescription not in mail or calendar); Walgreens app not wired, Pixel read queued
+- **Live eval:** `src/python/medbot/live.py` (the FR-33 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-34: The history sheet keeps itself current
 
 - **Workflow:** W7
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are), owner (deploying the Cloud Run job and its scheduler is his step)
+- **Owner inputs:** 3, 4, 5, 12, 13
 - **Outcome:** When a record appears in any source (the calendar, an EOB, a visit email, or the medical records the user
   keeps in Google Drive), the user ends up with it in the history sheet without asking, and the sheet keeps hydrating
   itself continuously.
@@ -1185,11 +1308,14 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** https://github.com/djdk-inc/medbot/compare/2762b5f...3e11fc404fcb (work/lane-b, landed with `land`)
 - **Eval:** `tests/phase2/test_history_sync.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** fail (2026-12-12): needs Gmail synced into the data home (gcloud login lacks the Gmail scope)
+- **Live eval:** `src/python/medbot/live.py` (the FR-34 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-35: A visit paid in several charges is one claim
 
 - **Workflow:** W1
+- **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
+- **Owner inputs:** 1, 2, 3, 12
 - **Outcome:** When the user pays for one visit in several charges (a copay at the desk, then the balance once the EOB
   comes), they end up with one claim for the visit's documented amount that covers every one of those charges, instead
   of each charge coming back to them as "amount differs". A receipt for the visit's total is never counted as one more
@@ -1200,4 +1326,5 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **PR:** none yet
 - **Eval:** `tests/e2e/test_split_payments.py` (to come), on recorded mail and card exports, read-only run first
 - **Live:** not run
+- **Live eval:** none yet
 - **Source:** owner, 2026-12-13.
