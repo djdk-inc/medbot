@@ -10,7 +10,7 @@ from medbot.home import MedbotError
 
 Row = dict[str, Any]
 
-CHARGE_EVENTS = frozenset({"candidate", "excluded_fsa_card", "ineligible", "needs_user", "declined"})
+CHARGE_EVENTS = frozenset({"candidate", "excluded_fsa_card", "ineligible", "needs_user", "declined", "covered"})
 DRAFT_EVENTS = frozenset(
     {
         "drafted",

@@ -11,7 +11,7 @@ from medbot.oracles import check_ledger, check_packages
 
 OLDER_THAN = timedelta(days=30)
 STALE_AFTER = timedelta(days=30)
-NOT_OWED = frozenset({"excluded_fsa_card", "ineligible", "declined"})
+NOT_OWED = frozenset({"excluded_fsa_card", "ineligible", "declined", "covered"})
 RUN_NAME = re.compile(r"[0-9]{8}T[0-9]{12}")
 
 

@@ -17,11 +17,12 @@ from medbot.extract import (
     is_status_sender,
     named_persons,
     person_words,
+    service_day,
     unreadable,
 )
 from medbot.home import ROOT, Home, MedbotError, Profile, load_profile
 from medbot.ledger import Row
-from medbot.reconcile import anchor, reconcile
+from medbot.reconcile import MATCH_WINDOW_DAYS, anchor, reconcile
 from medbot.sources import (
     AttachmentRef,
     Charge,
@@ -34,6 +35,7 @@ from medbot.sources import (
     read_mail,
     read_messages,
 )
+from medbot.splits import Visit, paid_for, settle, ways
 
 SERVICE_WINDOW_BEFORE = timedelta(days=120)
 SERVICE_WINDOW_AFTER = timedelta(days=7)
@@ -108,11 +110,11 @@ def claimable(profile: Profile, service: date, today: date) -> bool:
     return in_year and today <= profile.plan_year_end + timedelta(days=profile.runout_days)
 
 
-def build_draft(context: Context, charge: Charge, provider: str, category: str, doc: Document, kind: str) -> Row:
+def build_draft(context: Context, charges: list[Charge], provider: str, category: str, doc: Document, kind: str) -> Row:
     insurance = kind == "insurance"
     body: Row = {
         "claim_kind": kind,
-        "charge_ids": [charge.charge_id],
+        "charge_ids": [charge.charge_id for charge in charges],
         "provider": provider,
         "category": category,
         "date_of_service": str(doc.service_day),
@@ -154,7 +156,7 @@ def run_judge(context: Context, draft: Row, doc: Document) -> dict[str, Any]:
     return verdict
 
 
-def judged_rows(context: Context, draft: Row, doc: Document, charge: Charge) -> list[Row]:
+def judged_rows(context: Context, draft: Row, doc: Document, charges: list[Charge]) -> list[Row]:
     head = {
         "draft_id": draft["draft_id"],
         "draft_hash": draft["draft_hash"],
@@ -175,7 +177,7 @@ def judged_rows(context: Context, draft: Row, doc: Document, charge: Charge) -> 
     defects = verdict.get("defects") or [{"oracle": "EJ", "expected": "a verdict", "actual": verdict.get("error")}]
     rows.append({**head, "event": "judge_fail", "defects": defects})
     named = "; ".join(f"{d['oracle']} expected {d['expected']}, actual {d['actual']}" for d in defects)
-    rows.append({"charge_id": charge.charge_id, "event": "needs_user", "reason": f"judge: {named}"})
+    rows.extend({"charge_id": c.charge_id, "event": "needs_user", "reason": f"judge: {named}"} for c in charges)
     return rows
 
 
@@ -212,13 +214,180 @@ def evaluate(context: Context, charge: Charge, drafted: set[str], taken: set[str
     if not claimable(context.profile, service, context.today):
         reason = f"date of service {service} is outside the claimable plan year"
         return [{"charge_id": charge.charge_id, "event": "needs_user", "reason": reason}]
+    return drafts_for(context, [charge], provider or doc.provider or charge.merchant, category, doc, drafted)
+
+
+def drafts_for(
+    context: Context, charges: list[Charge], provider: str, category: str, doc: Document, drafted: set[str]
+) -> list[Row]:
     kinds = ["insurance", "fsa"] if unbilled(context.profile, doc) else ["fsa"]
     rows: list[Row] = []
     for kind in kinds:
-        draft = build_draft(context, charge, provider or doc.provider or charge.merchant, category, doc, kind)
+        draft = build_draft(context, charges, provider, category, doc, kind)
         if draft["draft_hash"] not in drafted:
-            rows.extend(judged_rows(context, draft, doc, charge))
+            rows.extend(judged_rows(context, draft, doc, charges))
     return [*(r for r in rows if r["event"] != "needs_user"), *(r for r in rows if r["event"] == "needs_user")]
+
+
+def own_document(context: Context, charge: Charge, provider: str, owners: dict[str, set[str]]) -> Document | None:
+    taken = {sha for sha, charge_ids in owners.items() if charge_ids - {charge.charge_id}}
+    docs = documents_for(context, charge, provider, taken)
+    return next((doc for doc in docs if charged_amount(context.profile, doc) == charge.amount_cents), None)
+
+
+def visit_rank(visit: Visit) -> tuple[int, bool]:
+    first_paid = min(charge.day for charge in visit.charges)
+    return abs(((visit.doc.service_day or first_paid) - first_paid).days), visit.doc.kind != "eob"
+
+
+def dateless(doc: Document) -> bool:
+    return service_day(doc.text) is None
+
+
+def near_day(day: date, days: set[date]) -> bool:
+    return any(abs((day - other).days) <= MATCH_WINDOW_DAYS for other in days)
+
+
+def same_visit(doc: Document, doc_days: set[date], other: Document, other_days: set[date], provider: str) -> bool:
+    if not doc.names_provider(provider) or doc.service_day is None or other.service_day is None:
+        return False
+    if dateless(other) and not dateless(doc):
+        return paid_for(other, doc.service_day) and near_day(other.service_day, doc_days)
+    if dateless(doc) and not dateless(other):
+        return paid_for(doc, other.service_day) and near_day(doc.service_day, other_days)
+    return doc.service_day == other.service_day
+
+
+def alike(doc: Document, other: Document) -> bool:
+    if doc.service_day is None or other.service_day is None:
+        return False
+    if dateless(doc) and not dateless(other):
+        return paid_for(doc, other.service_day)
+    if dateless(other) and not dateless(doc):
+        return paid_for(other, doc.service_day)
+    return doc.service_day == other.service_day
+
+
+def one_per_visit(found: list[Visit]) -> list[Visit]:
+    clusters: list[list[Visit]] = []
+    for visit in sorted(found, key=lambda visit: dateless(visit.doc)):
+        home = next(
+            (cluster for cluster in clusters if any(alike(visit.doc, other.doc) for other in cluster)),
+            None,
+        )
+        if home is None:
+            clusters.append([visit])
+        else:
+            home.append(visit)
+    return [min(cluster, key=visit_rank) for cluster in clusters]
+
+
+def paid_days(charge_ids: set[str], known: dict[str, Row]) -> set[date]:
+    return {date.fromisoformat(str(known[charge_id]["day"])) for charge_id in charge_ids if charge_id in known}
+
+
+@dataclass(frozen=True)
+class Splits:
+    visits: dict[str, Visit]
+    tangled: dict[str, str]
+    covered: dict[str, Row]
+
+
+def split_visits(context: Context, charges: list[Charge], owners: dict[str, set[str]], known: dict[str, Row]) -> Splits:
+    pool: list[tuple[Charge, str, str]] = []
+    spoken_for: list[tuple[Document, set[date], str, int | None]] = []
+    for charge in charges:
+        match = provider_for(context.profile, charge.merchant)
+        if match is None or classify(charge.merchant, match[1]) != "eligible":
+            continue
+        own = own_document(context, charge, match[0], owners)
+        if own is None:
+            pool.append((charge, match[0], match[1]))
+        else:
+            spoken_for.append((own, {charge.day}, match[0], charged_amount(context.profile, own)))
+    claimed = [
+        (
+            doc,
+            owners[doc.sha256],
+            {date.fromisoformat(str(known[cid]["day"])) for cid in owners[doc.sha256] if cid in known},
+        )
+        for doc in context.documents
+        if owners.get(doc.sha256)
+    ]
+
+    by_parts: dict[frozenset[str], list[Visit]] = {}
+    covers: dict[frozenset[str], tuple[Visit, frozenset[str]]] = {}
+    for doc in context.documents:
+        target = charged_amount(context.profile, doc)
+        if doc.kind not in ("eob", "receipt") or doc.service_day is None or target is None:
+            continue
+        for provider, category in {(p, c) for _, p, c in pool}:
+            if not doc.names_provider(provider):
+                continue
+            near = [ch for ch, p, _ in pool if p == provider and paid_for(doc, ch.day)]
+            for combo in ways(target, near):
+                ids = frozenset(charge.charge_id for charge in combo)
+                days = {charge.day for charge in combo}
+                parts = tuple(sorted(combo, key=lambda charge: (charge.day, charge.charge_id)))
+                visit = Visit(doc, parts, provider, category)
+                if any(
+                    other.sha256 == doc.sha256 or (amount == target and same_visit(doc, days, other, own, provider))
+                    for other, own, provider, amount in spoken_for
+                ):
+                    continue
+                holders: list[str] = [
+                    charge_id
+                    for other, holder, held in claimed
+                    if holder - ids
+                    and (
+                        other.sha256 == doc.sha256
+                        or (
+                            charged_amount(context.profile, other) == target
+                            and same_visit(doc, days, other, held, provider)
+                        )
+                    )
+                    for charge_id in holder
+                ]
+                if holders:
+                    mailed = frozenset(holders)
+                    if all(str(known.get(cid, {}).get("source_txn_id", "-")) == "" for cid in mailed):
+                        covers.setdefault(ids, (visit, mailed))
+                    continue
+                by_parts.setdefault(ids, []).append(visit)
+    options = [visit for found in by_parts.values() for visit in one_per_visit(found)]
+    sure, unsure = settle(options)
+    visits = {charge.charge_id: visit for visit in sure for charge in visit.charges}
+    tangled: dict[str, str] = {}
+    for visit in sorted(unsure, key=lambda visit: -(charged_amount(context.profile, visit.doc) or 0)):
+        amount = (charged_amount(context.profile, visit.doc) or 0) / 100
+        reason = f"split payments: charges at {visit.provider} add up to the documented ${amount:.2f} more than one way"
+        tangled.update({charge.charge_id: reason for charge in visit.charges if charge.charge_id not in visits})
+    covered: dict[str, Row] = {}
+    lone = [
+        entry
+        for entry in covers.values()
+        if sum(not entry[0].charge_ids.isdisjoint(o[0].charge_ids) for o in covers.values()) == 1
+    ]
+    for visit, mailed in lone:
+        if visit.charge_ids & (set(visits) | set(tangled)):
+            continue
+        reason = f"split payments: this visit at {visit.provider} is already claimed through its receipt"
+        for charge in visit.charges:
+            covered[charge.charge_id] = {
+                "charge_id": charge.charge_id,
+                "event": "covered",
+                "covered_by": sorted(mailed),
+                "reason": reason,
+            }
+    return Splits(visits, tangled, covered)
+
+
+def evaluate_visit(context: Context, visit: Visit, drafted: set[str]) -> list[Row]:
+    service = visit.doc.service_day or visit.charges[0].day
+    if not claimable(context.profile, service, context.today):
+        reason = f"date of service {service} is outside the claimable plan year"
+        return [{"charge_id": charge.charge_id, "event": "needs_user", "reason": reason} for charge in visit.charges]
+    return drafts_for(context, list(visit.charges), visit.provider, visit.category, visit.doc, drafted)
 
 
 def document_owners(context: Context, rows: list[Row]) -> dict[str, set[str]]:
@@ -308,6 +477,7 @@ def find(context: Context, rows: list[Row]) -> list[Row]:
     drafted = {str(row["draft_hash"]) for row in rows if row.get("event") == "drafted"} - set(stale)
     new: list[Row] = []
     owners = document_owners(context, rows)
+    waiting: list[Charge] = []
     for charge in candidates(context, rows):
         current = status.get(charge.charge_id)
         if current is None:
@@ -323,15 +493,31 @@ def find(context: Context, rows: list[Row]) -> list[Row]:
             taken = {sha for sha, charge_ids in owners.items() if charge_ids - {charge.charge_id}}
             new.extend(redrafted(evaluate(context, charge, drafted, taken), set(stale)))
             continue
-        taken = {sha for sha, charge_ids in owners.items() if charge_ids - {charge.charge_id}}
-        result = evaluate(context, charge, drafted, taken)
+        waiting.append(charge)
+    known = {str(row["charge_id"]): row for row in rows if row.get("event") == "candidate"}
+    splits = split_visits(context, waiting, owners, known)
+    visits, tangled = splits.visits, splits.tangled
+    for visit in set(visits.values()):
+        owners.setdefault(visit.doc.sha256, set()).update(visit.charge_ids)
+    seen_visits: set[str] = set()
+    for charge in waiting:
+        visit = visits.get(charge.charge_id)
+        if charge.charge_id in splits.covered:
+            result = [splits.covered[charge.charge_id]]
+        elif visit is not None:
+            if visit.charges[0].charge_id in seen_visits:
+                continue
+            seen_visits.add(visit.charges[0].charge_id)
+            result = evaluate_visit(context, visit, drafted)
+        elif charge.charge_id in tangled:
+            result = [{"charge_id": charge.charge_id, "event": "needs_user", "reason": tangled[charge.charge_id]}]
+        else:
+            taken = {sha for sha, charge_ids in owners.items() if charge_ids - {charge.charge_id}}
+            result = evaluate(context, charge, drafted, taken)
         for row in result:
             for sha in row.get("documents", []):
-                owners.setdefault(str(sha), set()).add(charge.charge_id)
-        unchanged = len(result) == 1 and result[0].get("reason") == (current or {}).get("reason")
-        if current is not None and unchanged and result[0]["event"] == "needs_user":
-            continue
-        new.extend(result)
+                owners.setdefault(str(sha), set()).update(ledger.charge_ids(row))
+        new.extend(row for row in result if not repeated(row, status))
     return new
 
 
@@ -352,6 +538,16 @@ def claim_for(draft_id: str, draft: Row) -> Row:
 
 def claim_text(claim: Row) -> str:
     return json.dumps(claim, indent=2) + "\n"
+
+
+def repeated(row: Row, status: dict[str, Row]) -> bool:
+    current = status.get(str(row.get("charge_id")))
+    return (
+        row.get("event") == "needs_user"
+        and current is not None
+        and current.get("event") == "needs_user"
+        and current.get("reason") == row.get("reason")
+    )
 
 
 def package(context: Context, rows: list[Row]) -> list[Row]:

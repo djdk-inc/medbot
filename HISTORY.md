@@ -458,3 +458,52 @@ HOW TO USE THIS FILE
 - The full gate ran 88-92 s against the 90 s budget on a 4-core VM. About 1,000 test calls each started `python -m medbot`, and each paid ~230 ms of interpreter start, imports and Typer's pydantic setup before ~20 ms of work. `run_medbot` now hands each call to one fork server per test worker that has already imported `medbot.cli`; every call is still its own process (forked, with its own argv, environment, cwd and stdin/stdout/stderr, real exit code and traceback), so isolation is unchanged. An in-process CliRunner was rejected because it shares module state, `sys.exit` and stdio with the test. `test_cli_runner.py` holds the stand-in to byte-identical output and exit codes against a fresh process. Module-level reads of the environment at import (Typer's `TYPER_USE_RICH`) see the worker's environment, not the call's; no test sets them. `test_smoke.py` still launches the installed `medbot` entry point.
 - The live-check tests in live mode fetched `https://directory.example.com` (rejected by the cloud proxy, resolved on the Mac) and ran the real `gcloud`, which on a logged-in Mac returns a real token. The plan now points at a recorded directory page by `file://` URI and a stub `gcloud` that fails sits first on `PATH`, so the live path runs with no network.
 - Documents were hashed after newline translation (`read_text`), so a CRLF edit passed and a byte that is not UTF-8 gave a traceback; a document whose mail body had CRLF failed its own fresh package. Packaging now writes each document as the exact UTF-8 bytes its approved sha256 covers and E1.3 hashes raw bytes. Any other entry in `outbox/<draft>/`, file or folder (a Finder `.DS_Store` included), fails E1.3, because the folder is what the user uploads by hand.
+## A visit paid in several charges is one claim (FR-35) (2026-12-13)
+
+- A copay at the desk and a balance after the EOB each matched the EOB on provider but not on amount, so both went to
+  the user as "amount differs". Drafts already carried `charge_ids` as a list, so the ledger, approvals, decline,
+  status mail and the metric needed no change; only the matching groups charges.
+- Grouping runs only over charges with no document of their own exact amount, at a profile provider, 2 to 4 charges,
+  and only when the sum is exact. A payment with its own receipt stays its own claim even when an EOB covers the visit:
+  the narrower default, so a receipt that already matches is never folded into a bigger claim.
+- When charges add up to a document more than one way, or a charge fits two visits, nothing is drafted: a wrong group
+  is money claimed against the wrong visit, and the user can sort it in one look. Same fail-closed rule as status mail
+  (FR-6).
+- A lone email receipt that equals exactly one sum of earlier same-merchant payments is the visit's total, not a new
+  payment, so it is dropped as a charge but kept as a document. Without that, a total receipt plus the split card rows
+  would claim the visit twice.
+- The judge is unchanged: it never sees charges, only the draft and its document, and the amount still has to equal the
+  document's.
+- Clean-room round 1 (blind executor on 4 randomized homes, separate judge) met all 26 planted cases and found two
+  holes, both fixed: one EOB could back a whole payment's claim and a split in the same run (a document claimed by a
+  payment of its exact amount now never backs a split), and a total receipt stayed a charge when the payments added up
+  more than one way (any matching sum now makes it the visit's total). The judge's 17 cases joined the eval.
+- Clean-room round 2 (4 new randomized homes) found three more: one unclear visit blocked other visits that shared a
+  possible charge, so medbot now keeps the pairing of visits to charges that settles the most visits and drafts only
+  the visits every such pairing agrees on; a total receipt with no date of service missed the earlier payments, so its
+  window runs back 120 days from its payment day; and a second document for a visit a whole payment already claims
+  (same provider, date of service and amount) could back a split, which it no longer does.
+- Clean-room round 3 (4 new randomized homes, 26 planted cases all met) found three holes in the judge's own edge
+  cases. The visit search ran once over the whole home and gave up past 13 visits, calling every visit unclear, so
+  visits that share no charge and no document are now settled separately. A visit claimed in an earlier run (a whole
+  payment, or a total receipt that arrived before the balance's card row) could be claimed again as a split, so any
+  document that already backs a claim, or another document for that visit, never backs a split. And a split was
+  skipped when more than 16 charges at the provider fell in the window; the sum search now finds the last charge by
+  amount, which handles 100. A visit that adds up one way but competes for charges now says so instead of "more than
+  one way".
+- Clean-room round 4 (24 planted cases all met) found two more. Nine or more visits with the same copay chained into
+  one tangle and the exhaustive pairing search gave up, so nothing was drafted. The search now asks only how many
+  visits the best pairing settles, with and without each visit, and when every visit shares at most one charge with
+  other visits (the fixed-copay shape) it is a bipartite matching of documents to charges, which takes milliseconds
+  at 30 visits; random small cases agree with brute force. And a total receipt with no date of service, claimed as a
+  charge before the balance's card row arrived, let the EOB back a split of the same visit in the next run: a
+  dateless receipt is now the same visit as a document whose date of service falls in the receipt's window.
+- Clean-room round 5 (25 planted cases all met) found five more, all fixed. Two visits with the same amount at
+  different dates were merged into one, so documents are now the same visit only on the same date of service, or for
+  a dateless receipt, when its payment day is within 3 days of the other document's charges. A rerun appended new
+  needs-user rows when the reason text flipped between "more than one way" and "another visit's", so both now read
+  "more than one way". A total receipt claimed before the balance left the card charges as "amount differs"; they are
+  now `covered` by that claim and leave the metric. A later dateless receipt was blocked by an earlier visit's claim
+  for the same reason as the first finding. And visits that share two charges each (a copay plus a fee) made the
+  pairing search exponential; it is now an exact layered search over documents in reverse date order, with a work
+  limit past which the group fails closed, and it agrees with brute force on random small cases.

@@ -101,6 +101,21 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
    read (truncated, garbage, empty or blank) and that comes from mail naming the charge's provider, dated from 7 days
    before the charge to 120 days after it, makes the charge needs-user with the reason `unreadable attachment <name>`
    and no draft: an amount is never guessed.
+   A visit paid in several charges (a copay, then the balance) is one claim: when charges at one profile provider,
+   none with its own document of its exact amount, add up exactly to one EOB or receipt (2 to 4 charges), that
+   document backs one draft whose `charge_ids` lists them all, with the document's amount. Each charge must be dated
+   from 7 days before the document's date of service to 120 days after it; for a receipt with no date of service, from
+   120 days before its payment day to 3 days after. When several visits at one provider compete for the same charges,
+   medbot keeps the pairing that settles the most visits; a visit settled the same way in every such pairing is
+   drafted. Charges of a visit that adds up more than one way, or could be another visit's, are needs-user:
+   *"split payments: charges at <provider> add up to the documented $X more than one way"*. Visits that share no
+   charge and no document are settled separately. A receipt whose amount equals any such sum of earlier payments to
+   the same merchant is the visit's total, never one more charge. Two documents are the same visit when both name the
+   provider and have the same date of service, or when one is a receipt with no date of service whose window holds the
+   other's date of service and whose payment day is within 3 days of one of the other's charges. A document that backs
+   a claim, in this run or an earlier one, or another document for that same visit, never backs a split; when that
+   claim was a total receipt, the visit's card charges are marked `covered` (*"split payments: this visit at
+   <provider> is already claimed through its receipt"*) and leave the metric (FR-35).
    Labels tolerate OCR dropping spaces (`Date ofservice:`, `$ 180.00`), and a provider split across lines (`Provider:` alone
    with the name on the next line, or the name wrapped over two or three lines) still matches.
 4. **Plan year.** A date of service outside the plan year, or a run after the plan year end plus the run-out days,
@@ -415,7 +430,12 @@ Parsing and scope:
 
 - Parsing reads labeled lines (`Provider:`, `Date of service:`, `Patient responsibility:`, `Amount paid:`). Real EOB
   and receipt mail that uses other wording becomes needs-user until a parser covers it.
-- One charge maps to one claim. A service paid in several charges (copay, then balance) is needs-user.
+- A visit paid in several charges becomes one claim only at a provider in the profile, only for 2 to 4 charges that
+  add up exactly to one document, and only when at most 100 charges at that provider, each smaller than the
+  document's amount and without a document of its own, fall in its window (FR-35); anything else stays needs-user.
+  A visit with a fixed copay whose window also holds the next visits' copays adds up more than one way, so a series
+  of such visits stays needs-user unless the pairing settles it; when the pairing search grows past its work limit,
+  every visit in that group stays needs-user.
 - The lane A gaps (FR-1 lab and hearing-aid merchants and refund rows, FR-2 dateless receipts, FR-5 the edited-draft
   message, FR-6 status mail that ties to no single claim, FR-24 split provider lines) were fixed and landed on
   2026-12-13 (21a6356); a blind clean-room round confirmed each.
@@ -1363,10 +1383,88 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   of each charge coming back to them as "amount differs". A receipt for the visit's total is never counted as one more
   charge, so the visit is claimed once. A payment with its own matching EOB or receipt stays its own claim. When the
   charges could add up to the visit's amount more than one way, nothing is drafted and the user is told why.
-- **Acceptance:** to come with the build
+- **Acceptance:**
+  - `tests/e2e/test_split_payments.py::test_fr35_a_copay_and_a_balance_for_one_visit_become_one_claim_for_the_eob_amount`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_read_only_run_plans_the_one_claim_and_writes_nothing`
+  - `tests/e2e/test_split_payments.py::test_fr35_the_split_claim_files_once_and_both_charges_leave_the_metric`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_status_mail_for_the_visit_marks_the_split_claim_paid`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_receipt_for_the_visit_total_is_never_one_more_charge`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_total_receipt_alone_documents_the_split_charges`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_payment_with_its_own_receipt_stays_its_own_claim`
+  - `tests/e2e/test_split_payments.py::test_fr35_charges_that_add_up_more_than_one_way_draft_nothing_and_say_why`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_charge_at_another_provider_is_never_part_of_the_visit`
+  - `tests/e2e/test_split_payments.py::test_fr35_an_unbilled_visit_paid_in_two_charges_yields_one_insurance_and_one_fsa_claim`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_balance_paid_in_a_later_run_joins_the_copay_in_one_claim`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_rerun_adds_nothing`
+  - `tests/e2e/test_split_payments.py::test_fr35_declining_the_split_claim_declines_every_charge_on_it`
+  - `tests/e2e/test_split_payments.py::test_fr35_three_charges_for_one_visit_become_one_claim`
+  - `tests/e2e/test_split_payments.py::test_fr35_four_charges_for_one_visit_become_one_claim`
+  - `tests/e2e/test_split_payments.py::test_fr35_five_charges_are_never_one_visit`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_charge_seven_days_before_the_visit_joins_it_and_eight_days_does_not`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_charge_120_days_after_the_visit_joins_it_and_121_days_does_not`
+  - `tests/e2e/test_split_payments.py::test_fr35_the_ambiguous_reason_names_the_provider_and_the_documented_amount`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_copay_alone_is_needs_user_amount_differs`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_total_receipt_mailed_after_the_claim_is_never_one_more_charge_or_claim`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_receipt_that_is_no_sum_of_payments_stays_its_own_charge`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_document_backing_a_whole_payment_never_also_backs_a_split`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_payment_on_the_fsa_card_is_never_part_of_the_visit`
+  - `tests/e2e/test_split_payments.py::test_fr35_charges_at_a_merchant_outside_the_profile_are_never_one_visit`
+  - `tests/e2e/test_split_payments.py::test_fr35_metric_counts_the_split_charges_until_the_claim_is_filed`
+  - `tests/e2e/test_split_payments.py::test_fr35_two_split_visits_at_one_provider_are_two_claims`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_charge_with_its_own_receipt_keeps_the_rest_out_of_a_split`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_total_receipt_is_never_one_more_charge_when_the_payments_add_up_more_than_one_way`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_read_only_run_leaves_every_file_byte_identical`
+  - `tests/e2e/test_split_payments.py::test_fr35_an_ambiguous_visit_never_blocks_another_visit_whose_charges_add_up_one_way`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_total_receipt_with_no_date_of_service_is_never_one_more_charge`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_dateless_total_receipt_is_never_one_more_charge_when_the_payments_add_up_more_than_one_way`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_visit_with_a_whole_payment_and_a_total_receipt_is_claimed_once`
+  - `tests/e2e/test_split_payments.py::test_fr35_competing_visits_with_one_best_pairing_are_both_drafted`
+  - `tests/e2e/test_split_payments.py::test_fr35_fifteen_split_visits_in_one_run_are_fifteen_claims`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_split_visit_is_found_among_seventeen_undocumented_copays`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_whole_payment_claimed_in_an_earlier_run_keeps_its_visit_from_a_second_claim`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_dateless_total_receipt_mailed_after_the_claim_is_never_one_more_charge_or_claim`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_total_receipt_seen_before_the_balance_card_row_never_claims_the_visit_twice`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_dateless_receipt_window_is_120_days_before_to_3_days_after_its_payment_day`
+  - `tests/e2e/test_split_payments.py::test_fr35_a_split_at_a_merchant_outside_the_profile_with_an_eob_is_never_one_claim`
+  - `tests/e2e/test_split_payments.py::test_fr35_four_charges_with_mixed_card_prefixes_and_a_fifth_outside_the_window`
+  - `tests/e2e/test_split_payments.py::test_fr35_visits_that_each_add_up_one_way_but_share_a_charge_say_more_than_one_way`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_a_fixed_copay_at_twelve_paid_up_visits_is_one_claim_per_visit`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_a_fixed_copay_at_thirty_weekly_paid_up_visits_is_thirty_claims`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_thirty_six_split_visits_across_two_providers_in_a_year_are_thirty_six_claims`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_a_split_visit_is_found_in_a_pool_of_one_hundred_charges`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_copay_then_eob_then_balance_over_three_runs_is_one_claim`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_a_declined_split_is_never_drafted_again_when_its_total_receipt_arrives`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_a_claimed_split_then_a_late_eob_copy_and_receipt_add_nothing`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_a_dateless_total_receipt_seen_before_the_balance_card_row_never_claims_the_visit_twice`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_an_eob_and_a_receipt_of_the_visit_amount_with_charges_across_runs_are_one_claim`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_a_visit_that_adds_up_one_way_and_competes_says_more_than_one_way`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_two_visits_on_one_day_at_one_provider_with_their_own_amounts_are_two_claims`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_one_day_visits_with_one_copay_amount_say_why_and_draft_nothing`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_more_than_one_hundred_charges_in_the_window_stay_needs_user`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_an_ambiguous_visit_settles_when_a_later_document_takes_one_of_its_ways`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_an_eob_and_a_forwarded_copy_of_it_back_one_claim`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_a_dateless_total_receipt_before_both_the_balance_and_the_eob_never_claims_the_visit_twice`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_nine_paid_up_visits_with_one_copay_amount_are_nine_claims`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_a_dated_total_receipt_before_both_the_balance_and_the_eob_never_claims_the_visit_twice`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_two_visits_whose_only_way_is_the_same_charges_draft_nothing_and_say_why`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_visit_in_every_best_pairing_is_drafted_when_same_amount_visits_share_its_charges`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_rerun_after_a_settled_visit_takes_one_way_of_a_competing_visit_adds_nothing`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_rerun_after_a_split_takes_the_document_a_lone_charge_was_compared_to_adds_nothing`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_dateless_total_receipt_before_the_balance_leaves_no_charge_of_the_visit_as_amount_differs`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_dated_total_receipt_before_the_balance_and_the_eob_leaves_no_charge_of_the_visit_as_amount_differs`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_later_visit_documented_only_by_a_dateless_receipt_is_claimed_after_an_earlier_visit_of_that_amount`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_the_same_two_visits_in_one_run_and_across_runs_are_claimed_the_same_way`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_twelve_visits_paying_a_fixed_copay_and_a_fixed_fee_are_twelve_claims_within_ten_seconds`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_thirty_visits_paying_a_fixed_copay_and_a_fixed_fee_are_thirty_claims`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_sixty_one_visits_six_days_apart_with_one_copay_amount_say_why_within_ten_seconds`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_forty_five_fixed_copay_visits_with_one_extra_copay_draft_the_forced_visits_within_ten_seconds`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_second_copy_of_a_dateless_total_receipt_after_the_split_claim_adds_nothing`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_dateless_total_receipt_and_its_eob_are_one_claim_whatever_the_payment_day`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_later_visit_with_a_dated_receipt_of_the_same_amount_is_its_own_claim`
 - **Status:** open
 - **PR:** none yet
-- **Eval:** `tests/e2e/test_split_payments.py` (to come), on recorded mail and card exports, read-only run first
+- **Eval:** `tests/e2e/test_split_payments.py`, `tests/e2e/test_split_payments_more.py`,
+  `tests/e2e/test_split_payments_edges.py`, on recorded mail and card exports, read-only run first
 - **Live:** not run
 - **Live eval:** none yet
 - **Source:** owner, 2026-12-13.
