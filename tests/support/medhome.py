@@ -1,8 +1,9 @@
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
+
+from tests.support.medrun import run_medbot
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 TODAY = "2026-12-07"
@@ -103,9 +104,7 @@ def write_messages(home: Path, messages: list[dict[str, str]]) -> None:
 
 def medbot(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "MEDBOT_HOME": str(home), "PYTHONPATH": str(ROOT / "src" / "python")}
-    return subprocess.run(
-        [sys.executable, "-m", "medbot", *args], capture_output=True, text=True, env=env, cwd=ROOT, check=False
-    )
+    return run_medbot(args, env=env, cwd=ROOT)
 
 
 def ok(home: Path, *args: str) -> str:

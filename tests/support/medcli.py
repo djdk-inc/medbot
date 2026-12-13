@@ -1,9 +1,9 @@
 import json
-import subprocess
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from tests.support.medrun import run_medbot
 
 
 @dataclass(frozen=True)
@@ -15,13 +15,7 @@ class Ran:
 
 
 def medbot(*args: str | Path, cwd: Path | None = None) -> Ran:
-    done = subprocess.run(
-        [sys.executable, "-m", "medbot", *(str(arg) for arg in args)],
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=cwd,
-    )
+    done = run_medbot(args, cwd=cwd)
     rows = [json.loads(line) for line in done.stdout.splitlines() if line.strip().startswith("{")]
     lines = [line for line in done.stdout.splitlines() if line.strip()]
     return Ran(done.returncode, rows, lines, done.stderr)

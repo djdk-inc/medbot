@@ -2,10 +2,10 @@ import hashlib
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 from tests.support.medhome import ROOT, TODAY, build_home
+from tests.support.medrun import run_medbot
 
 
 def snapshot(root: Path) -> dict[str, str]:
@@ -23,9 +23,7 @@ def read_only(home: Path, cwd: Path, *args: str) -> subprocess.CompletedProcess[
         "MEDBOT_READ_ONLY": "1",
         "PYTHONPATH": str(ROOT / "src" / "python"),
     }
-    return subprocess.run(
-        [sys.executable, "-m", "medbot", *args], capture_output=True, text=True, env=env, cwd=cwd, check=False
-    )
+    return run_medbot(args, env=env, cwd=cwd)
 
 
 def planned(done: subprocess.CompletedProcess[str]) -> list[str]:

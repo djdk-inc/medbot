@@ -1,9 +1,9 @@
 import json
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+
+from tests.support.medrun import run_medbot
 
 DIRECTORY = "https://directory.example-health.test/ppo"
 
@@ -40,11 +40,8 @@ def sources(tmp_path: Path) -> Path:
 
 
 def run(sources: Path, provider: str) -> dict[str, str]:
-    done = subprocess.run(
+    done = run_medbot(
         [
-            sys.executable,
-            "-m",
-            "medbot",
             "provider-check",
             "--provider",
             provider,
@@ -55,8 +52,6 @@ def run(sources: Path, provider: str) -> dict[str, str]:
             "--sources",
             str(sources),
         ],
-        capture_output=True,
-        text=True,
         check=True,
     )
     return json.loads(done.stdout)
@@ -88,11 +83,8 @@ def test_fr15_an_html_directory_page_is_unknown_not_a_crash(tmp_path: Path) -> N
     site = tmp_path / "site.html"
     site.write_text("<html><body>We offer dental cleaning.</body></html>", encoding="utf-8")
     (tmp_path / "plan.json").write_text(json.dumps({"directory_url": page.as_uri()}), encoding="utf-8")
-    done = subprocess.run(
+    done = run_medbot(
         [
-            sys.executable,
-            "-m",
-            "medbot",
             "provider-check",
             "--provider",
             "Bright Smile Dental",
@@ -103,8 +95,6 @@ def test_fr15_an_html_directory_page_is_unknown_not_a_crash(tmp_path: Path) -> N
             "--site-url",
             site.as_uri(),
         ],
-        capture_output=True,
-        text=True,
         check=False,
     )
     assert done.returncode == 0, done.stderr
@@ -122,11 +112,8 @@ def site_check(tmp_path: Path, name: str, page_text: str) -> tuple[int, dict[str
     (tmp_path / "plan.json").write_text(json.dumps({"directory_url": directory.as_uri()}), encoding="utf-8")
     site = tmp_path / f"{name}.html"
     site.write_text(f"<html><body>{page_text}</body></html>", encoding="utf-8")
-    done = subprocess.run(
+    done = run_medbot(
         [
-            sys.executable,
-            "-m",
-            "medbot",
             "provider-check",
             "--provider",
             "Bright Smile Dental",
@@ -137,8 +124,6 @@ def site_check(tmp_path: Path, name: str, page_text: str) -> tuple[int, dict[str
             "--site-url",
             site.as_uri(),
         ],
-        capture_output=True,
-        text=True,
         check=False,
     )
     out: dict[str, str] = json.loads(done.stdout.splitlines()[-1]) if done.stdout.strip() else {}

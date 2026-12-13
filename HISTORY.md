@@ -449,3 +449,10 @@ HOW TO USE THIS FILE
 ## Broken input files stop with one `medbot:` line, never a traceback (FR-7)
 
 - A non-UTF-8 CSV, profile or mail file is refused, not decoded as cp1252 or Latin-1: the same bytes are different text in each, and a wrong guess silently changes merchant names that charge ids and provider matches hang on. `run` now creates its run folder before any step that can fail, so the Metric's "newest run has no report.json" test covers every failure, not just the ones inside the pipeline.
+
+## Tests launch medbot through a fork server, and never reach the network (gate time)
+
+`tests/support/medrun.py`, `tests/support/medfork.py`, `tests/e2e/test_cli_runner.py`, `tests/e2e/test_live_check.py`
+
+- The full gate ran 88-92 s against the 90 s budget on a 4-core VM. About 1,000 test calls each started `python -m medbot`, and each paid ~230 ms of interpreter start, imports and Typer's pydantic setup before ~20 ms of work. `run_medbot` now hands each call to one fork server per test worker that has already imported `medbot.cli`; every call is still its own process (forked, with its own argv, environment, cwd and stdin/stdout/stderr, real exit code and traceback), so isolation is unchanged. An in-process CliRunner was rejected because it shares module state, `sys.exit` and stdio with the test. `test_cli_runner.py` holds the stand-in to byte-identical output and exit codes against a fresh process. Module-level reads of the environment at import (Typer's `TYPER_USE_RICH`) see the worker's environment, not the call's; no test sets them. `test_smoke.py` still launches the installed `medbot` entry point.
+- The live-check tests in live mode fetched `https://directory.example.com` (rejected by the cloud proxy, resolved on the Mac) and ran the real `gcloud`, which on a logged-in Mac returns a real token. The plan now points at a recorded directory page by `file://` URI and a stub `gcloud` that fails sits first on `PATH`, so the live path runs with no network.

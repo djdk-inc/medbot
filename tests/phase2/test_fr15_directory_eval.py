@@ -1,10 +1,10 @@
 import json
-import subprocess
-import sys
 import tomllib
 from pathlib import Path
 
 import pytest
+
+from tests.support.medrun import run_medbot
 
 ROOT = Path(__file__).parents[2]
 CASES = ROOT / "tests" / "fixtures" / "directory"
@@ -14,11 +14,8 @@ BASES = {row["insurer"]: row["fhir_base"] for row in SHIPPED["directory"]}
 
 
 def provider_check(case: Path, provider: str) -> dict[str, str]:
-    done = subprocess.run(
+    done = run_medbot(
         [
-            sys.executable,
-            "-m",
-            "medbot",
             "provider-check",
             "--provider",
             provider,
@@ -29,8 +26,6 @@ def provider_check(case: Path, provider: str) -> dict[str, str]:
             "--sources",
             str(case),
         ],
-        capture_output=True,
-        text=True,
         check=True,
     )
     return json.loads(done.stdout)

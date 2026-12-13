@@ -2,7 +2,6 @@ import hashlib
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -11,6 +10,7 @@ from medbot.cli import app
 from typer.testing import CliRunner
 
 from tests.support.medhome import ROOT, build_home
+from tests.support.medrun import run_medbot
 
 DAY = "2026-12-12"
 READ_SOURCES = {"FR-9", "FR-11", "FR-12", "FR-13", "FR-14", "FR-15", "FR-16"}
@@ -20,11 +20,7 @@ SHEET: dict[str, dict[str, list[list[str]]]] = {
 }
 PORTAL = {"inbox": [{"id": "p-1", "from": "Clinic", "subject": "Hello", "body": "x"}], "sent": []}
 GMAIL = {"id": "g-1", "date": "2026-12-10", "from": "eob@insurer.example.com", "subject": "EOB", "body": "x"}
-DIRECTORY = {
-    "directory_url": "https://directory.example.com/api",
-    "provider": "Bright Smile Dental",
-    "network": "in_network",
-}
+DIRECTORY = {"provider": "Bright Smile Dental", "network": "in_network"}
 RX_STATUS = {
     "pharmacy": "Walgreens #10001",
     "prescriptions": [{"rx": "RX-1", "drug": "Examplol", "status": "ready", "date": DAY}],
@@ -54,8 +50,23 @@ def make_home(tmp_path: Path) -> Path:
     (home / "cadences.jsonl").write_text(
         json.dumps({"service": "physical", "interval_months": 12, "last_done": "2026-01-05"}) + "\n"
     )
-    (home / "plan.json").write_text(json.dumps({"directory_url": DIRECTORY["directory_url"]}))
+    (home / "plan.json").write_text(json.dumps({"directory_url": directory_url(tmp_path)}))
     return home
+
+
+def directory_url(tmp_path: Path) -> str:
+    page = tmp_path / "directory.json"
+    page.write_text(json.dumps([DIRECTORY]))
+    return page.as_uri()
+
+
+def stub_bin(home: Path) -> Path:
+    stubs = home.parent / "stub-bin"
+    stubs.mkdir(exist_ok=True)
+    gcloud = stubs / "gcloud"
+    gcloud.write_text("#!/bin/sh\nexit 1\n")
+    gcloud.chmod(0o755)
+    return stubs
 
 
 def make_fixtures(tmp_path: Path) -> Path:
@@ -66,7 +77,9 @@ def make_fixtures(tmp_path: Path) -> Path:
     for name in ("tebra", "athenahealth"):
         (fixtures / "portals" / f"{name}.json").write_text(json.dumps(PORTAL))
     (fixtures / "gmail.jsonl").write_text(json.dumps(GMAIL) + "\n")
-    (fixtures / "directory.jsonl").write_text(json.dumps(DIRECTORY) + "\n")
+    (fixtures / "directory.jsonl").write_text(
+        json.dumps({"directory_url": directory_url(tmp_path), **DIRECTORY}) + "\n"
+    )
     (fixtures / "sites.jsonl").write_text(json.dumps(SITE) + "\n")
     (fixtures / "drive.json").write_text(json.dumps({"files": []}))
     (fixtures / "rx").mkdir()
@@ -81,15 +94,9 @@ def live_check(home: Path, cwd: Path, *extra: str) -> subprocess.CompletedProces
         "MEDBOT_HOME": str(home),
         "MEDBOT_READ_ONLY": "0",
         "PYTHONPATH": str(ROOT / "src" / "python"),
+        "PATH": os.pathsep.join([str(stub_bin(home)), os.environ.get("PATH", "")]),
     }
-    return subprocess.run(
-        [sys.executable, "-m", "medbot", "live-check", "--today", DAY, *extra],
-        capture_output=True,
-        text=True,
-        env=env,
-        cwd=cwd,
-        check=False,
-    )
+    return run_medbot(["live-check", "--today", DAY, *extra], env=env, cwd=cwd)
 
 
 def results(home: Path) -> tuple[list[dict[str, object]], dict[str, object]]:
@@ -245,13 +252,6 @@ def test_fr22_a_bad_date_is_a_one_line_error_and_writes_nothing(tmp_path: Path) 
     before = snapshot(home)
     env = {**os.environ, "MEDBOT_HOME": str(home), "PYTHONPATH": str(ROOT / "src" / "python")}
     for bad in ("2026-13-45", "tomorrow", "../../escape"):
-        done = subprocess.run(
-            [sys.executable, "-m", "medbot", "live-check", "--today", bad],
-            capture_output=True,
-            text=True,
-            env=env,
-            cwd=tmp_path,
-            check=False,
-        )
+        done = run_medbot(["live-check", "--today", bad], env=env, cwd=tmp_path)
         assert done.returncode == 1 and done.stderr.startswith("medbot: ") and "Traceback" not in done.stderr, bad
     assert snapshot(home) == before
