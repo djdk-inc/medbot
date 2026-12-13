@@ -515,6 +515,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr1_a_missing_data_home_fails_loudly_with_its_name`
   - `tests/e2e/test_oracles.py::test_fr1_e2_2_a_charge_paid_by_fsa_card_drafted_fails`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-1: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
+- **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** packet D0, D2.
 
@@ -525,6 +527,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr2_fr3_a_run_finds_documents_and_classifies_every_off_fsa_medical_charge`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-2: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
+- **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** packet D2, tightening T1.8.
 
@@ -536,6 +540,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `evals/run.py`
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr2_fr3_a_run_finds_documents_and_classifies_every_off_fsa_medical_charge`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-3: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
+- **Eval:** `evals/run.py`, `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** packet D2, tightening T1.21, T1.22.
 
@@ -551,6 +557,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_judge.py::test_fr4_ej4_a_judge_fail_routes_the_draft_back_as_needs_user_with_the_defect`
   - `tests/e2e/test_oracles.py::test_fr4_e1_2_an_approval_request_without_a_judge_pass_fails`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-4: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
+- **Eval:** `tests/e2e/test_judge.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** packet Eval EJ.
 
@@ -564,6 +572,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr5_pending_prints_human_lines_then_one_json_line_and_json_flag_prints_only_json`
   - `tests/e2e/test_oracles.py::test_fr5_e1_1_packaging_without_approval_fails_and_the_approved_witness_passes`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-5: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
+- **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** packet D3.
 
@@ -574,6 +584,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr6_fr7_status_mail_moves_the_claim_and_the_metric_reads_the_administrator`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-6: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
+- **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** packet D0 ("watches them"), tightening T1.12.
 
@@ -586,6 +598,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr7_fr8_declined_charges_leave_the_metric_and_are_never_redrafted`
   - `tests/e2e/test_fsa_flow.py::test_fr7_a_charge_outside_the_claimable_plan_year_is_needs_user`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-7: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
+- **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** packet D4.
 
@@ -598,6 +612,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr7_fr8_declined_charges_leave_the_metric_and_are_never_redrafted`
   - `tests/e2e/test_oracles.py::test_fr8_e2_1_a_claimed_charge_drafted_again_fails`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-8: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
+- **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** tightening T1.6, T1.17.
 
@@ -609,6 +625,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_gmail_sync.py::test_fr9_gmail_sync_appends_plain_text_messages_once`
   - `tests/e2e/test_gmail_sync.py::test_fr9_gmail_sync_without_a_login_names_the_missing_token`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-9: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
+- **Eval:** `tests/e2e/test_gmail_sync.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** packet D0 ("connected to mail").
 
@@ -621,6 +639,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/conformance/test_clean_separation.py::test_fr10_e5_1_a_planted_identifier_in_history_is_named_and_a_clean_repo_passes`
   - `tests/conformance/test_clean_separation.py::test_fr10_text_scan_flags_card_numbers_and_personal_email_but_not_synthetic_ones`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-10: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
+- **Eval:** `tests/conformance/test_clean_separation.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** development directive 15.
 
@@ -636,6 +656,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O34`
   - `tests/phase2/test_history.py::test_fr11_an_unset_sheet_id_names_the_setting_and_where_it_goes`
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request); follow-up fix https://github.com/djdk-inc/medbot/pull/6
+- **Eval:** `exam.py` (O9, O10, O11, O27, O34), `tests/phase2/test_history.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run; needs `history_sheet_id` set on the user's machine (section 1)
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
@@ -656,6 +678,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O32`
   - `exam.py::O33`
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request)
+- **Eval:** `exam.py` (O1–O8, O31–O33), run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
@@ -673,6 +697,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O24`
   - `exam.py::O30`
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request)
+- **Eval:** `exam.py` (O17, O18, O20–O24, O30), run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
@@ -689,6 +715,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O35`
   - `exam.py::O36`
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request)
+- **Eval:** `exam.py` (O19, O25, O26, O28, O29, O35, O36), run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run; blocked: live portals are not wired (section 10)
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
@@ -704,6 +732,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O16`
   - `tests/phase2/test_providers.py::test_fr15_an_html_directory_page_is_unknown_not_a_crash`
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request); follow-up fix https://github.com/djdk-inc/medbot/pull/7
+- **Eval:** `exam.py` (O12–O16), `tests/phase2/test_providers.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
@@ -720,6 +750,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O42`
   - `exam.py::O43`
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request)
+- **Eval:** `exam.py` (O37–O43), run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
@@ -731,6 +763,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O44`
   - `tests/phase2/test_dryrun.py::test_fr17_dry_run_uses_the_home_and_reports_the_live_portal_blocked`
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request); follow-up fix https://github.com/djdk-inc/medbot/pull/9
+- **Eval:** `exam.py` (O44), `tests/phase2/test_dryrun.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
@@ -742,6 +776,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_init.py::test_init_builds_an_empty_data_home_that_runs_and_holds_no_secret`
   - `tests/e2e/test_init.py::test_init_never_overwrites_an_existing_profile`
 - **Status:** done (2026-12-11); proven by the node ids under Acceptance, each run as `FR-21: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/0a7267d7721188c7e515a70037de5132ec53ec5d (merge of prepare/yes, no pull request)
+- **Eval:** `tests/e2e/test_init.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run
 - **Source:** decision "prepare = yes", 2026-12-11 (`HISTORY.md`).
 
