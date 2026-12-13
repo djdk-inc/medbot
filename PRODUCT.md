@@ -67,9 +67,11 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
    responsibility, or the receipt's amount paid. Among documents of the exact amount, the one whose date of service is
    closest to the charge day wins, and a document that already backs another charge's draft is never reused (the two
    claim kinds of one charge may share an EOB). No document, or a document whose amount differs from the charge, makes
-   the charge needs-user, with the reason. An attachment that cannot be read (truncated, garbage, empty or blank) and
-   that comes from mail naming the charge's provider, dated from 7 days before the charge to 120 days after it, makes
-   the charge needs-user with the reason `unreadable attachment <name>` and no draft: an amount is never guessed.
+   the charge needs-user, with the reason. A receipt with no date of service takes its payment day (`Date paid:`, else
+   the mail's date) as its date of service, so it documents the charge it merged into. An attachment that cannot be
+   read (truncated, garbage, empty or blank) and that comes from mail naming the charge's provider, dated from 7 days
+   before the charge to 120 days after it, makes the charge needs-user with the reason `unreadable attachment <name>`
+   and no draft: an amount is never guessed.
    Labels tolerate OCR dropping spaces (`Date ofservice:`, `$ 180.00`).
 4. **Plan year.** A date of service outside the plan year, or a run after the plan year end plus the run-out days,
    makes the charge needs-user.
@@ -526,6 +528,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Outcome:** When a candidate charge has an EOB or itemized receipt in mail, the user ends up with a claim amount taken from that document, never from the card charge.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr2_fr3_a_run_finds_documents_and_classifies_every_off_fsa_medical_charge`
+  - `tests/e2e/test_reconcile.py::test_fr2_a_receipt_with_no_date_of_service_documents_the_card_charge_it_merges_into`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-2: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
