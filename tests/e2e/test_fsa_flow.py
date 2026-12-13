@@ -189,6 +189,43 @@ def test_fr5_an_approved_draft_whose_source_mail_changed_is_needs_user_and_runs_
     assert [row["draft_id"] for row in events(home, "packaged")] == [by_amount[90.0]]
 
 
+def edit_amount(home: Path, draft_id: str) -> str:
+    path = home / "approvals" / f"{draft_id}.json"
+    judged = path.read_text(encoding="utf-8")
+    draft = json.loads(judged)
+    draft["amount_cents"] += 100
+    path.write_text(json.dumps(draft), encoding="utf-8")
+    return judged
+
+
+def test_fr5_a_draft_edited_after_judging_is_drafted_and_judged_again_on_the_next_run(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    ok(home, "run", "--today", TODAY)
+    draft_id = str(pending(home)[0]["draft_id"])
+    judged = edit_amount(home, draft_id)
+    ok(home, "run", "--today", TODAY)
+    assert (home / "approvals" / f"{draft_id}.json").read_text(encoding="utf-8") == judged
+    assert [row["draft_id"] for row in events(home, "judge_pass")] == [draft_id, draft_id]
+    assert [item["amount"] for item in pending(home)] == [180.0]
+    ok(home, "approve", draft_id)
+    ok(home, "run", "--today", TODAY)
+    assert [row["draft_id"] for row in events(home, "packaged")] == [draft_id]
+    assert last_json(home, "check", "--json") == {"violations": []}
+
+
+def test_fr5_fr8_a_draft_edited_after_judging_can_be_declined_and_never_comes_back(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    ok(home, "run", "--today", TODAY)
+    draft_id = str(pending(home)[0]["draft_id"])
+    edit_amount(home, draft_id)
+    ok(home, "decline", draft_id)
+    assert [row["draft_id"] for row in events(home, "rejected")] == [draft_id]
+    assert pending(home) == []
+    ok(home, "run", "--today", TODAY)
+    assert pending(home) == []
+    assert len([row for row in events(home, "drafted") if row["draft_id"] == draft_id]) == 1
+
+
 def test_fr6_fr7_status_mail_moves_the_claim_and_the_metric_reads_the_administrator(tmp_path: Path) -> None:
     home = build_home(tmp_path / "home")
     ok(home, "run", "--today", TODAY)

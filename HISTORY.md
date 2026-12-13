@@ -420,3 +420,7 @@ HOW TO USE THIS FILE
   `approve` re-reads only that draft's own documents to refuse it at once. The next run re-documents the charge from
   mail as it is now; a mail restored byte for byte gives the same draft hash, which is never redrafted, so the user
   declines the charge instead.
+
+## A draft edited after judging is drafted again (FR-5)
+
+- A run treats an open approval request whose file no longer matches its judged hash (or is gone) as stale: it rebuilds that charge's drafts and keeps only the rows for the stale hash, so another draft already moving on the same charge is never touched. `decline` reads the request and its claim kind from the ledger, not the edited file.
