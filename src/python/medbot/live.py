@@ -29,6 +29,7 @@ from medbot import (
     readonly,
     reconcile,
     report,
+    rx,
     sandbox,
     slots,
     sources,
@@ -40,7 +41,6 @@ from medbot.home import Home, MedbotError, Profile, access_token, config, home_r
 from medbot.sheet import open_sheet
 
 NEEDS_DAVID = "NEEDS DAVID"
-PORTALS = ("tebra", "athenahealth")
 
 
 @dataclass(frozen=True)
@@ -181,7 +181,7 @@ def read_holds(context: Context) -> None:
 @step("FR-14", "portals")
 def read_portals(context: Context) -> None:
     problems: list[str] = []
-    for name in PORTALS:
+    for name in [item.name for item in portal.portal_list(context.home) if item.state == "active"]:
         try:
             portal.open_portal(name, fixture(context, f"portals/{name}.json")).inbox()
         except Exception as error:
@@ -194,6 +194,39 @@ def read_portals(context: Context) -> None:
         problems.append(str(error))
     if problems:
         raise MedbotError("; ".join(sorted(problems, key=lambda problem: not problem.startswith(NEEDS_DAVID))))
+
+
+@step("FR-29", "portal list")
+def read_portal_list(context: Context) -> None:
+    portal.portal_list(context.home)
+
+
+def rx_status(context: Context) -> list[rx.Prescription]:
+    recorded = fixture(context, "rx/status.json")
+    backend: rx.RxBackend = rx.RecordedBackend(recorded) if recorded is not None else rx.WalgreensAppBackend()
+    try:
+        return backend.prescriptions()
+    except rx.RxUnavailable as error:
+        raise MedbotError(f"Mac-only: {error.actual}") from error
+
+
+@step("FR-31", "Walgreens prescription status")
+def read_rx_status(context: Context) -> None:
+    rx_status(context)
+
+
+@step("FR-32", "pickup nudge")
+def read_rx_nudges(context: Context) -> None:
+    rx.nudges(rx_status(context), context.today, rx.nudge_days())
+
+
+@step("FR-33", "refill loop")
+def read_refills(context: Context) -> None:
+    refills = fixture(context, "rx/refills.jsonl") or context.home.root / "rx" / "refills.jsonl"
+    if not refills.is_file():
+        raise MedbotError(f"{NEEDS_DAVID}: refills: list prescriptions to refill at {refills}")
+    rx.refill_rows(refills)
+    rx_status(context)
 
 
 @step("FR-15", "providers and network")

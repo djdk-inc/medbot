@@ -25,6 +25,19 @@ DIRECTORY = {
     "provider": "Bright Smile Dental",
     "network": "in_network",
 }
+RX_STATUS = {
+    "pharmacy": "Walgreens #10001",
+    "prescriptions": [{"rx": "RX-1", "drug": "Examplol", "status": "ready", "date": DAY}],
+}
+REFILL = {
+    "rx": "RX-1",
+    "drug": "Examplol",
+    "prescriber": "Example Primary Care",
+    "portal": "tebra",
+    "pharmacy": "Walgreens #10001",
+    "last_fill": "2026-11-01",
+    "days_supply": 30,
+}
 SITE = {"provider": "Bright Smile Dental", "url": "https://bright.example.com", "services": ["cleaning"]}
 
 
@@ -56,6 +69,9 @@ def make_fixtures(tmp_path: Path) -> Path:
     (fixtures / "directory.jsonl").write_text(json.dumps(DIRECTORY) + "\n")
     (fixtures / "sites.jsonl").write_text(json.dumps(SITE) + "\n")
     (fixtures / "drive.json").write_text(json.dumps({"files": []}))
+    (fixtures / "rx").mkdir()
+    (fixtures / "rx" / "status.json").write_text(json.dumps(RX_STATUS))
+    (fixtures / "rx" / "refills.jsonl").write_text(json.dumps(REFILL) + "\n")
     return fixtures
 
 

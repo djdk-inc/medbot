@@ -23,10 +23,10 @@ from medbot import (
     providers,
     readonly,
     report,
+    rx,
     sandbox,
     slots,
     visits,
-    rx,
 )
 from medbot.cleanse import scan_repo
 from medbot.home import ROOT, MedbotError, config, home_root, load_profile, resolve_home

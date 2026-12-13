@@ -338,3 +338,13 @@ HOW TO USE THIS FILE
   closed) is an effect, so a rerun adds nothing. A status dated before the cycle's due date belongs to the previous fill
   and is ignored. The request to the prescriber is a portal draft that waits for `medbot portal approve`, so nothing
   reaches a provider without approval.
+- Landing was blocked (2026-12-13): on the 4-core cloud VM the full gate takes 70.5 s on main alone and 71–74 s
+  with lane C, over the 60 s `gate.full_seconds` budget. The conformance FR-acceptance run re-runs every acceptance
+  node id that the tests step already runs, and the VM is CPU-bound. The budget is a decision, not a knob, so lane C
+  waits rather than raising it. The FRs stay open until the branch lands.
+- The clean-room passes (three rounds, fresh agents given only the FR text and CLI help) found: a rerun after a
+  status change that added steps, repeated refill rows running two loops, a nudge dated from a ready read before an
+  earlier pickup, a status history that closed only one cycle, read-only refill looping on one cycle, case-sensitive
+  portal names, and tracebacks on malformed files. Each became a failing test first.
+- `live.py` now registers read steps for FR-29, FR-31, FR-32 and FR-33, and FR-14's live read opens only the portals
+  the list marks active.
