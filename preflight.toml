@@ -1,0 +1,5 @@
+repos = ["djdk-inc/development"]
+
+[tools]
+uv = "0.9"
+git = "2.45"

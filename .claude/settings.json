@@ -38,6 +38,16 @@
         "hooks": [
           {
             "type": "command",
+            "command": "s=preflight.toml; d=$(git rev-parse --show-toplevel 2>/dev/null); [ -f \"$d/$s\" ] || d=$CLAUDE_PROJECT_DIR; [ -f \"$d/$s\" ] || { echo \"hook: $s is in neither the git root of $PWD nor CLAUDE_PROJECT_DIR ($CLAUDE_PROJECT_DIR); start the session in the repo or cd into it\" >&2; exit 1; }; cd \"$d\" && { uv tool run --quiet --from git+https://github.com/djdk-inc/development preflight --hook || echo \"preflight FAIL git-read djdk-inc/development: could not fetch preflight; attach djdk-inc/development to this session (development directive 35)\"; }",
+            "timeout": 120,
+            "statusMessage": "Preflight: repo access, tools, deps, secrets"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
             "command": "uv sync --locked --quiet && uv run --locked python scripts/setup.py --hook",
             "timeout": 300,
             "statusMessage": "Installing the pre-push gate"
