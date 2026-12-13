@@ -299,4 +299,8 @@ HOW TO USE THIS FILE
 - The test step of the gate runs on xdist (`-n auto --dist loadfile`): the new end-to-end files pushed the
   single-process run to 61 s, over `gate.full_seconds`; with xdist the full gate is 34 s.
 - The FR-10 history scan read git's `index <hash>..<hash> 100644` diff lines as card numbers whenever a 7-digit
-  abbreviated hash and the file mode passed Luhn, which depends on the clone. Those lines are dropped before the scan.
+  abbreviated hash and the file mode passed Luhn, which depends on the clone. Lane B landed the fix first; lane A keeps
+  its test (`test_fr10_git_diff_index_lines_in_history_are_not_card_numbers`).
+- The live check (FR-22) has a read step for each of FR-23 to FR-26: reconciliation over the home's charges and mail,
+  each mail attachment read through the sandbox, a payer adapter for every pending draft, and one empty sandbox job
+  that must leave no directory behind.

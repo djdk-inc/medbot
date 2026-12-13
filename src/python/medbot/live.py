@@ -11,6 +11,7 @@ import typer
 
 from medbot import (
     approvals,
+    attachments,
     cadence,
     eligibility,
     gcalendar,
@@ -20,17 +21,21 @@ from medbot import (
     ledger,
     mailbox,
     oracles,
+    payers,
     pickups,
     pipeline,
     portal,
     providers,
     readonly,
+    reconcile,
     report,
+    sandbox,
     slots,
     sources,
 )
 from medbot.directory import PublicDirectory, RecordedDirectory
 from medbot.effects import read_jsonl
+from medbot.extract import extract
 from medbot.home import Home, MedbotError, Profile, access_token, config, home_root, load_profile
 from medbot.sheet import open_sheet
 
@@ -268,6 +273,38 @@ def read_data_home(context: Context) -> None:
     ]
     if missing:
         raise MedbotError(f"data home {context.home.root} is missing: {', '.join(missing)}")
+
+
+@step("FR-23", "reconcile charges")
+def read_reconciled(context: Context) -> None:
+    found_profile = profile(context)
+    require_mailbox(context)
+    messages = sources.read_messages(context.home)
+    documents = [doc for doc in (extract(m, found_profile.status_senders) for m in messages) if doc is not None]
+    reconcile.reconcile(found_profile, sources.read_charges(context.home), documents)
+
+
+@step("FR-24", "PDF and scanned EOBs")
+def read_attachments(context: Context) -> None:
+    require_mailbox(context)
+    for message in sources.read_messages(context.home):
+        for attachment in message.attachments:
+            attachments.read(context.home.mail.parent, attachment, None)
+
+
+@step("FR-25", "insurance and FSA claims")
+def read_claims(context: Context) -> None:
+    profile(context)
+    for item in approvals.pending(context.home):
+        if str(item.get("claim_kind", "fsa")) not in payers.ADAPTERS:
+            raise MedbotError(f"no payer adapter for draft {item.get('draft_id')}")
+
+
+@step("FR-26", "throwaway sandbox")
+def read_sandbox(context: Context) -> None:
+    run = sandbox.execute(sandbox.Job(kind="attachment", name="live-check.bin"), None)
+    if not run.destroyed:
+        raise MedbotError(f"sandbox {run.dir} was not destroyed after its job")
 
 
 def fr_number(fr: str) -> int:
