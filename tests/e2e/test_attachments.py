@@ -162,6 +162,33 @@ def test_fr24_an_eob_whose_ocr_dropped_the_spaces_reads_like_the_plain_text_eob(
     assert expected and drafts_from_attachment(tmp_path, "spaceless", attachment) == expected
 
 
+SPLIT_PROVIDER_LAYOUTS = {
+    "label-alone": ["Provider:", "Bright Smile Dental"],
+    "name-wrapped": ["Provider: Bright Smile", "Dental", "1200 Pine St Seattle WA"],
+    "label-alone-name-wrapped": ["PROVIDER:", "Bright Smile", "Dental"],
+}
+
+
+def split_provider_lines(provider_lines: list[str]) -> list[str]:
+    return [
+        "Explanation of Benefits",
+        *provider_lines,
+        "Date of service: 2026-09-02",
+        "Patient responsibility: $180.00",
+    ]
+
+
+def test_fr24_an_eob_whose_ocr_split_the_provider_line_reads_like_the_plain_text_eob(tmp_path: Path) -> None:
+    expected = plain_text_drafts(tmp_path)
+    found = {
+        name: drafts_from_attachment(
+            tmp_path, name, Attachment(f"{name}.pdf", "application/pdf", text_pdf(split_provider_lines(lines)))
+        )
+        for name, lines in SPLIT_PROVIDER_LAYOUTS.items()
+    }
+    assert expected and found == {name: expected for name in SPLIT_PROVIDER_LAYOUTS}
+
+
 def test_fr24_an_attachment_path_outside_the_mail_folder_is_never_read(tmp_path: Path) -> None:
     home = home_without_plain_eob(tmp_path, "escape")
     outside = tmp_path / "outside" / "eob.pdf"

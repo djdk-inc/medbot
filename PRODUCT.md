@@ -70,7 +70,8 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
    the charge needs-user, with the reason. An attachment that cannot be read (truncated, garbage, empty or blank) and
    that comes from mail naming the charge's provider, dated from 7 days before the charge to 120 days after it, makes
    the charge needs-user with the reason `unreadable attachment <name>` and no draft: an amount is never guessed.
-   Labels tolerate OCR dropping spaces (`Date ofservice:`, `$ 180.00`).
+   Labels tolerate OCR dropping spaces (`Date ofservice:`, `$ 180.00`), and a provider split across lines (`Provider:` alone
+   with the name on the next line, or the name wrapped over two or three lines) still matches.
 4. **Plan year.** A date of service outside the plan year, or a run after the plan year end plus the run-out days,
    makes the charge needs-user.
 5. **Draft and judge.** The claim is drafted (claim kind, participant, administrator, provider, date of service, amount,
@@ -845,6 +846,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_attachments.py::test_fr24_gmail_sync_keeps_each_attachments_bytes_in_the_data_home`
   - `tests/e2e/test_attachments.py::test_fr24_gmail_sync_only_reads_from_gmail`
   - `tests/e2e/test_attachments.py::test_fr24_an_eob_whose_ocr_dropped_the_spaces_reads_like_the_plain_text_eob`
+  - `tests/e2e/test_attachments.py::test_fr24_an_eob_whose_ocr_split_the_provider_line_reads_like_the_plain_text_eob`
   - `tests/e2e/test_attachments.py::test_fr24_an_attachment_path_outside_the_mail_folder_is_never_read`
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-24: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8

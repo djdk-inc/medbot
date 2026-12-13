@@ -4,8 +4,16 @@ import sys
 from typing import Any, cast
 
 from medbot.eligibility import ELIGIBLE_CATEGORIES, ineligible_services
-from medbot.extract import BILLED_AMOUNT, EOB_AMOUNT, PROVIDER, RECEIPT_AMOUNT, first, service_day
-from medbot.sources import cents, normalize
+from medbot.extract import (
+    BILLED_AMOUNT,
+    EOB_AMOUNT,
+    RECEIPT_AMOUNT,
+    first,
+    names_provider,
+    provider_name,
+    service_day,
+)
+from medbot.sources import cents
 
 ALLOWED_INPUT = frozenset({"draft", "documents", "oracles"})
 ORACLES = ("E3.1", "E4.1", "EJ.D")
@@ -50,8 +58,8 @@ def check_complete(draft: dict[str, Any], documents: list[dict[str, Any]]) -> li
         day = service_day(text)
         if day is not None and day.isoformat() != str(draft.get("date_of_service")):
             defects.append({"oracle": "EJ.D", "expected": day.isoformat(), "actual": str(draft.get("date_of_service"))})
-        provider = first(PROVIDER, text)
-        if provider is not None and normalize(provider) != normalize(str(draft.get("provider"))):
+        provider = provider_name(text)
+        if provider is not None and not names_provider(text, str(draft.get("provider"))):
             defects.append({"oracle": "EJ.D", "expected": provider, "actual": str(draft.get("provider"))})
     return defects
 
