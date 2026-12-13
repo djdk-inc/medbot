@@ -1,3 +1,4 @@
+import json
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
@@ -190,3 +191,28 @@ def test_fr23_a_street_named_dr_is_not_a_doctor(tmp_path: Path) -> None:
     home = home_with(tmp_path, rows, [])
     ok(home, "run", "--today", TODAY)
     assert candidates_by_amount(home) == Counter()
+
+
+def test_fr2_a_receipt_with_no_date_of_service_documents_the_card_charge_it_merges_into(tmp_path: Path) -> None:
+    paid = [
+        ("SQ *DR SMITH DDS", "Dr Smith DDS", 6_010, date(2026, 10, 1), date(2026, 10, 2), True),
+        ("SQ *ELM ST PRIMARY", "Elm Street Primary Care", 4_520, date(2026, 10, 9), date(2026, 10, 11), False),
+    ]
+    rows = [f"{day},{amount / 100:.2f},{card},1111,k{i}\n" for i, (card, _, amount, day, _, _) in enumerate(paid)]
+    mails: list[dict[str, str]] = []
+    for i, (_, provider, amount, day, sent, labeled) in enumerate(paid):
+        mail = receipt(f"r{i}", sent, provider, amount)
+        if labeled:
+            mail["body"] += f"Date paid: {day}\n"
+        mails.append(mail)
+    home = home_with(tmp_path, rows, mails)
+    ok(home, "run", "--today", TODAY)
+    assert candidates_by_amount(home) == Counter({amount: 1 for _, _, amount, _, _, _ in paid})
+    assert [row for row in ledger(home) if row["event"] == "needs_user"] == []
+    drafted = {int(str(row["amount_cents"])): str(row["draft_id"]) for row in ledger(home) if row["event"] == "drafted"}
+    assert sorted(drafted) == sorted(amount for _, _, amount, _, _, _ in paid)
+    for _, provider, amount, day, sent, labeled in paid:
+        draft = json.loads((home / "approvals" / f"{drafted[amount]}.json").read_text(encoding="utf-8"))
+        assert draft["provider"] == provider
+        assert draft["date_of_service"] == str(day if labeled else sent)
+        assert [item["kind"] for item in draft["attachments"]] == ["receipt"]

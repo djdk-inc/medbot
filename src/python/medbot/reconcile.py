@@ -1,26 +1,23 @@
 import re
 from dataclasses import replace
 
-from medbot.extract import Document, first
+from medbot.extract import Document, first, paid_day
 from medbot.home import Profile
 from medbot.ledger import Row
 from medbot.sources import Charge, parse_day, same_merchant, stable_id
 
 MATCH_WINDOW_DAYS = 3
-DATE_PAID = re.compile(r"date\s*paid\s*:\s*([0-9/\-]+)", re.IGNORECASE)
 CARD_ENDING = re.compile(r"card ending(?: in)?\s*(\d{4})", re.IGNORECASE)
 
 
 def receipt_charge(doc: Document) -> Charge | None:
     if doc.kind != "receipt" or doc.amount_cents is None:
         return None
-    paid = first(DATE_PAID, doc.text)
-    day = (parse_day(paid) if paid else None) or doc.received
     return Charge(
         charge_id=stable_id("mail", doc.source_key),
         source="mail",
         txn_id="",
-        day=day,
+        day=paid_day(doc.text, doc.received),
         amount_cents=doc.amount_cents,
         merchant=doc.provider or doc.subject,
         card_last4=first(CARD_ENDING, doc.text) or "",

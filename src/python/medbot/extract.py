@@ -8,6 +8,7 @@ from medbot.sources import Message, cents, parse_day
 AMOUNT = r"\$?\s*([0-9][0-9,]*\.[0-9]{2})"
 PROVIDER = re.compile(r"^\s*provider\s*:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
 SERVICE_DAY = re.compile(r"date\s*of\s*service\s*:\s*([0-9/\-]+)", re.IGNORECASE)
+DATE_PAID = re.compile(r"date\s*paid\s*:\s*([0-9/\-]+)", re.IGNORECASE)
 EOB_AMOUNT = re.compile(r"(?:patient\s*responsibility|you\s*owe|your\s*responsibility)\s*:\s*" + AMOUNT, re.IGNORECASE)
 RECEIPT_AMOUNT = re.compile(
     r"(?:amount\s*paid|amount\s*due|total\s*paid|patient\s*paid)\s*:\s*" + AMOUNT, re.IGNORECASE
@@ -85,6 +86,11 @@ def service_day(text: str) -> date | None:
     return parse_day(found) if found else None
 
 
+def paid_day(text: str, received: date) -> date:
+    found = first(DATE_PAID, text)
+    return (parse_day(found) if found else None) or received
+
+
 def document_kind(message: Message, status_senders: frozenset[str]) -> str | None:
     if any(sender in message.sender for sender in status_senders):
         return "status"
@@ -109,7 +115,7 @@ def extract(
         received=message.day,
         kind=kind,
         provider=first(PROVIDER, source.body),
-        service_day=service_day(source.body),
+        service_day=service_day(source.body) or (paid_day(source.body, message.day) if kind == "receipt" else None),
         amount_cents=documented_amount(kind, source.body),
         status=claim_status(f"{message.subject}\n{source.body}") if kind == "status" else None,
         text=source.body,
