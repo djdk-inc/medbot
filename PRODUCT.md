@@ -120,7 +120,13 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
    is never paid (pending with `received` is submitted). A claim ties when its amount is the amount named and its date
    the date named. Every other mail from a status sender changes no claim and is needs-user once (`needs you: status
    mail <id>` in the report) until the user runs `medbot decline <id>`: mail that ties to none or several claims, names
-   two or more amounts or dates of service, names neither, or names no status it can act on.
+   two or more amounts or dates of service, names neither, or names no status it can act on, or names a patient or member other than the profile's `[person] name` (`status mail names someone other than the
+   profile's participant`; a labeled `Patient:`/`Member name:` line, `your dependent <name>`, `claim for <name>` or `<name>'s
+   claim`; `Self`, the participant's own name in any order or case, a provider or the administrator do not count, and mail naming
+   no person keeps the rules above). A claim's amount and date of service are read only from the approved content the
+   ledger's `approved` row records (or an approval file that still hashes to the approved draft), never from
+   `approvals/<draft>.json` as edited afterwards: hand edits to approval files cannot change which claim a mail moves, and a
+   mail that could tie to a claim whose approved content is unknown moves nothing.
 8. **Report.** `reports/latest.md` starts with the Metric line, then one line per open item.
 
 - **`medbot submit <draft> [--recorded DIR]`** files a packaged claim through the adapter for its kind: one for the FSA
@@ -681,6 +687,9 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr6_a_negated_or_pending_status_never_moves_a_claim_to_paid`
   - `tests/e2e/test_fsa_flow.py::test_fr6_any_second_claim_amount_or_date_anywhere_in_the_mail_moves_no_claim`
   - `tests/e2e/test_fsa_flow.py::test_fr6_a_labelled_claim_status_line_is_read`
+  - `tests/e2e/test_fsa_flow.py::test_fr6_hand_edited_approval_files_never_change_which_claim_a_status_mail_moves`
+  - `tests/e2e/test_fsa_flow.py::test_fr6_status_mail_about_another_persons_claim_moves_no_claim_and_needs_you`
+  - `tests/e2e/test_fsa_flow.py::test_fr6_status_mail_naming_our_participant_or_no_person_still_moves_its_claim`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-6: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`

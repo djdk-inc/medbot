@@ -78,6 +78,35 @@ SERVICE_DAYS = tuple((re.compile(SERVICE_LEAD + form, re.IGNORECASE), order) for
 )
 DAY_JOINER = r"\s*(?:,\s*(?:and\s+|or\s+)?|and\s+|or\s+|&\s*)"
 JOINED_DAYS = tuple((re.compile(DAY_JOINER + form, re.IGNORECASE), order) for form, order in DAY_FORMS)
+NAME_WORD = r"[A-Z][a-z]*(?:[-'\u2019][A-Z]?[a-z]+)*\.?(?![A-Za-z0-9])"
+PERSON = r"(?<![A-Za-z'\u2019-])(" + NAME_WORD + r"(?:[ \t]+" + NAME_WORD + r"){0,3})"
+PERSON_ROLE = (
+    r"(?<![A-Za-z])(?:patient|member|participant|claimant|dependent|dependant|spouse|child|son|daughter"
+    r"|subscriber|beneficiary|insured)"
+)
+CLAIM_NOUN = r"(?i:claims?|reimbursements?|expenses?)"
+PERSON_MENTIONS = (
+    re.compile(PERSON_ROLE + r"[ \t]+" + PERSON),
+    re.compile(
+        r"\b" + CLAIM_NOUN + r"(?:[ \t]+(?i:submitted|filed|made))?[ \t]+(?i:for|on[ \t]+behalf[ \t]+of)[ \t]+" + PERSON
+    ),
+    re.compile(r"(?i:\bon[ \t]+behalf[ \t]+of)[ \t]+" + PERSON),
+)
+POSSESSIVE_PERSON = re.compile(PERSON + r"[ \t]+" + CLAIM_NOUN + r"\b")
+POSSESSIVE_END = re.compile(r"['\u2019]s$")
+PERSON_LABEL = re.compile(
+    r"^[ \t]*(?:patient|member|participant|claimant|dependent|dependant|subscriber|employee|beneficiary|insured)"
+    r"(?:[ \t]+name)?[ \t]*:[ \t]*(.*?)[ \t]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+PARENTHETICAL = re.compile(r"\([^)]*\)")
+CALENDAR_WORDS = frozenset(
+    {
+        *("january", "february", "march", "april", "may", "june", "july", "august", "september"),
+        *("october", "november", "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept"),
+        *("oct", "nov", "dec", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"),
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -296,3 +325,20 @@ def unreadable(message: Message, attachment: str) -> Document:
         text=f"{message.sender}\n{message.subject}\n{message.body}",
         attachment=attachment,
     )
+
+
+def calendar_word(name: str) -> bool:
+    words = name.lower().rstrip(".").split()
+    return len(words) == 1 and words[0] in CALENDAR_WORDS
+
+
+def named_persons(text: str) -> list[str]:
+    found = [PARENTHETICAL.sub("", label.group(1)).strip() for label in PERSON_LABEL.finditer(text)]
+    for pattern in PERSON_MENTIONS:
+        found.extend(mention.group(1) for mention in pattern.finditer(text) if not calendar_word(mention.group(1)))
+    found.extend(
+        POSSESSIVE_END.sub("", mention.group(1))
+        for mention in POSSESSIVE_PERSON.finditer(text)
+        if POSSESSIVE_END.search(mention.group(1))
+    )
+    return [POSSESSIVE_END.sub("", name.strip(" .,")) for name in found if re.search(r"[A-Za-z]", name)]
