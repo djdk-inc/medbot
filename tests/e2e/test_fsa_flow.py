@@ -179,3 +179,62 @@ def test_fr5_pending_prints_human_lines_then_one_json_line_and_json_flag_prints_
     assert json.loads(human[1]) == {"pending": pending(home)}
     machine = ok(home, "pending", "--json").strip().splitlines()
     assert len(machine) == 1
+
+
+def two_packaged_claims(home: Path, second_amount: str) -> list[str]:
+    with (home / "charges" / "card.csv").open("a", encoding="utf-8") as handle:
+        handle.write(f"2026-10-20,{second_amount},BRIGHT SMILE DENT,1111,t7\n")
+    eob = {
+        "id": "m7",
+        "date": "2026-10-28",
+        "from": "eob@insurer.example.com",
+        "subject": "Your Explanation of Benefits is ready",
+        "body": "Provider: Bright Smile Dental\nDate of service: 2026-10-20\n"
+        f"Patient responsibility: ${second_amount}\n",
+    }
+    write_messages(home, [eob])
+    ok(home, "run", "--today", TODAY)
+    draft_ids = [str(draft["draft_id"]) for draft in pending(home)]
+    assert len(draft_ids) == 2
+    for draft_id in draft_ids:
+        ok(home, "approve", draft_id)
+    ok(home, "run", "--today", TODAY)
+    assert sorted(str(row["draft_id"]) for row in events(home, "packaged")) == sorted(draft_ids)
+    return draft_ids
+
+
+def status_mail(message_id: str, body: str) -> dict[str, str]:
+    subject = "Your claim was approved"
+    return {"id": message_id, "date": "2026-12-12", "from": "claims@fsa.example.com", "subject": subject, "body": body}
+
+
+def test_fr6_status_mail_that_ties_to_no_single_claim_moves_none_and_needs_the_user(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    two_packaged_claims(home, "120.00")
+    write_messages(home, [status_mail("m8", "Your claim has been approved and reimbursed.\n")])
+    ok(home, "run", "--today", "2026-12-12")
+    assert events(home, "paid") == []
+    flagged = [row for row in events(home, "needs_user") if row.get("message_id") == "m8"]
+    assert len(flagged) == 1
+    assert "2 claims" in str(flagged[0]["reason"])
+    report = (home / "reports" / "latest.md").read_text(encoding="utf-8")
+    assert "needs you: status mail m8" in report
+    rows = len(ledger(home))
+    ok(home, "run", "--today", "2026-12-12")
+    assert len(ledger(home)) == rows
+    tied = "Reimbursed.\nDate of service: 2026-10-20\nAmount reimbursed: $120.00\n"
+    write_messages(home, [status_mail("m9", tied)])
+    ok(home, "run", "--today", "2026-12-12")
+    paid = events(home, "paid")
+    assert len(paid) == 1
+    assert paid[0]["amount_cents"] == 12000
+    assert paid[0]["message_id"] == "m9"
+
+
+def test_fr6_status_mail_whose_amount_fits_two_claims_moves_neither(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    two_packaged_claims(home, "180.00")
+    write_messages(home, [status_mail("m8", "Your claim was reimbursed.\nAmount reimbursed: $180.00\n")])
+    ok(home, "run", "--today", "2026-12-12")
+    assert events(home, "paid") == []
+    assert [row.get("message_id") for row in events(home, "needs_user")].count("m8") == 1

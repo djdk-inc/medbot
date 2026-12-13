@@ -364,3 +364,6 @@ HOW TO USE THIS FILE
   charge sat undocumented. Such a receipt now takes its payment day (`Date paid:`, else the mail's date), the same day
   reconcile pairs it on, as its date of service: a receipt is paid at the point of service, and the judge's EJ.D check
   still binds any receipt that does state a date.
+## Status mail moves a claim only when it ties to exactly one (FR-6)
+
+- A status mail with neither an amount nor a date of service no longer counts as tying to the lone open claim, and one that ties to none is flagged rather than retried later: the administrator also mails about claims filed outside medbot, and guessing marked the wrong claim paid. Each flagged mail is a message-level `needs_user` row (no charge id), consumed once.
