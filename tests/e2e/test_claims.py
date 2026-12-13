@@ -152,6 +152,28 @@ def test_fr25_a_claim_not_yet_approved_is_never_submitted(tmp_path: Path) -> Non
     assert (codes, list(recorded.rglob("*.json"))) == ([1, 1], [])
 
 
+def test_fr25_a_package_changed_since_approval_is_never_filed_until_restored(tmp_path: Path) -> None:
+    home, by_kind = submitted_home(tmp_path)
+    recorded = tmp_path / "recorded"
+    changes = {"fsa": {"amount": 130.0}, "insurance": {"provider": "Other Clinic"}}
+    originals: dict[str, str] = {}
+    for kind, change in changes.items():
+        path = home / "outbox" / by_kind[kind] / "claim.json"
+        originals[kind] = path.read_text(encoding="utf-8")
+        path.write_text(json.dumps({**json.loads(originals[kind]), **change}), encoding="utf-8")
+    for kind in changes:
+        result = medbot(home, "submit", by_kind[kind], "--recorded", str(recorded))
+        lines = result.stderr.strip().splitlines()
+        assert (result.returncode, len(lines)) == (1, 1), result.stderr + result.stdout
+        assert lines[0].startswith(f"medbot: {by_kind[kind]} changed since approval"), lines
+    assert ([row for row in ledger(home) if row["event"] == "filed"], list(recorded.rglob("*.json"))) == ([], [])
+    for kind, text in originals.items():
+        (home / "outbox" / by_kind[kind] / "claim.json").write_text(text, encoding="utf-8")
+        ok(home, "submit", by_kind[kind], "--recorded", str(recorded))
+    filed = sorted(str(row["draft_id"]) for row in ledger(home) if row["event"] == "filed")
+    assert (filed, len(list(recorded.rglob("*.json")))) == (sorted(by_kind.values()), 2)
+
+
 TRACES = ROOT / "tests" / "fixtures" / "traces"
 
 

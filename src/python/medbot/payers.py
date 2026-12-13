@@ -8,6 +8,7 @@ import typer
 from medbot import ledger, readonly
 from medbot.effects import emit
 from medbot.home import MedbotError, resolve_home
+from medbot.oracles import approved_draft, package_problem
 
 Claim = dict[str, Any]
 
@@ -74,6 +75,13 @@ def register(app: typer.Typer) -> None:
         state = ledger.draft_status(rows).get(draft_id, {})
         if not {"approved", "packaged"} <= events or state.get("event") != "packaged" or not path.is_file():
             raise MedbotError(f"{draft_id} is not packaged; approve it and run medbot run first")
+        approved = next(
+            (row for row in mine if row.get("event") == "approved" and row.get("draft_hash") == state["draft_hash"]),
+            None,
+        )
+        problem = package_problem(path.parent, approved_draft(home, approved, state))
+        if problem is not None:
+            raise MedbotError(f"{draft_id} changed since approval ({problem}); nothing was filed")
         claim: Claim = json.loads(path.read_text(encoding="utf-8"))
         adapter = ADAPTERS.get(str(claim.get("claim_kind", "fsa")))
         if adapter is None:
