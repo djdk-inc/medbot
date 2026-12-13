@@ -97,14 +97,21 @@ def latest(items: list[Prescription]) -> dict[str, Prescription]:
     return found
 
 
+def ready_since(items: list[Prescription], rx: str) -> Prescription | None:
+    since: Prescription | None = None
+    for item in sorted((item for item in items if item.rx == rx), key=lambda item: item.when()):
+        if item.status != "ready":
+            since = None
+        elif since is None:
+            since = item
+    return since
+
+
 def nudges(items: list[Prescription], today: date, days: int) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
-    for rx, newest in latest(items).items():
-        if newest.status != "ready":
-            continue
-        ready = [item for item in items if item.rx == rx and item.status == "ready"]
-        since = min(ready, key=lambda item: item.when())
-        if (today - since.when()).days > days:
+    for rx in latest(items):
+        since = ready_since(items, rx)
+        if since is not None and (today - since.when()).days > days:
             rows.append({"nudge": "pickup", "rx": rx, "drug": since.drug, "ready_since": since.date})
     return rows
 
@@ -210,7 +217,8 @@ def advance(
     rx = str(row["rx"])
     draft_id = effect_id("refill_requested", rx, cycle)
     counting = [item for item in items if item.rx == rx and item.when() >= date.fromisoformat(cycle)]
-    newest = latest(counting).get(rx)
+    picked = sorted((item for item in counting if item.status == "picked_up"), key=lambda item: item.when())
+    newest = picked[0] if picked else latest(counting).get(rx)
     if newest is None:
         return [step_line(row, cycle, "drafted", "AlreadyApplied", draft_id)]
     applied = applied_ids(trace_path)
@@ -231,7 +239,27 @@ def advance(
     return out
 
 
+MAX_CYCLES = 400
+
+
 def refill_one(
+    row: dict[str, Any],
+    items: list[Prescription],
+    today: date,
+    outbox: Path,
+    trace_path: Path,
+    ledger_path: Path,
+) -> list[dict[str, Any]]:
+    lines: list[dict[str, Any]] = []
+    for _ in range(MAX_CYCLES):
+        step = refill_step(row, items, today, outbox, trace_path, ledger_path)
+        lines += step
+        if step[0]["step"] != "closed" or step[0]["result"] != "Applied":
+            break
+    return lines
+
+
+def refill_step(
     row: dict[str, Any],
     items: list[Prescription],
     today: date,

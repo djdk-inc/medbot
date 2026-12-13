@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 from medbot.cli import app
+from medbot.home import MedbotError
 from typer.testing import CliRunner
 
 RUNNER = CliRunner()
@@ -91,3 +92,11 @@ def test_fr29_a_portal_command_against_a_planned_portal_stops_and_changes_nothin
 def test_fr29_portal_names_match_regardless_of_case(tmp_path: Path, portal: str) -> None:
     rows = listed(profile(tmp_path, {"Example Clinic": portal}))
     assert not [row for row in rows if row.get("added")]
+
+
+@pytest.mark.parametrize("broken", ["profile.toml", "portals.toml"])
+def test_fr29_a_corrupt_profile_or_portal_list_stops(tmp_path: Path, broken: str) -> None:
+    env = profile(tmp_path, {"Example Clinic": "tebra"})
+    (tmp_path / broken).write_text("[[portal]\nname = ", encoding="utf-8")
+    result = RUNNER.invoke(app, ["portal", "list"], env=env)
+    assert isinstance(result.exception, MedbotError)

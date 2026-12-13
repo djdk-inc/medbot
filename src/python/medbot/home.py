@@ -111,7 +111,10 @@ class Home:
 
 
 def read_toml(path: Path) -> dict[str, Any]:
-    return tomllib.loads(path.read_text(encoding="utf-8"))
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as error:
+        raise MedbotError(f"{path} is not valid TOML: {error}") from error
 
 
 def config() -> dict[str, Any]:

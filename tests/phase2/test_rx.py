@@ -137,3 +137,17 @@ def test_fr31_a_malformed_recording_stops(tmp_path: Path, text: str) -> None:
     (tmp_path / "rx.json").write_text(text, encoding="utf-8")
     result = RUNNER.invoke(app, ["rx", "status", "--recorded", str(tmp_path / "rx.json")])
     assert isinstance(result.exception, MedbotError)
+
+
+@pytest.mark.parametrize(("ready_days", "nudged"), [(1, []), (4, [4])])
+def test_fr32_a_ready_read_from_before_a_pickup_does_not_count(
+    tmp_path: Path, ready_days: int, nudged: list[int]
+) -> None:
+    items = [
+        rx(9, "ready", TODAY - timedelta(days=20)),
+        rx(9, "picked_up", TODAY - timedelta(days=15)),
+        rx(9, "sent", TODAY - timedelta(days=8)),
+        rx(9, "ready", TODAY - timedelta(days=ready_days)),
+    ]
+    found = due_nudges(tmp_path, items)
+    assert [row["ready_since"] for row in found] == [(TODAY - timedelta(days=d)).isoformat() for d in nudged]

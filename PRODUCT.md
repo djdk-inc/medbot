@@ -239,7 +239,7 @@ directory).
   backend is the Walgreens app on the user's phone, a Mac-only step not wired yet: without `--recorded` it prints a
   Failed receipt.
 - **Pickup nudge (FR-32).** A prescription whose latest status is `ready`, ready for more than `ready_nudge_days`
-  (`config/default.toml`, default 2), gets one nudge, `{"nudge": "pickup", rx, drug, ready_since}`, in `medbot due
+  (`config/default.toml`, default 2) counted from the first `ready` read since its last other status, gets one nudge, `{"nudge": "pickup", rx, drug, ready_since}`, in `medbot due
   --rx <file>` and one `- pick up:` line in the `medbot run` report (`--rx <file>`, default `rx/status.json` in the data
   home when present). A nudge sends nothing.
 - **Refill loop (FR-33).** `medbot rx refill --today <date> --refills <file> --rx <status file> --outbox <file>
@@ -248,7 +248,8 @@ directory).
   When due, it queues one `refill` draft to the prescriber's portal asking to send it to the pharmacy; `medbot portal
   approve <draft>` sends it once. Then it advances on read status dated on or after the due date: `sent` or
   `in_progress` is `at_pharmacy`, `ready` is `ready` (with the FR-32 nudge), `picked_up` is `closed` with one
-  `refill_closed` ledger row (ledger default: the data home's). Each line is `{rx, cycle, step, result, draft_id}`;
+  `refill_closed` ledger row (ledger default: the data home's); a status history that covers several cycles closes
+  each one in a single run. Each line is `{rx, cycle, step, result, draft_id}`;
   `step` is `not_due`, `drafted`, `at_pharmacy`, `ready` or `closed`. Every step is an effect, so a rerun adds nothing.
 - **Dry run (FR-17).** `medbot dry-run --today <date> [--cadences <file>] [--mail <file>] [--calendar] [--sheet]
   [--recorded] [--portal]` prints what a real pass would do (`would: book`, `would: add_history`, `would: sync`, waiting
@@ -911,6 +912,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_portal_list.py::test_fr29_an_added_portal_stays_on_the_list_once`
   - `tests/phase2/test_portal_list.py::test_fr29_a_portal_command_against_a_planned_portal_stops_and_changes_nothing`
   - `tests/phase2/test_portal_list.py::test_fr29_portal_names_match_regardless_of_case`
+  - `tests/phase2/test_portal_list.py::test_fr29_a_corrupt_profile_or_portal_list_stops`
 - **Status:** queued
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
@@ -955,6 +957,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_rx.py::test_fr32_one_ready_refill_yields_one_nudge_in_the_due_list`
   - `tests/phase2/test_rx.py::test_fr32_the_report_carries_one_nudge_line_per_ready_refill`
   - `tests/phase2/test_rx.py::test_fr32_a_nudge_sends_nothing`
+  - `tests/phase2/test_rx.py::test_fr32_a_ready_read_from_before_a_pickup_does_not_count`
 - **Status:** queued
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
@@ -982,6 +985,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_refill.py::test_fr33_the_nudge_dates_from_the_first_ready_read`
   - `tests/phase2/test_refill.py::test_fr33_a_malformed_refill_row_stops_and_writes_nothing`
   - `tests/phase2/test_refill.py::test_fr33_a_garbage_refills_line_stops`
+  - `tests/phase2/test_refill.py::test_fr33_a_status_history_closes_every_cycle_it_covers`
+  - `tests/phase2/test_refill.py::test_fr33_a_corrupt_trace_or_outbox_stops`
 - **Status:** queued
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.

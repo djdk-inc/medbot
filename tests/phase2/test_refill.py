@@ -226,3 +226,21 @@ def test_fr33_a_garbage_refills_line_stops(loop: Loop) -> None:
     args = ["rx", "refill", "--today", DUE.isoformat(), "--refills", str(loop.refills), "--rx", str(loop.status)]
     args += ["--outbox", str(loop.outbox), "--trace", str(loop.trace), "--ledger", str(loop.ledger)]
     assert isinstance(RUNNER.invoke(app, args).exception, MedbotError)
+
+
+def test_fr33_a_status_history_closes_every_cycle_it_covers(loop: Loop) -> None:
+    first = DUE + timedelta(days=3)
+    second = first + timedelta(days=SUPPLY + 2)
+    shows = [("sent", DUE), ("picked_up", first), ("picked_up", second), ("ready", second + timedelta(days=SUPPLY))]
+    loop.read_as([{"rx": RX, "drug": "d", "status": state, "date": day.isoformat()} for state, day in shows])
+    loop.run(second + timedelta(days=SUPPLY + 1))
+    assert [row["picked_up"] for row in loop.closed()] == [first.isoformat(), second.isoformat()]
+    assert len(loop.drafts()) == 3
+
+
+@pytest.mark.parametrize("broken", ["trace", "outbox"])
+def test_fr33_a_corrupt_trace_or_outbox_stops(loop: Loop, broken: str) -> None:
+    (loop.trace if broken == "trace" else loop.outbox).write_text("{not json\n", encoding="utf-8")
+    args = ["rx", "refill", "--today", DUE.isoformat(), "--refills", str(loop.refills), "--rx", str(loop.status)]
+    args += ["--outbox", str(loop.outbox), "--trace", str(loop.trace), "--ledger", str(loop.ledger)]
+    assert isinstance(RUNNER.invoke(app, args).exception, MedbotError)

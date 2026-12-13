@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from medbot import readonly
+from medbot.home import MedbotError
 
 Result = Literal["Applied", "AlreadyApplied", "Failed"]
 
@@ -29,7 +30,10 @@ def effect_id(*parts: str) -> str:
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    try:
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    except ValueError as error:
+        raise MedbotError(f"{path} has a line that is not JSON") from error
 
 
 def append_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:

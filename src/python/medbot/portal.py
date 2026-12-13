@@ -52,7 +52,10 @@ class Portal(Protocol):
 
 
 def load_recorded(path: Path) -> dict[str, Any]:
-    return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
+    try:
+        return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
+    except ValueError as error:
+        raise MedbotError(f"recorded portal {path} is not JSON") from error
 
 
 @dataclass(frozen=True)
