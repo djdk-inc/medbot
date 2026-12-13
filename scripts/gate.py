@@ -36,6 +36,12 @@ MIRROR = (
     "command -v mirror >/dev/null || { echo 'mirror not installed: uv tool install --force "
     "git+https://github.com/djdk-inc/development'; exit 1; }; exec mirror check .",
 )
+FRLINT = (
+    "sh",
+    "-c",
+    "command -v frlint >/dev/null || { echo 'frlint not installed: uv tool install --force "
+    "git+https://github.com/djdk-inc/development'; exit 1; }; exec frlint PRODUCT.md",
+)
 TESTS_REPORT = "work/gate/tests-report.json"
 CONFORMANCE_REPORT = "work/gate/conformance-report.json"
 ACCEPTANCE = "tests/conformance/test_fr_acceptance.py::test_fr_acceptance_node_passes"
@@ -151,6 +157,8 @@ def plan_for(changed: tuple[str, ...] | None, full: bool, root: Path = ROOT) -> 
         return full_plan(changed or ())
     live = [path for path in changed if not DOCS.search(path)]
     if not live:
+        if "PRODUCT.md" in changed:
+            return Plan(changed, "documents", (Step("frlint", FRLINT),), ())
         return Plan(changed, "none", (), ())
     if any(not (TEST_FILE.search(path) or EVALS.search(path)) for path in live):
         return full_plan(changed)
@@ -166,6 +174,8 @@ def plan_for(changed: tuple[str, ...] | None, full: bool, root: Path = ROOT) -> 
     ]
     if python:
         steps.append(Step("semgrep", (*SEMGREP, *python)))
+    if "PRODUCT.md" in changed:
+        steps.append(Step("frlint", FRLINT))
     tested, after = suite(tests)
     steps.extend(tested)
     if any(EVALS.search(path) for path in live):
@@ -188,6 +198,7 @@ def full_plan(changed: tuple[str, ...]) -> Plan:
         Step("evals", (*UV, "python", "evals/run.py")),
         Step("lock", ("uv", "lock", "--check")),
         Step("mirror", MIRROR),
+        Step("frlint", FRLINT),
         Step("gitleaks", GITLEAKS),
         Step("semgrep", SEMGREP),
         Step("audit", (*UV, "python", "scripts/audit.py")),

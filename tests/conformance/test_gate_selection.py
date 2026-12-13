@@ -62,3 +62,8 @@ def test_a_deleted_branch_has_nothing_to_gate() -> None:
 def test_unreadable_stdin_fails_closed() -> None:
     assert pushed_ranges("garbage\n", "origin/main") is None
     assert names(None)[0] == "full"
+
+
+def test_a_product_change_runs_the_fr_contract_check() -> None:
+    assert "frlint" in names(("PRODUCT.md",))[1]
+    assert "frlint" in names(("src/python/main.py",))[1]
