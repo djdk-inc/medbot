@@ -1228,7 +1228,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-31: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_rx.py`
-- **Live:** fail (2026-12-12): Walgreens app on the Pixel not wired; Pixel read queued
+- **Live:** fail (2026-12-12): the Pixel has no Walgreens app installed, so there is no status to read; prescriptions go to CVS
 - **Live eval:** `src/python/medbot/live.py` (the FR-31 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
@@ -1249,7 +1249,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-32: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_rx.py`
-- **Live:** fail (2026-12-12): Walgreens app on the Pixel not wired; Pixel read queued
+- **Live:** fail (2026-12-12): the Pixel has no Walgreens app installed, so there is no status to read; prescriptions go to CVS
 - **Live eval:** `src/python/medbot/live.py` (the FR-32 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
@@ -1284,7 +1284,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-33: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_refill.py`
-- **Live:** fail (2026-12-12): needs rx/refills.jsonl (current prescription not in mail or calendar); Walgreens app not wired, Pixel read queued
+- **Live:** fail (2026-12-12): needs rx/refills.jsonl (current prescription not in mail or calendar); the Pixel has no Walgreens app; prescriptions go to CVS
 - **Live eval:** `src/python/medbot/live.py` (the FR-33 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
