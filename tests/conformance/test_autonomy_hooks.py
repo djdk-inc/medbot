@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, cast
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-DEVELOPMENT = "djdk-inc/development@6c1953a71aa07bc1b2a33bb1def378b1ba953217"
+DEVELOPMENT = "djdk-inc/development@1230724515ffab3fa63577a937a267f5ad35a994"
 
 
 def commands(event: str, matcher: str | None = None) -> list[str]:
@@ -23,7 +23,7 @@ def run(event: str, payload: dict[str, Any]) -> str:
     autonomy = shutil.which("autonomy")
     assert autonomy, (
         "autonomy is not installed: uv tool install "
-        "git+https://github.com/djdk-inc/development@6c1953a71aa07bc1b2a33bb1def378b1ba953217"
+        "git+https://github.com/djdk-inc/development@1230724515ffab3fa63577a937a267f5ad35a994"
     )
     result = subprocess.run(
         [autonomy, "hook", event], input=json.dumps(payload), capture_output=True, text=True, check=False

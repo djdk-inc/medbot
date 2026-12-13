@@ -462,3 +462,8 @@ HOW TO USE THIS FILE
 ## Supply chain pins (security-infrastructure FR-14, FR-15)
 
 - Supply chain (security-infrastructure FR-14, FR-15, 2026-12-13): the gate's install hints, the preflight and SessionStart hooks and the autonomy test install djdk-inc/development at commit 6c1953a, not its moving main, so a push there can no longer change what runs here. The full gate also runs `mirror pins .`, which fails on any unpinned install, image or action.
+
+## Supply chain round 2 (security-infrastructure FR-14, FR-15, FR-16)
+
+- Supply chain round 2 (security-infrastructure FR-14, FR-15, FR-16, 2026-12-13): djdk-inc/development moves to commit 1230724, whose `mirror pins` catches about 30 more unpinned forms. `mirror check .` and `mirror pins .` now run on every push, a documents-only push included (selection `documents`, no longer `none`), so a banned line in a README fence or a test cannot land green.
+- Dependabot (David chose it over Renovate) keeps its uv and github-actions entries, now with a 7-day cooldown and one patch-and-minor group each.

@@ -30,7 +30,7 @@ SEMGREP = (
     "--quiet",
 )
 GITLEAKS = (".venv/bin/gitleaks", "git", "--redact", "--no-banner", ".")
-DEVELOPMENT = "git+https://github.com/djdk-inc/development@6c1953a71aa07bc1b2a33bb1def378b1ba953217"
+DEVELOPMENT = "git+https://github.com/djdk-inc/development@1230724515ffab3fa63577a937a267f5ad35a994"
 MIRROR = (
     "sh",
     "-c",
@@ -167,14 +167,17 @@ def lint(paths: list[str]) -> Step:
     )
 
 
+def supply_chain() -> tuple[Step, Step]:
+    return Step("mirror", MIRROR), Step("pins", PINS)
+
+
 def plan_for(changed: tuple[str, ...] | None, full: bool, root: Path = ROOT) -> Plan:
     if changed is None or full:
         return full_plan(changed or ())
     live = [path for path in changed if not DOCS.search(path)]
     if not live:
-        if "PRODUCT.md" in changed:
-            return Plan(changed, "documents", (Step("frlint", FRLINT), Step("frgroup", FRGROUP)), ())
-        return Plan(changed, "none", (), ())
+        product = (Step("frlint", FRLINT), Step("frgroup", FRGROUP)) if "PRODUCT.md" in changed else ()
+        return Plan(changed, "documents", (*product, *supply_chain()), ())
     if any(not (TEST_FILE.search(path) or EVALS.search(path)) for path in live):
         return full_plan(changed)
     tests = [path for path in live if TEST_FILE.search(path) and (root / path).is_file()]
@@ -186,6 +189,7 @@ def plan_for(changed: tuple[str, ...] | None, full: bool, root: Path = ROOT) -> 
         Step("ast-grep", (*UV, "ast-grep", "scan", *python)),
         Step("conformance", (*PYTEST, "-n", "auto", "tests/conformance")),
         Step("gitleaks", GITLEAKS),
+        *supply_chain(),
     ]
     if python:
         steps.append(Step("semgrep", (*SEMGREP, *python)))
@@ -213,8 +217,7 @@ def full_plan(changed: tuple[str, ...]) -> Plan:
         *tested,
         Step("evals", (*UV, "python", "evals/run.py")),
         Step("lock", ("uv", "lock", "--check")),
-        Step("mirror", MIRROR),
-        Step("pins", PINS),
+        *supply_chain(),
         Step("frlint", FRLINT),
         Step("frgroup", FRGROUP),
         Step("gitleaks", GITLEAKS),
@@ -232,11 +235,8 @@ def shown(step: Step) -> str:
 
 def describe(plan: Plan) -> None:
     sys.stdout.write(f"{len(plan.changed)} changed files\nselection: {plan.selection}\n")
-    if plan.selection == "none":
-        sys.stdout.write("  nothing to run (documents only)\n")
-    else:
-        for step in SETUP:
-            sys.stdout.write(f"  first:      {step.name} — {' '.join(step.cmd)}\n")
+    for step in SETUP:
+        sys.stdout.write(f"  first:      {step.name} — {' '.join(step.cmd)}\n")
     for step in plan.steps:
         sys.stdout.write(f"  concurrent: {step.name} — {shown(step)}\n")
     for step in plan.after:
@@ -265,8 +265,6 @@ def budget_seconds() -> float:
 
 
 def run_steps(plan: Plan) -> list[Result]:
-    if plan.selection == "none":
-        return []
     run_id = uuid.uuid4().hex
     for report in (TESTS_REPORT, CONFORMANCE_REPORT):
         (ROOT / report).unlink(missing_ok=True)

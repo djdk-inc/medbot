@@ -8,8 +8,14 @@ def names(changed: tuple[str, ...] | None, full: bool = False) -> tuple[str, lis
     return plan.selection, [step.name for step in (*plan.steps, *plan.after)]
 
 
-def test_documents_only_runs_nothing() -> None:
-    assert names(("README.md", "docs/notes.md", "LICENSE")) == ("none", [])
+def test_documents_only_runs_the_supply_chain_checks() -> None:
+    assert names(("README.md", "docs/notes.md", "LICENSE")) == ("documents", ["mirror", "pins"])
+
+
+def test_every_push_runs_mirror_check_and_mirror_pins() -> None:
+    for changed in (("README.md",), ("PRODUCT.md",), ("tests/e2e/test_smoke.py",), ("src/python/medbot/cli.py",)):
+        selection, steps = names(changed)
+        assert {"mirror", "pins"} <= set(steps), selection
 
 
 def test_app_source_runs_the_full_suite() -> None:
