@@ -311,12 +311,17 @@ Parsing and scope:
 - Parsing reads labeled lines (`Provider:`, `Date of service:`, `Patient responsibility:`, `Amount paid:`). Real EOB
   and receipt mail that uses other wording becomes needs-user until a parser covers it.
 - One charge maps to one claim. A service paid in several charges (copay, then balance) is needs-user.
-- Found by the lane A clean-room passes (2026-12-13), outside FR-23..FR-26: status mail without labeled
-  `Amount:`/`Date of service:` lines can mark the wrong claim paid (FR-6); LabCorp, Quest and hearing-aid merchants
-  do not look medical, and a refund row counts as a charge (FR-1); a receipt with no date of service merges into its
-  card charge but is not used as its document (FR-2); approving a draft edited after judging is refused with a
-  different message than section 5 gives (FR-5); OCR of some image layouts splits the provider line, and the charge
-  then has no documentation (FR-24).
+- The lane A gaps (FR-1 lab and hearing-aid merchants and refund rows, FR-2 dateless receipts, FR-5 the edited-draft
+  message, FR-6 status mail that ties to no single claim, FR-24 split provider lines) were fixed and landed on
+  2026-12-13 (21a6356); a blind clean-room round confirmed each.
+- Found by that clean-room round (2026-12-13), open: a card row and its receipt never merge when the merchant is not
+  in the profile (`WALGREENS #4411` vs `Walgreens`), making a duplicate charge (FR-2, FR-23); an approved draft whose
+  source mail is later edited or deleted makes every later `run` stop with a traceback (FR-5); a draft edited after
+  judging cannot be declined and is never drafted again (FR-5); status mail in prose that names the amount and date
+  never moves its claim (FR-6), and its needs-you line can never be cleared; a charges CSV with a byte-order mark or a
+  missing column, or a bad `profile.toml` date, stops with a traceback, not a `medbot:` error (FR-1, FR-21);
+  attachment entries given as plain file names stop `run` with a traceback, and a path relative to the data home is
+  silently ignored (FR-24).
 - The Gmail and Google tokens are access tokens; refreshing them is the user's step (gcloud refreshes its own).
 
 ## 11. Roadmap
@@ -522,6 +527,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr2_fr3_a_run_finds_documents_and_classifies_every_off_fsa_medical_charge`
   - `tests/e2e/test_fsa_flow.py::test_fr1_a_missing_data_home_fails_loudly_with_its_name`
   - `tests/e2e/test_oracles.py::test_fr1_e2_2_a_charge_paid_by_fsa_card_drafted_fails`
+  - `tests/e2e/test_fsa_flow.py::test_fr1_fr3_lab_and_hearing_merchants_are_medical_and_refund_rows_are_never_charges`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-1: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
