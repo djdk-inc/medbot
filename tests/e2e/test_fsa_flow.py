@@ -1033,3 +1033,12 @@ def test_fr6_status_mail_naming_our_participant_or_no_person_still_moves_its_cla
     ok(home, "run", "--today", "2026-12-12")
     assert moves_of(home, "s1") == [("paid", draft_on(home, "2026-10-20", draft_ids))]
     assert flagged_status_reasons(home) == {}
+
+
+def test_fr5_a_finder_ds_store_in_a_package_folder_is_not_a_violation(tmp_path: Path) -> None:
+    home, draft_id = packaged_home(tmp_path, MESSAGES)
+    (home / "outbox" / draft_id / ".DS_Store").write_bytes(b"\x00\x00\x00\x01Bud1")
+    assert last_json(home, "check", "--json") == {"violations": []}
+    recorded = tmp_path / "recorded"
+    ok(home, "submit", draft_id, "--recorded", str(recorded))
+    assert [row["draft_id"] for row in events(home, "filed")] == [draft_id]

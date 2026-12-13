@@ -95,7 +95,7 @@ def package_problem(folder: Path, draft: Row | None) -> str | None:
         if file_sha256(folder / str(item["name"])) != item["sha256"]:
             return f"attachment {item['name']} differs from the approved draft {str(draft['draft_hash'])[:12]}"
     written = {"claim.json", *(str(item["name"]) for item in draft["attachments"])}
-    extra = sorted(entry.name for entry in folder.iterdir() if entry.name not in written)
+    extra = sorted(entry.name for entry in folder.iterdir() if entry.name not in written and entry.name != ".DS_Store")
     if extra:
         return f"outbox/{draft['draft_id']} holds {', '.join(extra)}, which packaging did not write"
     return None

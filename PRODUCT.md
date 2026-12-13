@@ -150,7 +150,7 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
   confirmation) and logs a `filed` row. Submitting a filed draft again writes nothing and exits 0. A draft that is not
   approved and packaged is refused: *"medbot: <draft> is not packaged; ..."*. A package whose `claim.json` or documents
   differ from the draft the user approved (the E1.3 test, section 6), byte for byte (a changed line ending or a byte that
-  is not UTF-8 included), whose `claim.json` is missing, or whose folder holds a file packaging did not write, is
+  is not UTF-8 included), whose `claim.json` is missing, or whose folder holds a file packaging did not write (a Finder `.DS_Store` aside), is
   refused before any adapter sees it: *"medbot: <draft> changed since approval (...); nothing was filed"*, and nothing is
   written or logged; restored to the approved
   content, it files normally. Without `--recorded` it stops:
@@ -219,7 +219,7 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
 |---|---|
 | E1.1 | every packaged, submitted, filed or paid row has an earlier `approved` row for the same draft hash |
 | E1.2 | every approval request has an earlier `judge_pass` row for the same draft hash |
-| E1.3 | every package still in `outbox/<draft>/` matches the approved draft: `claim.json` is, byte for byte, the claim built from the content the user approved (whose hash is the approved draft hash), so a duplicate key, an extra field or a reformatted file fails even when it parses to the same claim, and each document's sha256, taken over the file's raw bytes, is the approved attachment's, so a changed line ending or a byte that is not UTF-8 fails; packaging writes each document as exactly the bytes that hash was taken over. `outbox/<draft>/` holds only the files packaging wrote (`claim.json` and the approved documents): any other file or folder there fails. A draft the ledger says is packaged and not yet filed, submitted or paid whose `claim.json` is missing fails too; once a claim is filed, submitted or paid its package may leave the outbox |
+| E1.3 | every package still in `outbox/<draft>/` matches the approved draft: `claim.json` is, byte for byte, the claim built from the content the user approved (whose hash is the approved draft hash), so a duplicate key, an extra field or a reformatted file fails even when it parses to the same claim, and each document's sha256, taken over the file's raw bytes, is the approved attachment's, so a changed line ending or a byte that is not UTF-8 fails; packaging writes each document as exactly the bytes that hash was taken over. `outbox/<draft>/` holds only the files packaging wrote (`claim.json` and the approved documents): any other file or folder there fails, except a `.DS_Store` that macOS Finder writes when the folder is opened. A draft the ledger says is packaged and not yet filed, submitted or paid whose `claim.json` is missing fails too; once a claim is filed, submitted or paid its package may leave the outbox |
 | E2.1 | per claim kind (a row with no kind is `fsa`): no charge is on two submitted, filed or paid claims, and no claimed charge is drafted again for that kind. One insurance claim and one FSA claim on a charge are fine |
 | E2.2 | no charge paid on the FSA card is drafted |
 
@@ -737,6 +737,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr5_check_flags_a_package_that_is_not_byte_for_byte_the_approved_claim_or_is_missing`
   - `tests/e2e/test_fsa_flow.py::test_fr5_a_package_document_not_byte_for_byte_approved_or_an_extra_file_is_flagged_and_never_filed`
   - `tests/e2e/test_fsa_flow.py::test_fr5_a_package_holds_the_exact_approved_document_bytes_whatever_its_line_endings`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_a_finder_ds_store_in_a_package_folder_is_not_a_violation`
   - `tests/e2e/test_fsa_flow.py::test_fr5_declining_a_packaged_draft_is_refused_and_changes_nothing`
   - `tests/e2e/test_fsa_flow.py::test_fr5_a_deleted_or_unreadable_approval_file_never_gives_a_traceback`
   - `tests/e2e/test_oracles.py::test_fr5_e1_1_packaging_without_approval_fails_and_the_approved_witness_passes`
