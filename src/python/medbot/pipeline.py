@@ -50,7 +50,7 @@ def documents_for(context: Context, charge: Charge, provider: str | None, taken:
             continue
         if not earliest <= doc.service_day <= latest:
             continue
-        same_provider = provider is not None and normalize(str(doc.provider)) == normalize(provider)
+        same_provider = provider is not None and doc.names_provider(provider)
         unknown_provider_same_amount = provider is None and charged_amount(context.profile, doc) == charge.amount_cents
         if same_provider or unknown_provider_same_amount:
             found.append(doc)

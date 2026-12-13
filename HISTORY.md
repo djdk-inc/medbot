@@ -286,7 +286,10 @@ HOW TO USE THIS FILE
   (attachments get no network at all), JSON back, the dir removed after. Each job is logged in
   `runs/<run>/sandbox.jsonl`. OCR is rapidocr-onnxruntime: a pip dependency with bundled models, so it installs
   through `uv.lock` on the Mac and in the cloud alike, where tesseract would need a system package outside the
-  toolchain. OCR drops spaces ("Date ofservice:"), so the label patterns allow optional whitespace. An unreadable
+  toolchain. OCR drops spaces ("Date ofservice:"), so the label patterns allow optional whitespace. OCR also splits the
+  provider line; the parser keeps every reading (the label's value, then with each following unlabeled line, up to
+  three lines) and a document names a provider when any reading matches, since joining greedily would glue on the
+  address lines receipts print under the name. An unreadable
   attachment makes the charge needs-user, naming the file, never a guessed amount.
 - **Insurance and FSA (FR-25).** An EOB that says the provider did not bill insurance yields two drafts, insurance
   for the amount billed and FSA for the patient responsibility, each judged and approved on its own; absent that line
