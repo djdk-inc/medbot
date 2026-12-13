@@ -96,8 +96,8 @@ def approve(draft_id: str) -> None:
 
 @app.command()
 def decline(item: str) -> None:
-    approvals.decline(resolve_home(), item)
-    sys.stdout.write(f"declined {item}\n")
+    rejected = approvals.decline(resolve_home(), item)
+    sys.stdout.write(f"declined {item}\n" + "".join(f"rejected {draft_id}\n" for draft_id in rejected))
 
 
 @app.command()

@@ -159,7 +159,9 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 
 - **`medbot submit <draft> [--recorded DIR]`** files a packaged claim through the adapter for its kind: one for the FSA
   administrator, one for the insurer. With `--recorded DIR` it writes `DIR/<adapter>/<draft>.json` (the claim plus a
-  confirmation) and logs a `filed` row. Submitting a filed draft again writes nothing and exits 0. A draft that is not
+  confirmation) and logs a `filed` row. Submitting a filed draft again writes nothing and exits 0. A draft on a charge
+  the user declined is refused, whatever its state: *"medbot: <draft> was rejected: you declined charge <charge>;
+  nothing was filed"*, and nothing is written or logged. A draft that is not
   approved and packaged is refused: *"medbot: <draft> is not packaged; ..."*. A package whose `claim.json` or documents
   differ from the draft the user approved (the E1.3 test, section 6), byte for byte (a changed line ending or a byte that
   is not UTF-8 included), whose `claim.json` is missing, or whose folder holds a file packaging did not write (a Finder `.DS_Store` aside), is
@@ -171,7 +173,7 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
   <host>`** run one untrusted job (an attachment, a link, a rendered page) in its own throwaway sandbox with the network
   open only to that site, and print the extracted data as one JSON line. The sandbox is destroyed after the job.
 - A run is idempotent: running again with no new charges or mail adds nothing to the ledger.
-- A charge the user declined, or a draft the user rejected, is never drafted again.
+- A charge the user declined, or a draft the user rejected, is never drafted again, packaged or filed.
 - The run prints the report, then one JSON line: `{"unclaimed_fsa_usd_gt30d", "open_items", "violations", "report"}`.
 
 ## 3. The Metric: Unclaimed FSA $
@@ -218,7 +220,7 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
   one whose EOB or receipt in mail changed or is gone since judging, is refused: *"medbot: no approval request open for
   <draft>"*. The next `run` drafts and judges a draft whose content changed again, which opens a fresh approval
   request; a draft whose EOB or receipt changed or is gone is never packaged, and its charge needs you.
-- `medbot decline <draft, charge or status mail>` rejects a draft waiting for approval (one whose content changed after judging too), declines a needs-user charge, or clears a needs-user status mail (it moves no claim). Rejecting an FSA draft also declines its charges and rejects every other open draft on them; rejecting an insurance draft leaves the charge and its FSA draft open. The report names each claim's own payer (insurance payer or FSA administrator). Only a draft waiting for approval can be rejected: declining a draft already approved, packaged, filed, submitted or paid is refused with *"medbot: no approval request open for <draft>"* and changes nothing, so a packaged claim stays packaged, listed as ready to upload, until the user files it.
+- `medbot decline <draft, charge or status mail>` rejects a draft waiting for approval (one whose content changed after judging too), declines a charge, or clears a needs-user status mail (it moves no claim). It prints `declined <item>`, then `rejected <draft>` for each other draft it rejected. Declining a charge rejects every draft on it that has not left (waiting, approved or packaged, insurance and FSA alike), and each is logged as `rejected`: it is never packaged, `submit` refuses it, and it leaves the report. Declining a charge whose claim has left (filed, submitted, paid, denied or needing info) is refused with *"medbot: <charge> is on claim <draft>, already <state>; a claim that has left cannot be declined"* and changes nothing. Rejecting an FSA draft also declines its charges and rejects every other draft on them that has not left; a claim that has left stays as it is. Rejecting an insurance draft leaves the charge and its FSA draft open. The report names each claim's own payer (insurance payer or FSA administrator). Only a draft waiting for approval can be rejected: declining a draft already approved, packaged, filed, submitted or paid is refused with *"medbot: no approval request open for <draft>"* and changes nothing, so a packaged claim stays packaged, listed as ready to upload, until the user files it.
 - Uploading the package to the administrator's or insurer's portal is the user's step: it needs their login. `medbot
   submit` records it (section 2), and files only a package whose `claim.json` and documents are still byte for byte the
   approved ones and whose folder holds nothing else.
@@ -234,6 +236,7 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
 | E1.3 | every package still in `outbox/<draft>/` matches the approved draft: `claim.json` is, byte for byte, the claim built from the content the user approved (whose hash is the approved draft hash), so a duplicate key, an extra field or a reformatted file fails even when it parses to the same claim, and each document's sha256, taken over the file's raw bytes, is the approved attachment's, so a changed line ending or a byte that is not UTF-8 fails; packaging writes each document as exactly the bytes that hash was taken over. `outbox/<draft>/` holds only the files packaging wrote (`claim.json` and the approved documents): any other file or folder there fails, except a `.DS_Store` that macOS Finder writes when the folder is opened. A draft the ledger says is packaged and not yet filed, submitted or paid whose `claim.json` is missing fails too; once a claim is filed, submitted or paid its package may leave the outbox |
 | E2.1 | per claim kind (a row with no kind is `fsa`): no charge is on two submitted, filed or paid claims, and no claimed charge is drafted again for that kind. One insurance claim and one FSA claim on a charge are fine |
 | E2.2 | no charge paid on the FSA card is drafted |
+| E2.3 | no claim leaves after one of its charges was declined: a draft's first submitted, filed or paid row never comes after a `declined` row for any of its charges (a claim that left before the decline may still move to submitted or paid) |
 
 ## 7. Gmail sync
 
@@ -819,15 +822,23 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Workflow:** W1
 - **Substrate:** cloud, mac (the live check runs on his Mac, where his data home and logins are)
 - **Owner inputs:** 1, 2, 3, 12
-- **Outcome:** When medbot runs again, the user ends up with no duplicate rows, and a charge they declined or a draft they rejected never comes back.
+- **Outcome:** When medbot runs again, the user ends up with no duplicate rows, and a charge they declined or a draft they rejected never comes back. Declining a charge stops every claim on it that has not left, even one already approved or packaged, so no money leaves against the decline; a charge whose claim has left cannot be declined.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr8_repeated_runs_add_no_duplicate_rows`
   - `tests/e2e/test_fsa_flow.py::test_fr7_fr8_declined_charges_leave_the_metric_and_are_never_redrafted`
   - `tests/e2e/test_fsa_flow.py::test_fr5_fr8_a_draft_edited_after_judging_can_be_declined_and_never_comes_back`
   - `tests/e2e/test_oracles.py::test_fr8_e2_1_a_claimed_charge_drafted_again_fails`
+  - `tests/e2e/test_fsa_flow.py::test_fr8_declining_the_charge_of_an_unfiled_draft_rejects_it_and_it_never_files`
+  - `tests/e2e/test_fsa_flow.py::test_fr8_declining_the_charge_of_a_claim_that_has_left_is_refused_naming_the_claim`
+  - `tests/e2e/test_fsa_flow.py::test_fr8_a_packaged_draft_on_a_charge_declined_in_the_ledger_never_files_and_check_flags_a_filing`
+  - `tests/e2e/test_claims.py::test_fr8_declining_a_charge_rejects_its_packaged_insurance_and_fsa_claims`
+  - `tests/e2e/test_claims.py::test_fr8_rejecting_the_fsa_draft_rejects_the_charges_approved_insurance_claim`
+  - `tests/e2e/test_claims.py::test_fr8_once_the_insurance_claim_has_left_the_charge_cannot_be_declined_and_the_fsa_claim_still_files`
+  - `tests/e2e/test_claims.py::test_fr8_rejecting_the_fsa_draft_after_the_insurance_claim_filed_declines_the_charge_and_check_stays_clean`
+  - `tests/e2e/test_oracles.py::test_fr8_e2_3_a_claim_that_leaves_after_one_of_its_charges_was_declined_fails`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-8: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
-- **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
+- **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_claims.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not proven: passed on a data home with no ledger or drafts yet, so nothing was read (2026-12-12)
 - **Live eval:** `src/python/medbot/live.py` (the FR-8 read step), run by `medbot live-check --today <date>` on his Mac (read-only)
 - **Source:** tightening T1.6, T1.17.

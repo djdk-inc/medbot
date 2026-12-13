@@ -29,6 +29,8 @@ DRAFT_EVENTS = frozenset(
     }
 )
 CLAIMED = frozenset({"submitted", "filed", "paid"})
+LEFT = CLAIMED | {"denied", "needs_info"}
+UNFILED = frozenset({"approval_requested", "approved", "packaged"})
 
 
 def canonical(value: object) -> str:
@@ -124,3 +126,7 @@ def claimed_charges(rows: list[Row]) -> set[str]:
     return {
         charge for row in rows if row.get("event") in CLAIMED and claim_kind(row) == "fsa" for charge in charge_ids(row)
     }
+
+
+def declined_charges(rows: list[Row]) -> set[str]:
+    return {charge for row in rows if row.get("event") == "declined" for charge in charge_ids(row)}

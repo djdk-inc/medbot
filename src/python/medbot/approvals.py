@@ -59,33 +59,48 @@ def approve(home: Home, draft_id: str) -> None:
     ledger.append(home.ledger, [{**head, **approved}])
 
 
-def decline(home: Home, item: str) -> None:
+def rejection(draft_id: str, state: Row) -> Row:
+    head = {"draft_id": draft_id, "draft_hash": state["draft_hash"], "charge_ids": state["charge_ids"]}
+    return {**head, "event": "rejected", "actor": "user"}
+
+
+def unfiled_on(rows: list[Row], charges: set[str], skip: str) -> list[Row]:
+    return [
+        rejection(draft_id, state)
+        for draft_id, state in ledger.draft_status(rows).items()
+        if draft_id != skip and state.get("event") in ledger.UNFILED and charges & set(ledger.charge_ids(state))
+    ]
+
+
+def left_claim(rows: list[Row], charge: str) -> tuple[str, str] | None:
+    left = {str(row["draft_id"]) for row in rows if row.get("event") in ledger.LEFT and "draft_id" in row}
+    for draft_id, state in ledger.draft_status(rows).items():
+        if draft_id in left and charge in ledger.charge_ids(state):
+            return draft_id, str(state.get("event")).replace("_", " ")
+    return None
+
+
+def decline(home: Home, item: str) -> list[str]:
+    rows = ledger.read(home.ledger)
     if item.startswith("D-"):
         state = open_request(home, item)
-        head = {"draft_id": item, "draft_hash": state["draft_hash"], "charge_ids": state["charge_ids"]}
-        rows = [{**head, "event": "rejected", "actor": "user"}]
+        new = [rejection(item, state)]
         if ledger.claim_kind(state if "claim_kind" in state else pipeline.judged_draft(home, state) or {}) == "fsa":
-            charges = set(ledger.charge_ids(state))
-            for other_id, other in ledger.draft_status(ledger.read(home.ledger)).items():
-                if (
-                    other_id != item
-                    and other.get("event") == "approval_requested"
-                    and charges & set(ledger.charge_ids(other))
-                ):
-                    other_head = {
-                        "draft_id": other_id,
-                        "draft_hash": other["draft_hash"],
-                        "charge_ids": other["charge_ids"],
-                    }
-                    rows.append({**other_head, "event": "rejected", "actor": "user"})
-            rows.extend({"charge_id": c, "event": "declined", "actor": "user"} for c in ledger.charge_ids(state))
-        ledger.append(home.ledger, rows)
-        return
-    rows = ledger.read(home.ledger)
+            charges = ledger.charge_ids(state)
+            new.extend(unfiled_on(rows, set(charges), item))
+            new.extend({"charge_id": c, "event": "declined", "actor": "user"} for c in charges)
+        ledger.append(home.ledger, new)
+        return [str(row["draft_id"]) for row in new[1:] if "draft_id" in row]
     if item in {str(row.get("charge_id")) for row in rows}:
-        ledger.append(home.ledger, [{"charge_id": item, "event": "declined", "actor": "user"}])
-        return
+        left = left_claim(rows, item)
+        if left is not None:
+            raise MedbotError(
+                f"{item} is on claim {left[0]}, already {left[1]}; a claim that has left cannot be declined"
+            )
+        new = [*unfiled_on(rows, {item}, ""), {"charge_id": item, "event": "declined", "actor": "user"}]
+        ledger.append(home.ledger, new)
+        return [str(row["draft_id"]) for row in new if "draft_id" in row]
     if item in ledger.flagged_status_mail(rows):
         ledger.append(home.ledger, [{"message_id": item, "event": "declined", "actor": "user"}])
-        return
+        return []
     raise MedbotError(f"no charge, draft or status mail named {item}")

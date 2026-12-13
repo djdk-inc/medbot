@@ -31,6 +31,12 @@ def test_fr8_e2_1_a_claimed_charge_drafted_again_fails() -> None:
     assert oracles("e2_1_witness") == set()
 
 
+def test_fr8_e2_3_a_claim_that_leaves_after_one_of_its_charges_was_declined_fails() -> None:
+    found = check_ledger(rows("e2_3_bad"))
+    assert [(v.oracle, "D1" in v.evidence and "c2" in v.evidence) for v in found] == [("E2.3", True)]
+    assert oracles("e2_3_witness") == set()
+
+
 def test_fr1_e2_2_a_charge_paid_by_fsa_card_drafted_fails() -> None:
     assert "E2.2" in oracles("e2_2_bad")
     assert oracles("e2_2_witness") == set()

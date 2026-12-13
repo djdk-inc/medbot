@@ -63,12 +63,31 @@ def no_fsa_card_draft(rows: list[Row]) -> list[Violation]:
     ]
 
 
+def no_claim_after_decline(rows: list[Row]) -> list[Violation]:
+    declined: set[str] = set()
+    left: set[str] = set()
+    found: list[Violation] = []
+    for index, row in enumerate(rows):
+        event = row.get("event")
+        if event == "declined":
+            declined.update(charge_ids(row))
+        elif event in CLAIM_EVENTS and str(row.get("draft_id")) not in left:
+            left.add(str(row.get("draft_id")))
+            found.extend(
+                Violation("E2.3", f"row {index}: {event} {row.get('draft_id')} after its charge {charge} was declined")
+                for charge in charge_ids(row)
+                if charge in declined
+            )
+    return found
+
+
 def check_ledger(rows: list[Row]) -> list[Violation]:
     return [
         *needs_prior(rows, frozenset({"packaged", "submitted", "filed", "paid"}), "approved", "E1.1"),
         *needs_prior(rows, frozenset({"approval_requested"}), "judge_pass", "E1.2"),
         *no_redraft(rows),
         *no_fsa_card_draft(rows),
+        *no_claim_after_decline(rows),
     ]
 
 

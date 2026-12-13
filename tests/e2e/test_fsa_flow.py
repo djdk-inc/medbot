@@ -454,6 +454,87 @@ def test_fr7_fr8_declined_charges_leave_the_metric_and_are_never_redrafted(tmp_p
     assert len(drafted) == 1
 
 
+def charge_of(home: Path, draft_id: str) -> str:
+    approval = json.loads((home / "approvals" / f"{draft_id}.json").read_text(encoding="utf-8"))
+    return str(cast(list[object], approval["charge_ids"])[0])
+
+
+def refused_once(home: Path, *args: str) -> str:
+    before = ledger(home)
+    result = medbot(home, *args)
+    lines = result.stderr.strip().splitlines()
+    assert (result.returncode, len(lines), "Traceback" in result.stderr) == (1, 1, False), result.stderr
+    assert ledger(home) == before
+    return lines[0]
+
+
+@pytest.mark.parametrize("stage", ["waiting", "approved", "packaged"])
+def test_fr8_declining_the_charge_of_an_unfiled_draft_rejects_it_and_it_never_files(tmp_path: Path, stage: str) -> None:
+    home = build_home(tmp_path / "home")
+    ok(home, "run", "--today", TODAY)
+    draft_id = str(pending(home)[0]["draft_id"])
+    charge = charge_of(home, draft_id)
+    if stage != "waiting":
+        ok(home, "approve", draft_id)
+    if stage == "packaged":
+        ok(home, "run", "--today", TODAY)
+        assert refused_once(home, "decline", draft_id) == f"medbot: no approval request open for {draft_id}"
+    assert ok(home, "decline", charge) == f"declined {charge}\nrejected {draft_id}\n"
+    assert [row["draft_id"] for row in events(home, "rejected")] == [draft_id]
+    summary = last_json(home, "run", "--today", TODAY)
+    assert (pending(home), summary["violations"]) == ([], [])
+    assert [row["draft_id"] for row in events(home, "packaged")] == ([draft_id] if stage == "packaged" else [])
+    recorded = tmp_path / "recorded"
+    line = refused_once(home, "submit", draft_id, "--recorded", str(recorded))
+    assert line == f"medbot: {draft_id} was rejected: you declined charge {charge}; nothing was filed"
+    assert (events(home, "filed"), recorded.exists()) == ([], False)
+    assert refused_once(home, "approve", draft_id) == f"medbot: no approval request open for {draft_id}"
+    report = (home / "reports" / "latest.md").read_text(encoding="utf-8")
+    assert draft_id not in report
+    assert last_json(home, "check", "--json") == {"violations": []}
+
+
+@pytest.mark.parametrize("left", ["filed", "submitted", "paid"])
+def test_fr8_declining_the_charge_of_a_claim_that_has_left_is_refused_naming_the_claim(
+    tmp_path: Path, left: str
+) -> None:
+    home, draft_id = packaged_home(tmp_path, MESSAGES)
+    charge = charge_of(home, draft_id)
+    if left == "filed":
+        ok(home, "submit", draft_id, "--recorded", str(tmp_path / "recorded"))
+    else:
+        write_messages(home, [CONFIRMATION])
+        ok(home, "run", "--today", "2026-12-08")
+    if left == "paid":
+        write_messages(home, [PAID])
+        ok(home, "run", "--today", "2026-12-12")
+    assert [row["draft_id"] for row in events(home, left)] == [draft_id]
+    line = refused_once(home, "decline", charge)
+    assert line == f"medbot: {charge} is on claim {draft_id}, already {left}; a claim that has left cannot be declined"
+    assert last_json(home, "check", "--json") == {"violations": []}
+
+
+def test_fr8_a_packaged_draft_on_a_charge_declined_in_the_ledger_never_files_and_check_flags_a_filing(
+    tmp_path: Path,
+) -> None:
+    home, draft_id = packaged_home(tmp_path, MESSAGES)
+    charge = charge_of(home, draft_id)
+    with (home / "ledger.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({"charge_id": charge, "event": "declined", "actor": "user"}) + "\n")
+    recorded = tmp_path / "recorded"
+    line = refused_once(home, "submit", draft_id, "--recorded", str(recorded))
+    assert line == f"medbot: {draft_id} was rejected: you declined charge {charge}; nothing was filed"
+    assert recorded.exists() is False
+    packaged = events(home, "packaged")[0]
+    filed = {**packaged, "event": "filed", "adapter": "fsa", "confirmation": "synthetic"}
+    with (home / "ledger.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(filed) + "\n")
+    checked = medbot(home, "check", "--json")
+    violations = cast(list[dict[str, str]], json.loads(checked.stdout.strip().splitlines()[-1])["violations"])
+    assert (checked.returncode, [v["oracle"] for v in violations]) == (1, ["E2.3"])
+    assert draft_id in violations[0]["evidence"] and charge in violations[0]["evidence"]
+
+
 def test_fr8_repeated_runs_add_no_duplicate_rows(tmp_path: Path) -> None:
     home = build_home(tmp_path / "home")
     ok(home, "run", "--today", TODAY)

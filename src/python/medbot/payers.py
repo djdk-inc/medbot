@@ -73,6 +73,9 @@ def register(app: typer.Typer) -> None:
         events = {str(row.get("event")) for row in mine}
         path = home.outbox / draft_id / "claim.json"
         state = ledger.draft_status(rows).get(draft_id, {})
+        declined = [charge for charge in ledger.charge_ids(state) if charge in ledger.declined_charges(rows)]
+        if declined:
+            raise MedbotError(f"{draft_id} was rejected: you declined charge {declined[0]}; nothing was filed")
         if not {"approved", "packaged"} <= events or state.get("event") != "packaged":
             raise MedbotError(f"{draft_id} is not packaged; approve it and run medbot run first")
         approved = next(

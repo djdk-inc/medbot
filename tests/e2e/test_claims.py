@@ -260,3 +260,77 @@ def test_fr25_declining_the_fsa_claim_rejects_the_charges_other_drafts(tmp_path:
     ok(home, "decline", by_kind["fsa"])
     refused = medbot(home, "approve", by_kind["insurance"]).returncode
     assert (list(drafts(home)), refused) == ([], 1)
+
+
+def packaged_pair(tmp_path: Path) -> tuple[Path, dict[str, str], str]:
+    home = unbilled_home(tmp_path)
+    by_kind = {str(draft["claim_kind"]): draft_id for draft_id, draft in drafts(home).items()}
+    for draft_id in by_kind.values():
+        ok(home, "approve", draft_id)
+    ok(home, "run", "--today", TODAY)
+    return home, by_kind, str(drafts_charge(home))
+
+
+def one_line(home: Path, *args: str) -> str:
+    before = ledger(home)
+    result = medbot(home, *args)
+    lines = result.stderr.strip().splitlines()
+    assert (result.returncode, len(lines), "Traceback" in result.stderr) == (1, 1, False), result.stderr
+    assert ledger(home) == before
+    return lines[0]
+
+
+def clean_check(home: Path) -> None:
+    assert last_json(home, "check", "--json") == {"violations": []}
+
+
+def test_fr8_declining_a_charge_rejects_its_packaged_insurance_and_fsa_claims(tmp_path: Path) -> None:
+    home, by_kind, charge = packaged_pair(tmp_path)
+    lines = ok(home, "decline", charge).splitlines()
+    assert (lines[0], sorted(lines[1:])) == (f"declined {charge}", sorted(f"rejected {d}" for d in by_kind.values()))
+    for draft_id in by_kind.values():
+        line = one_line(home, "submit", draft_id, "--recorded", str(tmp_path / "recorded"))
+        assert line == f"medbot: {draft_id} was rejected: you declined charge {charge}; nothing was filed"
+    ok(home, "run", "--today", TODAY)
+    clean_check(home)
+
+
+def test_fr8_rejecting_the_fsa_draft_rejects_the_charges_approved_insurance_claim(tmp_path: Path) -> None:
+    home = unbilled_home(tmp_path)
+    by_kind = {str(draft["claim_kind"]): draft_id for draft_id, draft in drafts(home).items()}
+    ok(home, "approve", by_kind["insurance"])
+    assert ok(home, "decline", by_kind["fsa"]) == f"declined {by_kind['fsa']}\nrejected {by_kind['insurance']}\n"
+    ok(home, "run", "--today", TODAY)
+    assert [row for row in ledger(home) if row["event"] == "packaged"] == []
+    line = one_line(home, "submit", by_kind["insurance"], "--recorded", str(tmp_path / "recorded"))
+    charge = str(drafts_charge(home))
+    assert line == f"medbot: {by_kind['insurance']} was rejected: you declined charge {charge}; nothing was filed"
+    clean_check(home)
+
+
+def test_fr8_once_the_insurance_claim_has_left_the_charge_cannot_be_declined_and_the_fsa_claim_still_files(
+    tmp_path: Path,
+) -> None:
+    home, by_kind, charge = packaged_pair(tmp_path)
+    ok(home, "submit", by_kind["insurance"], "--recorded", str(tmp_path / "recorded"))
+    line = one_line(home, "decline", charge)
+    expected = (
+        f"medbot: {charge} is on claim {by_kind['insurance']}, already filed; a claim that has left cannot be declined"
+    )
+    assert line == expected
+    assert one_line(home, "decline", by_kind["fsa"]) == f"medbot: no approval request open for {by_kind['fsa']}"
+    ok(home, "submit", by_kind["fsa"], "--recorded", str(tmp_path / "recorded"))
+    clean_check(home)
+
+
+def test_fr8_rejecting_the_fsa_draft_after_the_insurance_claim_filed_declines_the_charge_and_check_stays_clean(
+    tmp_path: Path,
+) -> None:
+    home = unbilled_home(tmp_path)
+    by_kind = {str(draft["claim_kind"]): draft_id for draft_id, draft in drafts(home).items()}
+    ok(home, "approve", by_kind["insurance"])
+    ok(home, "run", "--today", TODAY)
+    ok(home, "submit", by_kind["insurance"], "--recorded", str(tmp_path / "recorded"))
+    assert ok(home, "decline", by_kind["fsa"]) == f"declined {by_kind['fsa']}\n"
+    ok(home, "run", "--today", TODAY)
+    clean_check(home)
