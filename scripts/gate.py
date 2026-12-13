@@ -29,6 +29,12 @@ SEMGREP = (
     "--quiet",
 )
 GITLEAKS = (".venv/bin/gitleaks", "git", "--redact", "--no-banner", ".")
+MIRROR = (
+    "sh",
+    "-c",
+    "command -v mirror >/dev/null || { echo 'mirror not installed: uv tool install --force "
+    "git+https://github.com/djdk-inc/development'; exit 1; }; exec mirror check .",
+)
 STEP_ENV = {
     "SEMGREP_SETTINGS_FILE": "work/semgrep/settings.yml",
     "SEMGREP_LOG_FILE": "work/semgrep/semgrep.log",
@@ -168,6 +174,7 @@ def full_plan(changed: tuple[str, ...]) -> Plan:
         *tested,
         Step("evals", (*UV, "python", "evals/run.py")),
         Step("lock", ("uv", "lock", "--check")),
+        Step("mirror", MIRROR),
         Step("gitleaks", GITLEAKS),
         Step("semgrep", SEMGREP),
         Step("audit", (*UV, "python", "scripts/audit.py")),

@@ -353,3 +353,7 @@ HOW TO USE THIS FILE
   `PASSED node` lines. A node now passes when its cases passed and none failed or errored
   (`test_a_parametrized_node_passes_only_when_every_case_passes`). The status edit landed red because a PRODUCT.md-only
   diff runs no gate steps (directive 23).
+
+## Every dependency comes from one approved set (FR-3 of djdk-inc/development)
+
+- The full gate runs `mirror check .`, which refuses any lock entry outside development's approved set (`mirror/approved.jsonl`); requests 2.34.2 and semgrep 1.188.0 bumped for their advisories. mcp and wcmatch stay where semgrep pins them, accepted with reasons in the approved set.

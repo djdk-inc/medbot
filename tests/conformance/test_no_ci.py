@@ -76,6 +76,7 @@ def test_the_full_gate_runs_every_check_the_workflows_list() -> None:
         "sync --locked",
         "scripts/setup.py",
         "lock --check",
+        "mirror check",
         "gitleaks",
         "semgrep",
         "scripts/audit.py",
