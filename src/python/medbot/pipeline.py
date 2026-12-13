@@ -247,9 +247,34 @@ def require_tied(context: Context, rows: list[Row], missing: list[tuple[Document
             )
 
 
+def judged_draft(home: Home, state: Row) -> Row | None:
+    path = home.approvals / f"{state['draft_id']}.json"
+    if not path.exists():
+        return None
+    draft: Row = json.loads(path.read_text(encoding="utf-8"))
+    body = {key: value for key, value in draft.items() if key not in ("draft_id", "draft_hash")}
+    return draft if ledger.digest(body) == state["draft_hash"] else None
+
+
+def stale_requests(context: Context, rows: list[Row]) -> dict[str, list[str]]:
+    return {
+        str(state["draft_hash"]): ledger.charge_ids(state)
+        for state in ledger.draft_status(rows).values()
+        if state.get("event") == "approval_requested" and judged_draft(context.home, state) is None
+    }
+
+
+def redrafted(result: list[Row], stale: set[str]) -> list[Row]:
+    kept = [row for row in result if row.get("draft_hash") in stale]
+    failed = any(row["event"] == "judge_fail" for row in kept)
+    return [*kept, *(row for row in result if failed and row["event"] == "needs_user")]
+
+
 def find(context: Context, rows: list[Row]) -> list[Row]:
     status = ledger.charge_status(rows)
-    drafted = {str(row["draft_hash"]) for row in rows if row.get("event") == "drafted"}
+    stale = stale_requests(context, rows)
+    stale_charges = {charge_id for charge_ids in stale.values() for charge_id in charge_ids}
+    drafted = {str(row["draft_hash"]) for row in rows if row.get("event") == "drafted"} - set(stale)
     new: list[Row] = []
     owners = document_owners(context, rows)
     for charge in candidates(context, rows):
@@ -262,6 +287,10 @@ def find(context: Context, rows: list[Row]) -> list[Row]:
                 continue
             new.append({**seen, "event": "candidate"})
         elif current.get("event") != "needs_user":
+            if charge.charge_id not in stale_charges or current.get("event") == "declined":
+                continue
+            taken = {sha for sha, charge_ids in owners.items() if charge_ids - {charge.charge_id}}
+            new.extend(redrafted(evaluate(context, charge, drafted, taken), set(stale)))
             continue
         taken = {sha for sha, charge_ids in owners.items() if charge_ids - {charge.charge_id}}
         result = evaluate(context, charge, drafted, taken)

@@ -156,10 +156,11 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
 - `medbot pending [--json]` lists every draft waiting, insurance and FSA: id, claim kind (in the JSON), provider, date
   of service, amount.
 - `pending` and `check` print one human line per item, then one JSON line; `--json` prints only the JSON line.
-- `medbot decline <draft, charge or status mail>` rejects a draft, declines a needs-user charge, or clears a needs-user status mail (it moves no claim). Rejecting an FSA draft also declines its charges and rejects every other open draft on them; rejecting an insurance draft leaves the charge and its FSA draft open. The report names each claim's own payer (insurance payer or FSA administrator).
 - `medbot approve <draft>` approves exactly that draft. An unknown draft, one whose content changed after judging, or
   one whose EOB or receipt in mail changed or is gone since judging, is refused: *"medbot: no approval request open for
-  <draft>"*.
+  <draft>"*. The next `run` drafts and judges a draft whose content changed again, which opens a fresh approval
+  request; a draft whose EOB or receipt changed or is gone is never packaged, and its charge needs you.
+- `medbot decline <draft, charge or status mail>` rejects a draft (one whose content changed after judging too), declines a needs-user charge, or clears a needs-user status mail (it moves no claim). Rejecting an FSA draft also declines its charges and rejects every other open draft on them; rejecting an insurance draft leaves the charge and its FSA draft open. The report names each claim's own payer (insurance payer or FSA administrator).
 - Uploading the package to the administrator's or insurer's portal is the user's step: it needs their login. `medbot
   submit` records it (section 2).
 
@@ -609,6 +610,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr5_approving_a_draft_edited_after_judging_is_refused_with_the_section_5_message`
   - `tests/e2e/test_fsa_flow.py::test_fr5_approving_a_draft_whose_source_mail_changed_after_judging_is_refused`
   - `tests/e2e/test_fsa_flow.py::test_fr5_an_approved_draft_whose_source_mail_changed_is_needs_user_and_runs_go_on`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_a_draft_edited_after_judging_is_drafted_and_judged_again_on_the_next_run`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_fr8_a_draft_edited_after_judging_can_be_declined_and_never_comes_back`
   - `tests/e2e/test_fsa_flow.py::test_fr5_pending_prints_human_lines_then_one_json_line_and_json_flag_prints_only_json`
   - `tests/e2e/test_oracles.py::test_fr5_e1_1_packaging_without_approval_fails_and_the_approved_witness_passes`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-5: <node id>` by `tests/conformance/test_fr_acceptance.py`
@@ -655,6 +658,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr8_repeated_runs_add_no_duplicate_rows`
   - `tests/e2e/test_fsa_flow.py::test_fr7_fr8_declined_charges_leave_the_metric_and_are_never_redrafted`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_fr8_a_draft_edited_after_judging_can_be_declined_and_never_comes_back`
   - `tests/e2e/test_oracles.py::test_fr8_e2_1_a_claimed_charge_drafted_again_fails`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-8: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
