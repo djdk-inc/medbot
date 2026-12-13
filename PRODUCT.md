@@ -576,6 +576,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr3_lab_and_hearing_merchants_are_medical_and_refund_rows_are_never_charges`
   - `tests/e2e/test_fsa_flow.py::test_fr1_a_charges_csv_with_a_byte_order_mark_is_read_like_any_other`
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr21_a_csv_missing_a_column_or_a_bad_profile_date_stops_with_one_medbot_error`
+  - `tests/e2e/test_fsa_flow.py::test_fr1_a_charges_row_with_an_impossible_date_stops_with_one_medbot_error`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-1: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`

@@ -58,13 +58,20 @@ def cents(text: str) -> int:
         raise MedbotError(f"not an amount: {text!r}") from error
 
 
+def calendar_day(year: str, month: str, day: str) -> date | None:
+    try:
+        return date(int(year), int(month), int(day))
+    except ValueError:
+        return None
+
+
 def parse_day(text: str) -> date | None:
     iso = DATE_FORMATS[0].search(text)
     if iso:
-        return date(int(iso.group(1)), int(iso.group(2)), int(iso.group(3)))
+        return calendar_day(iso.group(1), iso.group(2), iso.group(3))
     us = DATE_FORMATS[1].search(text)
     if us:
-        return date(int(us.group(3)), int(us.group(1)), int(us.group(2)))
+        return calendar_day(us.group(3), us.group(1), us.group(2))
     return None
 
 
@@ -138,12 +145,13 @@ def read_charges(home: Home) -> list[Charge]:
             for line in reader:
                 text = line["date"] or ""
                 day = parse_day(text)
+                where = f"{path.name}: row {reader.line_num}"
                 if day is None:
-                    raise MedbotError(f"{path.name}: bad date {text!r}")
+                    raise MedbotError(f"{where}: bad date {text!r}")
                 try:
                     amount = cents(line["amount"] or "")
                 except MedbotError as error:
-                    raise MedbotError(f"{path.name}: {error}") from error
+                    raise MedbotError(f"{where}: {error}") from error
                 txn = (line.get("txn_id") or "").strip()
                 merchant = (line["merchant"] or "").strip()
                 last4 = (line.get("card_last4") or "").strip()
