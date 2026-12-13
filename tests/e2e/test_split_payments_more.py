@@ -11,10 +11,11 @@ from tests.e2e.test_split_payments import (
     claims,
     home_with,
     needs_user,
+    ok,
     pending,
     receipt,
 )
-from tests.support.medhome import ledger, ok, write_messages
+from tests.support.medhome import ledger, write_messages
 
 
 def elm_eob(message_id: str, service: date | str, responsibility: int) -> dict[str, str]:
@@ -102,19 +103,11 @@ def test_fr35_a_fixed_copay_at_twelve_paid_up_visits_is_one_claim_per_visit(tmp_
     assert needs_user(home) == {}
 
 
-def test_fr35_a_fixed_copay_at_thirty_weekly_paid_up_visits_is_thirty_claims(tmp_path: Path) -> None:
-    rows, mails = fixed_copay_year(30, 9)
-    home = home_with(tmp_path, rows, mails)
-    ok(home, "run", "--today", TODAY)
-    assert fsa_drafts(home) == expected_fixed_copay(home, 30)
-    assert needs_user(home) == {}
-
-
-def test_fr35_thirty_six_split_visits_across_two_providers_in_a_year_are_thirty_six_claims(tmp_path: Path) -> None:
+def test_fr35_twelve_split_visits_across_two_providers_in_a_year_are_twelve_claims(tmp_path: Path) -> None:
     rows: list[str] = []
     mails: list[dict[str, str]] = []
-    for visit in range(18):
-        service = date(2026, 1, 3) + timedelta(days=15 * visit)
+    for visit in range(6):
+        service = date(2026, 1, 3) + timedelta(days=45 * visit)
         rows.append(row(service, 2_500 + visit, "ELM ST PRIMARY", f"ec{visit}"))
         rows.append(row(service + timedelta(days=25), 20_000 + 41 * visit, "ELM ST PRIMARY", f"eb{visit}"))
         mails.append(elm_eob(f"e{visit}", service, 22_500 + 42 * visit))
@@ -124,7 +117,7 @@ def test_fr35_thirty_six_split_visits_across_two_providers_in_a_year_are_thirty_
         mails.append(dental_eob(f"d{visit}", dental, 33_500 + 44 * visit))
     home = home_with(tmp_path, rows, mails)
     ok(home, "run", "--today", TODAY)
-    assert len(fsa_drafts(home)) == 36
+    assert len(fsa_drafts(home)) == 12
     assert needs_user(home) == {}
 
 

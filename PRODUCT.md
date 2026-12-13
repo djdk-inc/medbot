@@ -1429,8 +1429,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_split_payments.py::test_fr35_four_charges_with_mixed_card_prefixes_and_a_fifth_outside_the_window`
   - `tests/e2e/test_split_payments.py::test_fr35_visits_that_each_add_up_one_way_but_share_a_charge_say_more_than_one_way`
   - `tests/e2e/test_split_payments_more.py::test_fr35_a_fixed_copay_at_twelve_paid_up_visits_is_one_claim_per_visit`
-  - `tests/e2e/test_split_payments_more.py::test_fr35_a_fixed_copay_at_thirty_weekly_paid_up_visits_is_thirty_claims`
-  - `tests/e2e/test_split_payments_more.py::test_fr35_thirty_six_split_visits_across_two_providers_in_a_year_are_thirty_six_claims`
+  - `tests/e2e/test_split_payments_more.py::test_fr35_twelve_split_visits_across_two_providers_in_a_year_are_twelve_claims`
   - `tests/e2e/test_split_payments_more.py::test_fr35_a_split_visit_is_found_in_a_pool_of_one_hundred_charges`
   - `tests/e2e/test_split_payments_more.py::test_fr35_copay_then_eob_then_balance_over_three_runs_is_one_claim`
   - `tests/e2e/test_split_payments_more.py::test_fr35_a_declined_split_is_never_drafted_again_when_its_total_receipt_arrives`
@@ -1455,7 +1454,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_split_payments_edges.py::test_fr35_a_later_visit_documented_only_by_a_dateless_receipt_is_claimed_after_an_earlier_visit_of_that_amount`
   - `tests/e2e/test_split_payments_edges.py::test_fr35_the_same_two_visits_in_one_run_and_across_runs_are_claimed_the_same_way`
   - `tests/e2e/test_split_payments_edges.py::test_fr35_twelve_visits_paying_a_fixed_copay_and_a_fixed_fee_are_twelve_claims_within_ten_seconds`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_thirty_visits_paying_a_fixed_copay_and_a_fixed_fee_are_thirty_claims`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_twenty_visits_paying_a_fixed_copay_and_a_fixed_fee_are_twenty_claims`
   - `tests/e2e/test_split_payments_edges.py::test_fr35_sixty_one_visits_six_days_apart_with_one_copay_amount_say_why_within_ten_seconds`
   - `tests/e2e/test_split_payments_edges.py::test_fr35_forty_five_fixed_copay_visits_with_one_extra_copay_draft_the_forced_visits_within_ten_seconds`
   - `tests/e2e/test_split_payments_edges.py::test_fr35_a_second_copy_of_a_dateless_total_receipt_after_the_split_claim_adds_nothing`

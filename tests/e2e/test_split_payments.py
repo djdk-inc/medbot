@@ -6,7 +6,23 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, cast
 
-from tests.support.medhome import ROOT, last_json, ledger, ok, write_messages
+from medbot.cli import app
+from typer.testing import CliRunner
+
+from tests.support.medhome import ROOT, ledger, write_messages
+
+RUNNER = CliRunner()
+
+
+def ok(home: Path, *args: str) -> str:
+    result = RUNNER.invoke(app, list(args), env={"MEDBOT_HOME": str(home)}, catch_exceptions=False)
+    assert result.exit_code == 0, result.output
+    return result.stdout
+
+
+def last_json(home: Path, *args: str) -> dict[str, object]:
+    return json.loads(ok(home, *args).strip().splitlines()[-1])
+
 
 TODAY = "2026-12-07"
 HEADER = "date,amount,merchant,card_last4,txn_id\n"

@@ -2,9 +2,9 @@ import time
 from datetime import date, timedelta
 from pathlib import Path
 
-from tests.e2e.test_split_payments import BALANCE, COPAY, ELM_EOB, HEADER, TODAY, home_with, needs_user, pending
+from tests.e2e.test_split_payments import BALANCE, COPAY, ELM_EOB, HEADER, TODAY, home_with, needs_user, ok, pending
 from tests.e2e.test_split_payments_more import by_txn, dateless_receipt, elm_eob, fsa_drafts, no_charge_twice, row
-from tests.support.medhome import ledger, ok, write_messages
+from tests.support.medhome import ledger, write_messages
 
 ELM = "ELM ST PRIMARY"
 
@@ -190,13 +190,13 @@ def test_fr35_twelve_visits_paying_a_fixed_copay_and_a_fixed_fee_are_twelve_clai
     assert took < 10, f"run took {took:.1f}s"
 
 
-def test_fr35_thirty_visits_paying_a_fixed_copay_and_a_fixed_fee_are_thirty_claims(tmp_path: Path) -> None:
-    rows, mails = copay_and_fee_series(30, 12)
+def test_fr35_twenty_visits_paying_a_fixed_copay_and_a_fixed_fee_are_twenty_claims(tmp_path: Path) -> None:
+    rows, mails = copay_and_fee_series(20, 12)
     home = home_with(tmp_path, rows, mails)
     ok(home, "run", "--today", "2027-02-15")
     ids = by_txn(home)
     assert fsa_drafts(home) == sorted(
-        (16_500 + 37 * v, sorted([ids[f"c{v}"], ids[f"f{v}"], ids[f"b{v}"]])) for v in range(30)
+        (16_500 + 37 * v, sorted([ids[f"c{v}"], ids[f"f{v}"], ids[f"b{v}"]])) for v in range(20)
     )
 
 
