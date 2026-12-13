@@ -232,15 +232,38 @@ directory).
   output or a trace.
 - **Provider services and network (FR-15).** `medbot provider-check --provider --service --plan <plan.json> [--sources
   <dir> | --site-url <url>]` prints `{offers, offers_source, network, network_source}`: whether the provider offers the
-  service, from its site, and whether it is in network, from the plan's public directory (`directory_url` in the plan
-  file), each `unknown` by default and each naming its source. A page that doesn't clearly say whether the provider offers
+  service, from its site, and whether it is in network, from the plan's public directory, each `unknown` by default and
+  each naming its source. A page that doesn't clearly say whether the provider offers
   the service gives `{"offers": "skipped", "skipped": "unclear", "offers_source": <url>, ...}` and never `offers`
   (FR-30). The rule, over the visible text's sentences that name the service (scripts, styles and the page head are
   not read; entities are decoded): a negated one ("do not", "isn't", "no longer", "unavailable", "discontinued",
   "can't", "never", "No <service>", ...) is `does_not_offer`; else a hedged one ("may", "could", "whether", "inquire",
   "coming soon", "planned", "considering", a question, ...) is unclear; else a plain one is `offers`. A page that never names the service is `does_not_offer` when it has a services
-  list (`services:`) and unclear otherwise. The directory is read with no credentials. A directory
-  that doesn't answer JSON, such as a search web page, gives `unknown`. An unreachable page prints a Failed receipt.
+  list (`services:`) and unclear otherwise.
+  - **The plan file** names the directory and the plan's network: `{"insurer": "cigna", "network": "<network name or
+    id>"}` or `{"directory_url": "<url>", "network": ...}`; `network` may be a list. `insurer` looks the directory up in
+    `config/directories.toml`, which lists only directories checked to answer publicly (Cigna and Kaiser, 2026-12-13).
+  - **Public FHIR directories** (the Da Vinci Plan-Net format insurers publish under the CMS interoperability rule): a
+    `directory_url` that names a FHIR resource, answers a FHIR resource, or whose `/metadata` answers a
+    CapabilityStatement is read as one, even when the URL's own page is HTML. medbot searches `PractitionerRole` by the
+    provider's family name (in "Last, First" order everything before the comma; otherwise the last word with any
+    particles before it, such as "de la Cruz" or "van Dyke"), keeps roles
+    whose practitioner's name holds every word of the provider (titles such as Dr and MD dropped, an initial matches a
+    name starting with it), and falls back to `OrganizationAffiliation` by organization name. The plan's network is
+    matched against each role's network references (id, identifier or display, `_` read as a space) and against the
+    networks an `Organization` search finds for it. A current role (active, inside its period) in the plan's network
+    is `in_network`; roles that list networks, none of them the plan's, are `out_of_network`. It stays `unknown` when
+    the plan names no network, the directory knows no such network, no listed name matches, no current role lists a
+    network, or two matching practitioners disagree (one with no current network counts as disagreeing). Inactive or
+    ended roles never count toward either answer. A FHIR directory that can't be reached prints a Failed receipt. An
+    `insurer` missing from `config/directories.toml` stops with a message naming the plan.
+  - **HTML result pages:** a result card (the smallest element under 600 characters, not the page itself) that names the
+    provider and carries a network badge gives that badge: "In-Network", "in your network", "participating provider" are
+    `in_network`; "Out-of-Network", "not in network", "non-participating" are `out_of_network`. A hedged or questioned
+    badge ("call to verify", "is this doctor in network?"), a badge on another result, a page banner, both badges at
+    once, or a script-rendered page shell is `unknown`.
+  - A JSON list directory (`[{"provider", "network"}]` or `{"providers": [...]}`) is read as before. The directory is
+    read with no credentials. An unreachable page prints a Failed receipt.
 - **Prescription pickup (FR-16).** `medbot pickups [--mail <file>] [--pharmacy <name>...]` prints one line per
   pharmacy: `sent`, `ordered` with its pickup time, `ready`, `refill_due` or `unknown`, with `last_refill` flagged. The
   latest mail decides. The default mail is the data home's mailbox.
@@ -312,8 +335,9 @@ On live services (found 2026-12-12 by reading the code and running it outside th
 
 - FR-14: the live Tebra and athenahealth portals fail every read and send (*"has no public patient API; the stored
   session is not used"*). Only recorded portals work. The planned source is the user's signed-in Chrome session.
-- FR-15: in-network status is known only from a directory that answers JSON; most insurer directories are search web
-  pages and give `unknown`.
+- FR-15: in-network status is read from public FHIR (Plan-Net) directories, JSON lists and HTML result cards. It needs
+  the user's insurer and plan network in `plan.json`, which the user has not given yet; until then it is `unknown`.
+  Insurer search sites that render results with scripts still give `unknown`.
 - No feature has passed a live read-only check yet: `medbot live-check` (FR-22) is built and has not run on the user's
   Mac.
 
@@ -754,7 +778,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 ### FR-15: Provider services and network status
 
 - **Workflow:** W4
-- **Outcome:** When the user asks about a provider and a service, they end up knowing whether the provider offers it (from its site) and whether it is in network (from the insurer's public directory, unknown by default), with each source named.
+- **Outcome:** When the user asks about a provider and a service, they end up knowing whether the provider offers it (from its site) and whether it is in network (from the insurer's public directory: a FHIR Plan-Net directory, a JSON list or an HTML result card; unknown by default), with each source named.
 - **Acceptance:**
   - `exam.py::O12`
   - `exam.py::O13`
@@ -762,10 +786,12 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `exam.py::O15`
   - `exam.py::O16`
   - `tests/phase2/test_providers.py::test_fr15_an_html_directory_page_is_unknown_not_a_crash`
+  - `tests/phase2/test_fr15_directory_eval.py::test_fr15_network_status_read_from_a_recorded_directory`
+  - `tests/phase2/test_fr15_directory_eval.py::test_fr15_the_eval_covers_every_status_and_both_page_kinds`
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request); follow-up fix https://github.com/djdk-inc/medbot/pull/7
-- **Eval:** `exam.py` (O12–O16), `tests/phase2/test_providers.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** fail (2026-12-12): needs plan.json with the plan's directory_url
+- **Eval:** `exam.py` (O12–O16), `tests/phase2/test_providers.py`, `tests/phase2/test_fr15_directory_eval.py` (38 directory cases in `tests/fixtures/directory/`: Cigna and Kaiser Plan-Net recorded 2026-12-13, HTML result pages synthetic, 15 added by the clean-room judge), run per node id by `tests/conformance/test_fr_acceptance.py`
+- **Live:** fail (2026-12-12): needs plan.json; now with the user's insurer and plan network
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-16: Prescription pickup

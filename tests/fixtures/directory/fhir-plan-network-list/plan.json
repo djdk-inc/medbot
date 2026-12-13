@@ -1,0 +1,7 @@
+{
+ "directory_url": "https://dir.example-plan.test/fhir/PractitionerRole",
+ "network": [
+  "NoSuchNetwork",
+  "ExamplePPO"
+ ]
+}

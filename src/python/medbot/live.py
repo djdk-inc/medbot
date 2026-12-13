@@ -34,7 +34,7 @@ from medbot import (
     slots,
     sources,
 )
-from medbot.directory import PublicDirectory, RecordedDirectory
+from medbot.directory import Directory, PublicDirectory, RecordedDirectory, RecordedPages
 from medbot.effects import read_jsonl
 from medbot.extract import extract
 from medbot.home import Home, MedbotError, Profile, access_token, config, home_root, load_profile
@@ -240,8 +240,14 @@ def read_providers(context: Context) -> None:
         raise MedbotError(f"{NEEDS_DAVID}: plan: put plan.json with directory_url at {plan}")
     directory_url = providers.plan_directory(plan)
     found_profile = profile(context)
-    recorded_directory = fixture(context, "directory.jsonl")
-    directory = RecordedDirectory(recorded_directory) if recorded_directory is not None else PublicDirectory()
+    networks = providers.plan_networks(plan)
+    if context.fixtures is not None and (context.fixtures / "pages.jsonl").is_file():
+        directory: Directory = PublicDirectory(networks, RecordedPages(context.fixtures / "pages.jsonl"))
+    else:
+        recorded_directory = fixture(context, "directory.jsonl")
+        directory = (
+            RecordedDirectory(recorded_directory) if recorded_directory is not None else PublicDirectory(networks)
+        )
     for provider in found_profile.providers:
         directory.network(directory_url, provider.name)
     recorded_sites = fixture(context, "sites.jsonl")

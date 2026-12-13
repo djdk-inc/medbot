@@ -1,16 +1,17 @@
 import html
 import json
 import re
+import tomllib
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal, Protocol
+from typing import Annotated, Literal, Protocol, cast
 
 import typer
 
-from medbot.directory import Directory, Network, PublicDirectory, RecordedDirectory, norm
+from medbot.directory import Directory, Network, PublicDirectory, RecordedDirectory, RecordedPages, norm
 from medbot.effects import emit, read_jsonl
-from medbot.home import MedbotError
+from medbot.home import DEFAULT_CONFIG, MedbotError
 
 Offers = Literal["offers", "does_not_offer", "unknown", "unclear"]
 
@@ -109,11 +110,52 @@ class PublicSite:
         return SiteFinding(classify(page, service), self.url)
 
 
-def plan_directory(plan: Path) -> str:
+SHIPPED_DIRECTORIES = DEFAULT_CONFIG.with_name("directories.toml")
+
+
+def plan_object(plan: Path) -> dict[str, object]:
     try:
-        return str(json.loads(plan.read_text(encoding="utf-8"))["directory_url"])
-    except (OSError, ValueError, KeyError) as error:
-        raise MedbotError(f"plan {plan} has no readable directory_url") from error
+        value = json.loads(plan.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise MedbotError(f"plan {plan} is not readable JSON") from error
+    if not isinstance(value, dict):
+        raise MedbotError(f"plan {plan} is not a JSON object")
+    return cast(dict[str, object], value)
+
+
+def insurer_base(insurer: str) -> str | None:
+    shipped = tomllib.loads(SHIPPED_DIRECTORIES.read_text(encoding="utf-8"))
+    for row in cast(list[dict[str, str]], shipped.get("directory", [])):
+        if norm(row["insurer"]) == norm(insurer):
+            return row["fhir_base"] + "/PractitionerRole"
+    return None
+
+
+def plan_directory(plan: Path) -> str:
+    found = plan_object(plan)
+    if found.get("directory_url"):
+        return str(found["directory_url"])
+    insurer = str(found.get("insurer") or "")
+    base = insurer_base(insurer) if insurer else None
+    if base is None:
+        raise MedbotError(f"plan {plan} has no readable directory_url and no known insurer")
+    return base
+
+
+def plan_networks(plan: Path) -> tuple[str, ...]:
+    value = plan_object(plan).get("network")
+    if isinstance(value, str):
+        return (value,) if value.strip() else ()
+    if isinstance(value, list):
+        return tuple(str(item) for item in cast(list[object], value) if str(item).strip())
+    return ()
+
+
+def recorded_directory(sources: Path, networks: tuple[str, ...]) -> Directory:
+    pages = sources / "pages.jsonl"
+    if pages.is_file():
+        return PublicDirectory(networks, RecordedPages(pages))
+    return RecordedDirectory(sources / "directory.jsonl")
 
 
 def check(sites: Sites, directory: Directory, directory_url: str, provider: str, service: str) -> dict[str, str]:
@@ -145,12 +187,13 @@ def register(app: typer.Typer) -> None:
         site_url: Annotated[str | None, typer.Option()] = None,
     ) -> None:
         directory_url = plan_directory(plan)
+        networks = plan_networks(plan)
         if sources is None:
             sites: Sites = PublicSite(site_url)
-            directory: Directory = PublicDirectory()
+            directory: Directory = PublicDirectory(networks)
         else:
             sites = RecordedSites(sources / "sites.jsonl", str(sources))
-            directory = RecordedDirectory(sources / "directory.jsonl")
+            directory = recorded_directory(sources, networks)
         try:
             emit(check(sites, directory, directory_url, provider, service))
         except OSError as error:

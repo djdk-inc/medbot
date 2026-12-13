@@ -1,0 +1,2 @@
+{"url": "https://fhir.cigna.com/ProviderDirectory/v1/PractitionerRole?practitioner.name=quorum&_include=PractitionerRole%3Apractitioner&_count=100", "content_type": "application/fhir+json", "json": {"resourceType": "Bundle", "type": "searchset"}}
+{"url": "https://fhir.cigna.com/ProviderDirectory/v1/OrganizationAffiliation?participating-organization.name=Zelda+Quorum&_include=OrganizationAffiliation%3Aparticipating-organization&_count=100", "content_type": "application/fhir+json", "json": {"resourceType": "Bundle", "type": "searchset"}}

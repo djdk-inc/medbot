@@ -1,0 +1,9 @@
+[[directory]]
+insurer = "cigna"
+fhir_base = "https://fhir.cigna.com/ProviderDirectory/v1"
+verified = "2026-12-13"
+
+[[directory]]
+insurer = "kaiser"
+fhir_base = "https://kpx-service-bus.kp.org/service/hp/mhpo/healthplanproviderv1rc"
+verified = "2026-12-13"
