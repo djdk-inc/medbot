@@ -412,3 +412,11 @@ HOW TO USE THIS FILE
   loader now names the missing `[fsa]` plan-year keys with NEEDS DAVID.
 - The same run reached Gmail and Calendar and got 403 `ACCESS_TOKEN_SCOPE_INSUFFICIENT`: an application-default login
   without `--scopes` grants only cloud-platform, email and openid.
+
+## A draft whose EOB or receipt changed after judging is never packaged (FR-5)
+
+- The judge graded the document's exact text (its sha256), so a later edit or delete in mail voids the grade: the run
+  writes a `source_changed` draft row and makes the charge needs-user rather than packaging stale text or stopping, and
+  `approve` re-reads only that draft's own documents to refuse it at once. The next run re-documents the charge from
+  mail as it is now; a mail restored byte for byte gives the same draft hash, which is never redrafted, so the user
+  declines the charge instead.

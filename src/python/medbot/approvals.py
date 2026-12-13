@@ -1,7 +1,7 @@
 import json
 from typing import Any
 
-from medbot import ledger
+from medbot import ledger, pipeline
 from medbot.home import Home, MedbotError
 from medbot.ledger import Row
 
@@ -40,9 +40,11 @@ def requested(home: Home, draft_id: str) -> tuple[Row, Row]:
 
 def approve(home: Home, draft_id: str) -> None:
     try:
-        state, _ = requested(home, draft_id)
+        state, draft = requested(home, draft_id)
     except MedbotError as error:
         raise MedbotError(f"no approval request open for {draft_id}") from error
+    if not pipeline.backed(home, draft):
+        raise MedbotError(f"no approval request open for {draft_id}")
     head = {"draft_id": draft_id, "draft_hash": state["draft_hash"], "charge_ids": state["charge_ids"]}
     ledger.append(home.ledger, [{**head, "event": "approved", "actor": "user"}])
 
