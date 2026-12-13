@@ -987,6 +987,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_refill.py::test_fr33_a_garbage_refills_line_stops`
   - `tests/phase2/test_refill.py::test_fr33_a_status_history_closes_every_cycle_it_covers`
   - `tests/phase2/test_refill.py::test_fr33_a_corrupt_trace_or_outbox_stops`
+  - `tests/phase2/test_refill.py::test_fr33_read_only_plans_each_cycle_once`
 - **Status:** queued
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.

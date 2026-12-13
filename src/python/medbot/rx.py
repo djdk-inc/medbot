@@ -7,7 +7,7 @@ from typing import Annotated, Any, Protocol, cast
 import typer
 
 from medbot import ledger
-from medbot.effects import Receipt, append_jsonl, applied_ids, effect_id, emit, read_jsonl
+from medbot.effects import Receipt, append_jsonl, effect_id, emit, read_jsonl
 from medbot.home import MedbotError, config, resolve_home
 from medbot.outbox import Draft, queue
 
@@ -181,20 +181,28 @@ def step_line(row: dict[str, Any], cycle: str, step: str, result: str, draft_id:
     return line
 
 
-def apply_effect(
-    trace_path: Path, applied: frozenset[str], kind: str, rx: str, cycle: str, extra: dict[str, Any]
-) -> bool:
+class LoopTrace:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.rows = read_jsonl(path)
+
+    def applied(self) -> frozenset[str]:
+        return frozenset(str(row["id"]) for row in self.rows if row.get("result") == "Applied")
+
+    def add(self, row: dict[str, Any]) -> None:
+        self.rows.append(row)
+        append_jsonl(self.path, [row])
+
+
+def apply_effect(trace: LoopTrace, kind: str, rx: str, cycle: str, extra: dict[str, Any]) -> bool:
     identity = effect_id(kind, rx, cycle)
-    if identity in applied:
+    if identity in trace.applied():
         return False
-    append_jsonl(
-        trace_path,
-        [{"id": identity, "kind": kind, "rx": rx, "cycle": cycle, **extra, "result": "Applied"}],
-    )
+    trace.add({"id": identity, "kind": kind, "rx": rx, "cycle": cycle, **extra, "result": "Applied"})
     return True
 
 
-def draft_cycle(row: dict[str, Any], due: date, outbox: Path, trace_path: Path) -> dict[str, Any]:
+def draft_cycle(row: dict[str, Any], due: date, outbox: Path, trace: LoopTrace) -> dict[str, Any]:
     rx = str(row["rx"])
     drug = str(row["drug"])
     identity = effect_id("refill_requested", rx, due.isoformat())
@@ -202,7 +210,7 @@ def draft_cycle(row: dict[str, Any], due: date, outbox: Path, trace_path: Path) 
     draft = Draft(identity, "refill", str(row["portal"]), str(row["prescriber"]), drug, due.isoformat(), text)
     queue(outbox, draft)
     extra = {"draft_id": identity}
-    apply_effect(trace_path, frozenset(), "refill_requested", rx, due.isoformat(), extra)
+    apply_effect(trace, "refill_requested", rx, due.isoformat(), extra)
     return step_line(row, due.isoformat(), "drafted", "Applied", identity)
 
 
@@ -212,7 +220,7 @@ def advance(
     items: list[Prescription],
     today: date,
     ledger_path: Path,
-    trace_path: Path,
+    trace: LoopTrace,
 ) -> list[dict[str, Any]]:
     rx = str(row["rx"])
     draft_id = effect_id("refill_requested", rx, cycle)
@@ -221,18 +229,17 @@ def advance(
     newest = picked[0] if picked else latest(counting).get(rx)
     if newest is None:
         return [step_line(row, cycle, "drafted", "AlreadyApplied", draft_id)]
-    applied = applied_ids(trace_path)
     out: list[dict[str, Any]] = []
     if newest.status in AT_PHARMACY:
-        done = apply_effect(trace_path, applied, "refill_at_pharmacy", rx, cycle, {})
+        done = apply_effect(trace, "refill_at_pharmacy", rx, cycle, {})
         out.append(step_line(row, cycle, "at_pharmacy", "Applied" if done else "AlreadyApplied", draft_id))
     elif newest.status == "ready":
-        done = apply_effect(trace_path, applied, "refill_ready", rx, cycle, {})
+        done = apply_effect(trace, "refill_ready", rx, cycle, {})
         out.append(step_line(row, cycle, "ready", "Applied" if done else "AlreadyApplied", draft_id))
         out += nudges(counting, today, nudge_days())
     else:
         extra = {"picked_up": newest.date}
-        done = apply_effect(trace_path, applied, "refill_closed", rx, cycle, extra)
+        done = apply_effect(trace, "refill_closed", rx, cycle, extra)
         if done:
             ledger.append(ledger_path, [{"event": "refill_closed", "rx": rx, "cycle": cycle, "picked_up": newest.date}])
         out.append(step_line(row, cycle, "closed", "Applied" if done else "AlreadyApplied", draft_id))
@@ -247,12 +254,12 @@ def refill_one(
     items: list[Prescription],
     today: date,
     outbox: Path,
-    trace_path: Path,
+    trace: LoopTrace,
     ledger_path: Path,
 ) -> list[dict[str, Any]]:
     lines: list[dict[str, Any]] = []
     for _ in range(MAX_CYCLES):
-        step = refill_step(row, items, today, outbox, trace_path, ledger_path)
+        step = refill_step(row, items, today, outbox, trace, ledger_path)
         lines += step
         if step[0]["step"] != "closed" or step[0]["result"] != "Applied":
             break
@@ -264,20 +271,20 @@ def refill_step(
     items: list[Prescription],
     today: date,
     outbox: Path,
-    trace_path: Path,
+    trace: LoopTrace,
     ledger_path: Path,
 ) -> list[dict[str, Any]]:
     rx = str(row["rx"])
-    cycle, closed = cycle_state(read_jsonl(trace_path), rx)
+    cycle, closed = cycle_state(trace.rows, rx)
     if cycle is not None:
-        return advance(row, cycle, items, today, ledger_path, trace_path)
+        return advance(row, cycle, items, today, ledger_path, trace)
     fills = [date.fromisoformat(str(row["last_fill"]))]
     fills += [date.fromisoformat(str(item["picked_up"])) for item in closed if item.get("picked_up")]
     due = max(fills) + timedelta(days=int(row["days_supply"]))
     if today < due:
         return [{"rx": rx, "cycle": due.isoformat(), "step": "not_due"}]
-    drafted = draft_cycle(row, due, outbox, trace_path)
-    moved = advance(row, due.isoformat(), items, today, ledger_path, trace_path)
+    drafted = draft_cycle(row, due, outbox, trace)
+    moved = advance(row, due.isoformat(), items, today, ledger_path, trace)
     return moved if moved[0]["step"] != "drafted" else [drafted]
 
 
@@ -312,8 +319,9 @@ def refill(
         raise MedbotError(f"--today must be YYYY-MM-DD, not {today!r}") from error
     items = RecordedBackend(rx).prescriptions()
     ledger_path = ledger_file if ledger_file is not None else resolve_home().ledger
+    memory = LoopTrace(trace)
     for row in refill_rows(refills):
-        for line in refill_one(row, items, as_of, outbox, trace, ledger_path):
+        for line in refill_one(row, items, as_of, outbox, memory, ledger_path):
             emit(line)
 
 

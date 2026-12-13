@@ -244,3 +244,14 @@ def test_fr33_a_corrupt_trace_or_outbox_stops(loop: Loop, broken: str) -> None:
     args = ["rx", "refill", "--today", DUE.isoformat(), "--refills", str(loop.refills), "--rx", str(loop.status)]
     args += ["--outbox", str(loop.outbox), "--trace", str(loop.trace), "--ledger", str(loop.ledger)]
     assert isinstance(RUNNER.invoke(app, args).exception, MedbotError)
+
+
+def test_fr33_read_only_plans_each_cycle_once(loop: Loop, monkeypatch: pytest.MonkeyPatch) -> None:
+    first = DUE + timedelta(days=1)
+    second = first + timedelta(days=SUPPLY + 1)
+    shows = [("picked_up", first), ("picked_up", second)]
+    loop.read_as([{"rx": RX, "drug": "d", "status": state, "date": day.isoformat()} for state, day in shows])
+    monkeypatch.setenv("MEDBOT_READ_ONLY", "1")
+    rows = loop.run(second + timedelta(days=1))
+    closed = [row["cycle"] for row in rows if row.get("step") == "closed"]
+    assert closed == [DUE.isoformat(), (first + timedelta(days=SUPPLY)).isoformat()]
