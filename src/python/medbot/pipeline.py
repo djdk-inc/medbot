@@ -349,6 +349,12 @@ def claims_word(count: int) -> str:
 
 
 def tie(context: Context, doc: Document, drafts: dict[str, Row], states: dict[str, Row]) -> tuple[str | None, str]:
+    if doc.status is None:
+        return None, "status mail names no claim status"
+    if len(doc.amounts) > 1:
+        return None, f"status mail names {len(doc.amounts)} claim amounts"
+    if len(doc.service_days) > 1:
+        return None, f"status mail names {len(doc.service_days)} dates of service"
     open_count = 0
     matched: list[str] = []
     for draft_id, state in states.items():
@@ -379,14 +385,16 @@ def watch(context: Context, rows: list[Row]) -> list[Row]:
     states = ledger.draft_status(rows)
     by_message: dict[str, list[Document]] = {}
     for doc in context.documents:
-        if doc.kind == "status" and doc.status is not None and doc.message_id not in consumed:
+        if doc.kind == "status" and doc.message_id not in consumed:
             by_message.setdefault(doc.message_id, []).append(doc)
     new: list[Row] = []
     for message_id, docs in by_message.items():
         ties = [(doc, *tie(context, doc, drafts, states)) for doc in docs]
         tied = [(doc, draft_id) for doc, draft_id, _ in ties if draft_id is not None]
-        if not tied:
-            doc, _, reason = ties[0]
+        claims = {draft_id for _, draft_id in tied}
+        if len(claims) != 1:
+            doc, _, reason = next((found for found in ties if found[0].status is not None), ties[0])
+            reason = reason if not claims else f"status mail ties to {claims_word(len(claims))}"
             flag: Row = {"event": "needs_user", "message_id": message_id, "reason": reason, "status": doc.status}
             new.append({**flag, "day": str(doc.received), "subject": doc.subject})
             continue
