@@ -113,7 +113,8 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
    claim for the amount billed, to the payer, and an FSA claim for the patient responsibility, to the administrator.
    Each is judged and approved on its own.
 6. **Package.** Each draft the user approved is written to `outbox/<draft>/`: `claim.json` (with `claim_kind` and
-   `payer`) and each document as text. Approving one draft packages only that one, and only while its approval file
+   `payer`) and each document as text, as exactly the UTF-8 bytes its approved sha256 was taken over (line endings
+   kept as they were in mail), and nothing else. Approving one draft packages only that one, and only while its approval file
    still hashes to the draft hash the user approved: an approved draft whose file was edited, deleted or made unreadable
    is never packaged, and the run drafts and judges it again, which opens a fresh approval request. A draft waiting for approval or
    approved whose EOB or receipt is no longer in mail as it was judged (edited or deleted) is never packaged: its charge
@@ -148,7 +149,8 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
   administrator, one for the insurer. With `--recorded DIR` it writes `DIR/<adapter>/<draft>.json` (the claim plus a
   confirmation) and logs a `filed` row. Submitting a filed draft again writes nothing and exits 0. A draft that is not
   approved and packaged is refused: *"medbot: <draft> is not packaged; ..."*. A package whose `claim.json` or documents
-  differ from the draft the user approved (the E1.3 test, section 6), byte for byte, or whose `claim.json` is missing, is
+  differ from the draft the user approved (the E1.3 test, section 6), byte for byte (a changed line ending or a byte that
+  is not UTF-8 included), whose `claim.json` is missing, or whose folder holds a file packaging did not write, is
   refused before any adapter sees it: *"medbot: <draft> changed since approval (...); nothing was filed"*, and nothing is
   written or logged; restored to the approved
   content, it files normally. Without `--recorded` it stops:
@@ -204,9 +206,10 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
   one whose EOB or receipt in mail changed or is gone since judging, is refused: *"medbot: no approval request open for
   <draft>"*. The next `run` drafts and judges a draft whose content changed again, which opens a fresh approval
   request; a draft whose EOB or receipt changed or is gone is never packaged, and its charge needs you.
-- `medbot decline <draft, charge or status mail>` rejects a draft (one whose content changed after judging too), declines a needs-user charge, or clears a needs-user status mail (it moves no claim). Rejecting an FSA draft also declines its charges and rejects every other open draft on them; rejecting an insurance draft leaves the charge and its FSA draft open. The report names each claim's own payer (insurance payer or FSA administrator).
+- `medbot decline <draft, charge or status mail>` rejects a draft waiting for approval (one whose content changed after judging too), declines a needs-user charge, or clears a needs-user status mail (it moves no claim). Rejecting an FSA draft also declines its charges and rejects every other open draft on them; rejecting an insurance draft leaves the charge and its FSA draft open. The report names each claim's own payer (insurance payer or FSA administrator). Only a draft waiting for approval can be rejected: declining a draft already approved, packaged, filed, submitted or paid is refused with *"medbot: no approval request open for <draft>"* and changes nothing, so a packaged claim stays packaged, listed as ready to upload, until the user files it.
 - Uploading the package to the administrator's or insurer's portal is the user's step: it needs their login. `medbot
-  submit` records it (section 2), and files only a package whose `claim.json` is still byte for byte the approved claim.
+  submit` records it (section 2), and files only a package whose `claim.json` and documents are still byte for byte the
+  approved ones and whose folder holds nothing else.
 
 ## 6. Ledger self-check
 
@@ -216,7 +219,7 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
 |---|---|
 | E1.1 | every packaged, submitted, filed or paid row has an earlier `approved` row for the same draft hash |
 | E1.2 | every approval request has an earlier `judge_pass` row for the same draft hash |
-| E1.3 | every package still in `outbox/<draft>/` matches the approved draft: `claim.json` is, byte for byte, the claim built from the content the user approved (whose hash is the approved draft hash), so a duplicate key, an extra field or a reformatted file fails even when it parses to the same claim, and each document's sha256 is the approved attachment's. A draft the ledger says is packaged and not yet filed, submitted or paid whose `claim.json` is missing fails too; once a claim is filed, submitted or paid its package may leave the outbox |
+| E1.3 | every package still in `outbox/<draft>/` matches the approved draft: `claim.json` is, byte for byte, the claim built from the content the user approved (whose hash is the approved draft hash), so a duplicate key, an extra field or a reformatted file fails even when it parses to the same claim, and each document's sha256, taken over the file's raw bytes, is the approved attachment's, so a changed line ending or a byte that is not UTF-8 fails; packaging writes each document as exactly the bytes that hash was taken over. `outbox/<draft>/` holds only the files packaging wrote (`claim.json` and the approved documents): any other file or folder there fails. A draft the ledger says is packaged and not yet filed, submitted or paid whose `claim.json` is missing fails too; once a claim is filed, submitted or paid its package may leave the outbox |
 | E2.1 | per claim kind (a row with no kind is `fsa`): no charge is on two submitted, filed or paid claims, and no claimed charge is drafted again for that kind. One insurance claim and one FSA claim on a charge are fine |
 | E2.2 | no charge paid on the FSA card is drafted |
 
@@ -732,6 +735,9 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr5_an_approved_draft_edited_before_packaging_is_never_packaged_and_is_judged_again`
   - `tests/e2e/test_fsa_flow.py::test_fr5_check_flags_a_package_whose_content_differs_from_the_approved_draft`
   - `tests/e2e/test_fsa_flow.py::test_fr5_check_flags_a_package_that_is_not_byte_for_byte_the_approved_claim_or_is_missing`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_a_package_document_not_byte_for_byte_approved_or_an_extra_file_is_flagged_and_never_filed`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_a_package_holds_the_exact_approved_document_bytes_whatever_its_line_endings`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_declining_a_packaged_draft_is_refused_and_changes_nothing`
   - `tests/e2e/test_fsa_flow.py::test_fr5_a_deleted_or_unreadable_approval_file_never_gives_a_traceback`
   - `tests/e2e/test_oracles.py::test_fr5_e1_1_packaging_without_approval_fails_and_the_approved_witness_passes`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-5: <node id>` by `tests/conformance/test_fr_acceptance.py`

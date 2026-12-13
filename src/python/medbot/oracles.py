@@ -92,11 +92,20 @@ def package_problem(folder: Path, draft: Row | None) -> str | None:
     if found != claim_text(claim_for(str(draft["draft_id"]), draft)).encode():
         return f"claim.json differs from the approved draft {str(draft['draft_hash'])[:12]}"
     for item in draft["attachments"]:
-        path = folder / str(item["name"])
-        text = document_text(path)
-        if text is None or hashlib.sha256(text.encode()).hexdigest() != item["sha256"]:
+        if file_sha256(folder / str(item["name"])) != item["sha256"]:
             return f"attachment {item['name']} differs from the approved draft {str(draft['draft_hash'])[:12]}"
+    written = {"claim.json", *(str(item["name"]) for item in draft["attachments"])}
+    extra = sorted(entry.name for entry in folder.iterdir() if entry.name not in written)
+    if extra:
+        return f"outbox/{draft['draft_id']} holds {', '.join(extra)}, which packaging did not write"
     return None
+
+
+def file_sha256(path: Path) -> str | None:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+    except OSError:
+        return None
 
 
 def check_packages(home: Home, rows: list[Row]) -> list[Violation]:

@@ -299,6 +299,83 @@ def test_fr5_check_flags_a_package_that_is_not_byte_for_byte_the_approved_claim_
     assert last_json(home, "check", "--json") == {"violations": []}
 
 
+def packaged_home(tmp_path: Path, messages: list[dict[str, str]]) -> tuple[Path, str]:
+    home = build_home(tmp_path / "home")
+    (home / "mail" / "messages.jsonl").unlink()
+    write_messages(home, messages)
+    ok(home, "run", "--today", TODAY)
+    draft_id = str(pending(home)[0]["draft_id"])
+    ok(home, "approve", draft_id)
+    ok(home, "run", "--today", TODAY)
+    return home, draft_id
+
+
+def refused(home: Path, draft_id: str, recorded: Path) -> None:
+    checked = medbot(home, "check", "--json")
+    assert (checked.returncode, "Traceback" in checked.stderr) == (1, False), checked.stderr + checked.stdout
+    violations = cast(list[dict[str, str]], json.loads(checked.stdout.strip().splitlines()[-1])["violations"])
+    assert [v["oracle"] for v in violations] == ["E1.3"]
+    assert draft_id in violations[0]["evidence"]
+    result = medbot(home, "submit", draft_id, "--recorded", str(recorded))
+    lines = result.stderr.strip().splitlines()
+    assert (result.returncode, len(lines)) == (1, 1), result.stderr + result.stdout
+    assert lines[0].startswith(f"medbot: {draft_id} changed since approval ("), lines
+    assert lines[0].endswith("; nothing was filed"), lines
+    assert (events(home, "filed"), list(recorded.rglob("*"))) == ([], [])
+
+
+@pytest.mark.parametrize("tamper", ["invalid_utf8", "lf_to_crlf", "lf_to_cr", "extra_file", "extra_folder"])
+def test_fr5_a_package_document_not_byte_for_byte_approved_or_an_extra_file_is_flagged_and_never_filed(
+    tmp_path: Path, tamper: str
+) -> None:
+    home, draft_id = packaged_home(tmp_path, MESSAGES)
+    folder = home / "outbox" / draft_id
+    document = folder / str(json.loads((folder / "claim.json").read_text(encoding="utf-8"))["attachments"][0])
+    original = document.read_bytes()
+    if tamper == "invalid_utf8":
+        document.write_bytes(original + b"\xff")
+    elif tamper == "lf_to_crlf":
+        document.write_bytes(original.replace(b"\n", b"\r\n"))
+    elif tamper == "lf_to_cr":
+        document.write_bytes(original.replace(b"\n", b"\r"))
+    elif tamper == "extra_file":
+        (folder / "notes.txt").write_text("Patient responsibility: $190.00\n", encoding="utf-8")
+    else:
+        (folder / "more").mkdir()
+    recorded = tmp_path / "recorded"
+    refused(home, draft_id, recorded)
+    document.write_bytes(original)
+    (folder / "notes.txt").unlink(missing_ok=True)
+    if (folder / "more").is_dir():
+        (folder / "more").rmdir()
+    assert last_json(home, "check", "--json") == {"violations": []}
+    ok(home, "submit", draft_id, "--recorded", str(recorded))
+    assert [row["draft_id"] for row in events(home, "filed")] == [draft_id]
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"])
+def test_fr5_a_package_holds_the_exact_approved_document_bytes_whatever_its_line_endings(
+    tmp_path: Path, newline: str
+) -> None:
+    messages = [{**message, "body": message["body"].replace("\n", newline)} for message in MESSAGES]
+    home, draft_id = packaged_home(tmp_path, messages)
+    folder = home / "outbox" / draft_id
+    document = folder / str(json.loads((folder / "claim.json").read_text(encoding="utf-8"))["attachments"][0])
+    assert document.read_bytes() == messages[0]["body"].encode("utf-8")
+    assert last_json(home, "check", "--json") == {"violations": []}
+    ok(home, "submit", draft_id, "--recorded", str(tmp_path / "recorded"))
+    assert [row["draft_id"] for row in events(home, "filed")] == [draft_id]
+
+
+def test_fr5_declining_a_packaged_draft_is_refused_and_changes_nothing(tmp_path: Path) -> None:
+    home, draft_id = packaged_home(tmp_path, MESSAGES)
+    before = ledger(home)
+    result = medbot(home, "decline", draft_id)
+    assert (result.returncode, result.stderr.strip()) == (1, f"medbot: no approval request open for {draft_id}")
+    assert ledger(home) == before
+    assert last_json(home, "check", "--json") == {"violations": []}
+
+
 def break_approval(home: Path, draft_id: str, how: str) -> None:
     path = home / "approvals" / f"{draft_id}.json"
     if how == "deleted":
