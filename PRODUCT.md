@@ -913,8 +913,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_portal_list.py::test_fr29_a_portal_command_against_a_planned_portal_stops_and_changes_nothing`
   - `tests/phase2/test_portal_list.py::test_fr29_portal_names_match_regardless_of_case`
   - `tests/phase2/test_portal_list.py::test_fr29_a_corrupt_profile_or_portal_list_stops`
-- **Status:** open (partly done: built and green on fixtures on branch work/lane-c; not landed, because the full gate is over its 60 s budget on the cloud VM)
-- **PR:** none yet
+- **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-29: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_portal_list.py`
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
@@ -944,8 +944,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_rx.py::test_fr31_a_status_outside_the_four_stops`
   - `tests/phase2/test_rx.py::test_fr31_the_live_backend_is_a_failed_receipt_not_a_crash`
   - `tests/phase2/test_rx.py::test_fr31_a_malformed_recording_stops`
-- **Status:** open (partly done: built and green on fixtures on branch work/lane-c; not landed, because the full gate is over its 60 s budget on the cloud VM)
-- **PR:** none yet
+- **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-31: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_rx.py`
 - **Live:** not run; Mac-only: the Walgreens app on the phone is not wired
 - **Source:** owner, workflow workshop, 2026-12-12.
@@ -962,8 +962,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_rx.py::test_fr32_the_report_carries_one_nudge_line_per_ready_refill`
   - `tests/phase2/test_rx.py::test_fr32_a_nudge_sends_nothing`
   - `tests/phase2/test_rx.py::test_fr32_a_ready_read_from_before_a_pickup_does_not_count`
-- **Status:** open (partly done: built and green on fixtures on branch work/lane-c; not landed, because the full gate is over its 60 s budget on the cloud VM)
-- **PR:** none yet
+- **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-32: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_rx.py`
 - **Live:** not run; Mac-only: the Walgreens app on the phone is not wired
 - **Source:** owner, workflow workshop, 2026-12-12.
@@ -994,8 +994,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_refill.py::test_fr33_a_status_history_closes_every_cycle_it_covers`
   - `tests/phase2/test_refill.py::test_fr33_a_corrupt_trace_or_outbox_stops`
   - `tests/phase2/test_refill.py::test_fr33_read_only_plans_each_cycle_once`
-- **Status:** open (partly done: built and green on fixtures on branch work/lane-c; not landed, because the full gate is over its 60 s budget on the cloud VM)
-- **PR:** none yet
+- **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-33: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_refill.py`
 - **Live:** not run; Mac-only: the Walgreens app on the phone is not wired
 - **Source:** owner, workflow workshop, 2026-12-12.
