@@ -10,10 +10,19 @@ from typing import Any
 from medbot import attachments, ledger, readonly
 from medbot.eligibility import category_for, classify, is_refund, looks_medical
 from medbot.extract import Document, extract, unreadable
-from medbot.home import ROOT, Home, Profile, load_profile
+from medbot.home import ROOT, Home, MedbotError, Profile, load_profile
 from medbot.ledger import Row
 from medbot.reconcile import anchor, reconcile
-from medbot.sources import Charge, Message, merchant_key, normalize, provider_for, read_charges, read_messages
+from medbot.sources import (
+    AttachmentRef,
+    Charge,
+    Message,
+    merchant_key,
+    normalize,
+    provider_for,
+    read_charges,
+    read_messages,
+)
 
 SERVICE_WINDOW_BEFORE = timedelta(days=120)
 SERVICE_WINDOW_AFTER = timedelta(days=7)
@@ -213,16 +222,37 @@ def document_owners(context: Context, rows: list[Row]) -> dict[str, set[str]]:
     return owners
 
 
+def candidates(context: Context, rows: list[Row]) -> list[Charge]:
+    charges = anchor(context.profile, reconcile(context.profile, read_charges(context.home), context.documents), rows)
+    return [
+        charge
+        for charge in sorted(charges, key=lambda item: item.day)
+        if (provider_for(context.profile, charge.merchant) is not None or looks_medical(charge.merchant))
+        and not is_refund(charge.merchant, charge.amount_cents)
+    ]
+
+
+def require_tied(context: Context, rows: list[Row], missing: list[tuple[Document, AttachmentRef]]) -> None:
+    if not missing:
+        return
+    lost: set[int] = set()
+    for charge in candidates(context, rows):
+        match = provider_for(context.profile, charge.merchant)
+        lost |= {id(doc) for doc in unreadable_for(context, charge, match[0] if match else None)}
+    for doc, ref in missing:
+        if id(doc) not in lost:
+            raise MedbotError(
+                f"mail message {doc.message_id}: attachment {ref.name} at {ref.path} is not a file under "
+                f"{context.home.mail.parent} or {context.home.root}, and the mail names no charge's provider"
+            )
+
+
 def find(context: Context, rows: list[Row]) -> list[Row]:
     status = ledger.charge_status(rows)
     drafted = {str(row["draft_hash"]) for row in rows if row.get("event") == "drafted"}
     new: list[Row] = []
     owners = document_owners(context, rows)
-    charges = anchor(context.profile, reconcile(context.profile, read_charges(context.home), context.documents), rows)
-    for charge in sorted(charges, key=lambda item: item.day):
-        is_provider = provider_for(context.profile, charge.merchant) is not None
-        if not (is_provider or looks_medical(charge.merchant)) or is_refund(charge.merchant, charge.amount_cents):
-            continue
+    for charge in candidates(context, rows):
         current = status.get(charge.charge_id)
         if current is None:
             seen = {"charge_id": charge.charge_id, "source_txn_id": charge.txn_id, "merchant": charge.merchant}
@@ -343,20 +373,26 @@ def watch(context: Context, rows: list[Row]) -> list[Row]:
     return new
 
 
-def read_documents(profile: Profile, messages: list[Message], home: Home, run_dir: Path) -> list[Document]:
+def read_documents(
+    profile: Profile, messages: list[Message], home: Home, run_dir: Path
+) -> tuple[list[Document], list[tuple[Document, AttachmentRef]]]:
     documents: list[Document] = []
+    missing: list[tuple[Document, AttachmentRef]] = []
     for message in messages:
         body = extract(message, profile.status_senders)
         if body is not None:
             documents.append(body)
         for item in message.attachments:
-            read = attachments.read(home.mail.parent, item, run_dir / "sandbox.jsonl")
+            read = attachments.read(home.root, item, run_dir / "sandbox.jsonl")
             found = None if read.text is None else extract(message, profile.status_senders, read.name, read.text)
             if read.text is None:
-                documents.append(unreadable(message, read.name))
+                lost = unreadable(message, read.name)
+                documents.append(lost)
+                if not read.found:
+                    missing.append((lost, item))
             elif found is not None:
                 documents.append(found)
-    return documents
+    return documents, missing
 
 
 def run(home: Home, today: date) -> tuple[Path, list[Row]]:
@@ -364,9 +400,10 @@ def run(home: Home, today: date) -> tuple[Path, list[Row]]:
     run_dir = home.runs / datetime.now().strftime("%Y%m%dT%H%M%S%f")
     if readonly.allow("run_dir", str(run_dir)):
         run_dir.mkdir(parents=True, exist_ok=True)
-    documents = read_documents(profile, read_messages(home), home, run_dir)
+    documents, missing = read_documents(profile, read_messages(home), home, run_dir)
     context = Context(home, profile, today, run_dir, documents)
     rows = ledger.read(home.ledger)
+    require_tied(context, rows, missing)
     for step in (find, package, watch):
         new = step(context, rows)
         ledger.append(home.ledger, new)

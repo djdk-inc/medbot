@@ -8,7 +8,7 @@ from typing import cast
 
 from tests.support.documents import blank_png, garbage_pdf, scanned_pdf, scanned_png, text_pdf, truncated_pdf
 from tests.support.gmailfake import Attachment, Mail, Recorded, serve
-from tests.support.medhome import MESSAGES, TODAY, build_home, last_json, ledger, ok
+from tests.support.medhome import MESSAGES, TODAY, build_home, last_json, ledger, medbot, ok
 
 EOB_LINES = [
     "Explanation of Benefits",
@@ -194,7 +194,8 @@ def test_fr24_an_attachment_path_outside_the_mail_folder_is_never_read(tmp_path:
     outside = tmp_path / "outside" / "eob.pdf"
     outside.parent.mkdir()
     outside.write_bytes(text_pdf(EOB_LINES))
-    paths = {"relative": "../../outside/eob.pdf", "absolute": str(outside)}
+    (home / "secrets" / "eob.pdf").write_bytes(text_pdf(EOB_LINES))
+    paths = {"relative": "../../outside/eob.pdf", "absolute": str(outside), "secrets": "../secrets/eob.pdf"}
     messages = [
         {
             **MESSAGES[0],
@@ -206,5 +207,76 @@ def test_fr24_an_attachment_path_outside_the_mail_folder_is_never_read(tmp_path:
     ]
     with (home / "mail" / "messages.jsonl").open("a", encoding="utf-8") as handle:
         handle.write("".join(json.dumps(m) + "\n" for m in messages))
-    ok(home, "run", "--today", TODAY)
+    result = medbot(home, "run", "--today", TODAY)
+    assert result.returncode == 1 and result.stderr.startswith("medbot: ") and "Traceback" not in result.stderr
+    assert not [log for log in (home / "runs").rglob("sandbox.jsonl") if log.read_text(encoding="utf-8").strip()]
     assert drafts(home) == []
+
+
+def home_with_hand_added_mail(tmp_path: Path, name: str, entries: list[object], subject: str) -> Path:
+    home = home_without_plain_eob(tmp_path, name)
+    (home / "mail" / "attachments" / "a0").mkdir(parents=True)
+    (home / "mail" / "attachments" / "a0" / "eob.pdf").write_bytes(text_pdf(EOB_LINES))
+    (home / "mail" / "eob.pdf").write_bytes(text_pdf(EOB_LINES))
+    message = {**MESSAGES[0], "subject": subject, "body": "Attached.\n", "attachments": entries}
+    with (home / "mail" / "messages.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(message) + "\n")
+    return home
+
+
+HAND_ADDED_ENTRIES: dict[str, object] = {
+    "plain-name": "eob.pdf",
+    "plain-mail-relative": "attachments/a0/eob.pdf",
+    "plain-home-relative": "mail/attachments/a0/eob.pdf",
+    "object-home-relative": {"name": "eob.pdf", "path": "mail/attachments/a0/eob.pdf"},
+    "object-path-only": {"path": "attachments/a0/eob.pdf"},
+}
+
+
+def test_fr24_a_hand_added_attachment_entry_reads_whether_a_plain_path_or_relative_to_the_data_home(
+    tmp_path: Path,
+) -> None:
+    expected = plain_text_drafts(tmp_path)
+    found: dict[str, list[tuple[str, str, float]]] = {}
+    for label, entry in HAND_ADDED_ENTRIES.items():
+        home = home_with_hand_added_mail(tmp_path, label, [entry], "Statement")
+        ok(home, "run", "--today", TODAY)
+        found[label] = drafts(home)
+    assert expected and found == {label: expected for label in HAND_ADDED_ENTRIES}
+
+
+def test_fr24_an_attachment_whose_file_resolves_nowhere_is_never_silently_dropped(tmp_path: Path) -> None:
+    tied = home_with_hand_added_mail(tmp_path, "tied", ["attachments/gone/eob.pdf"], SUBJECT)
+    ok(tied, "run", "--today", TODAY)
+    charge = next(str(row["charge_id"]) for row in ledger(tied) if row.get("source_txn_id") == "t1")
+    reasons = [str(row["reason"]) for row in ledger(tied) if row.get("charge_id") == charge and "reason" in row]
+    assert reasons == ["unreadable attachment eob.pdf"]
+    untied = home_with_hand_added_mail(tmp_path, "untied", ["attachments/gone/eob.pdf"], "Statement")
+    result = medbot(untied, "run", "--today", TODAY)
+    assert result.returncode == 1
+    assert result.stderr.startswith("medbot: ") and "Traceback" not in result.stderr
+    assert "attachments/gone/eob.pdf" in result.stderr and "m1" in result.stderr
+
+
+MALFORMED_MAIL_LINES = {
+    "not-json": "{not json\n",
+    "no-id": json.dumps({"date": "2026-09-20", "body": "Attached.\n"}) + "\n",
+    "entry-not-a-path": json.dumps({**MESSAGES[0], "id": "m8", "attachments": [7]}) + "\n",
+    "attachments-not-a-list": json.dumps({**MESSAGES[0], "id": "m8", "attachments": "eob.pdf"}) + "\n",
+}
+
+
+def test_fr24_a_malformed_mail_line_stops_run_with_a_medbot_error_never_a_traceback(tmp_path: Path) -> None:
+    nulled = home_with_hand_added_mail(tmp_path, "nulled", [], "Statement")
+    with (nulled / "mail" / "messages.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({**MESSAGES[1], "attachments": None}) + "\n")
+    ok(nulled, "run", "--today", TODAY)
+    found: dict[str, tuple[int, bool]] = {}
+    for label, line in MALFORMED_MAIL_LINES.items():
+        home = home_without_plain_eob(tmp_path, label)
+        with (home / "mail" / "messages.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(line)
+        result = medbot(home, "run", "--today", TODAY)
+        clean = result.stderr.startswith("medbot: ") and "messages.jsonl" in result.stderr
+        found[label] = (result.returncode, clean and "Traceback" not in result.stderr)
+    assert found == {label: (1, True) for label in MALFORMED_MAIL_LINES}
