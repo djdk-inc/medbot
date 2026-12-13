@@ -3,7 +3,6 @@ import os
 import re
 import subprocess
 import tomllib
-import urllib.request
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -217,6 +216,8 @@ def gcloud_token() -> str:
 
 
 def metadata_token() -> str:
+    import urllib.request
+
     request = urllib.request.Request(METADATA_TOKEN, headers={"Metadata-Flavor": "Google"})
     try:
         with urllib.request.urlopen(request, timeout=10) as response:

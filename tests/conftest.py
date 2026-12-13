@@ -6,6 +6,7 @@ import tempfile
 import time
 from collections import defaultdict
 from pathlib import Path
+from typing import Any, Protocol, cast
 
 import pytest
 
@@ -59,9 +60,34 @@ def pytest_configure(config: pytest.Config) -> None:
     tempfile.tempdir = str(run_dir)
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+class Worker(Protocol):
+    config: pytest.Config
+    workerinput: dict[str, Any]
+
+
+def pytest_configure_node(node: Worker) -> None:
+    node.workerinput["dist"] = node.config.getoption("dist")
+
+
+def workers(config: pytest.Config) -> int:
+    workerinput = cast(dict[str, Any], getattr(config, "workerinput", {}))
+    if workerinput.get("dist") != "worksteal":
+        return 1
+    return int(workerinput["workercount"])
+
+
+def lanes(ranked: list[pytest.Item], count: int) -> list[pytest.Item]:
+    dealt: list[list[pytest.Item]] = [[] for _ in range(count)]
+    for index, item in enumerate(ranked):
+        turn, place = divmod(index, count)
+        dealt[place if turn % 2 == 0 else count - 1 - place].append(item)
+    return [item for lane in sorted(dealt, key=len) for item in lane]
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     timings = recorded_timings()
-    items.sort(key=lambda item: -timings.get(item.location[0], 0.0))
+    ranked = sorted(items, key=lambda item: -timings.get(item.nodeid, 0.0))
+    items[:] = lanes(ranked, workers(config))
 
 
 def outcome_of(report: pytest.TestReport) -> str | None:
@@ -73,7 +99,7 @@ def outcome_of(report: pytest.TestReport) -> str | None:
 
 
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
-    DURATIONS[report.location[0]] += report.duration
+    DURATIONS[report.nodeid] += report.duration
     outcome = outcome_of(report)
     if outcome is not None:
         OUTCOMES.append((report.nodeid, outcome))

@@ -1,3 +1,5 @@
+import functools
+import os
 import re
 import tomllib
 from pathlib import Path
@@ -7,15 +9,13 @@ SKIP = {".git", ".venv", "work", "dist", "release", "node_modules", "__pycache__
 SUFFIXES = {".toml", ".py", ".json", ".yml", ".yaml"}
 
 
-def text_files() -> list[Path]:
-    return [
-        path
-        for path in ROOT.rglob("*")
-        if path.is_file()
-        and not SKIP.intersection(path.relative_to(ROOT).parts)
-        and path.suffix in SUFFIXES
-        and path.name != "uv.lock"
-    ]
+@functools.cache
+def text_files() -> tuple[Path, ...]:
+    found: list[Path] = []
+    for folder, folders, files in os.walk(ROOT):
+        folders[:] = [name for name in folders if name not in SKIP]
+        found.extend(Path(folder) / name for name in files if name not in SKIP)
+    return tuple(path for path in found if path.suffix in SUFFIXES and path.name != "uv.lock")
 
 
 def defined_in(pattern: re.Pattern[str]) -> set[str]:

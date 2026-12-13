@@ -18,6 +18,7 @@ BUDGET = re.compile(r"perf|budget")
 NULL_SHA = re.compile(r"^0+$")
 UV = ("uv", "run", "--frozen")
 PYTEST = (*UV, "pytest", "-q", "-p", "no:cacheprovider")
+CONFORMANCE = (*PYTEST, "-n", "2", "--dist", "loadfile")
 SEMGREP = (
     *UV,
     "semgrep",
@@ -195,7 +196,7 @@ def plan_for(changed: tuple[str, ...] | None, full: bool, root: Path = ROOT) -> 
 def full_plan(changed: tuple[str, ...]) -> Plan:
     tested, after = suite(test_files(ROOT), TESTS_REPORT)
     reports = [*([TESTS_REPORT] if tested else []), CONFORMANCE_REPORT]
-    conformance = (*PYTEST, "-n", "auto", "--deselect", f"{ACCEPTANCE}[", "tests/conformance")
+    conformance = (*CONFORMANCE, "--deselect", f"{ACCEPTANCE}[", "tests/conformance")
     acceptance = Step("acceptance", (*PYTEST, ACCEPTANCE), (("MEDBOT_ACCEPTANCE_REPORTS", os.pathsep.join(reports)),))
     steps = (
         Step("check", (*UV, "python", "scripts/check.py")),

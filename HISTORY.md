@@ -458,3 +458,34 @@ HOW TO USE THIS FILE
 - The full gate ran 88-92 s against the 90 s budget on a 4-core VM. About 1,000 test calls each started `python -m medbot`, and each paid ~230 ms of interpreter start, imports and Typer's pydantic setup before ~20 ms of work. `run_medbot` now hands each call to one fork server per test worker that has already imported `medbot.cli`; every call is still its own process (forked, with its own argv, environment, cwd and stdin/stdout/stderr, real exit code and traceback), so isolation is unchanged. An in-process CliRunner was rejected because it shares module state, `sys.exit` and stdio with the test. `test_cli_runner.py` holds the stand-in to byte-identical output and exit codes against a fresh process. Module-level reads of the environment at import (Typer's `TYPER_USE_RICH`) see the worker's environment, not the call's; no test sets them. `test_smoke.py` still launches the installed `medbot` entry point.
 - The live-check tests in live mode fetched `https://directory.example.com` (rejected by the cloud proxy, resolved on the Mac) and ran the real `gcloud`, which on a logged-in Mac returns a real token. The plan now points at a recorded directory page by `file://` URI and a stub `gcloud` that fails sits first on `PATH`, so the live path runs with no network.
 - Documents were hashed after newline translation (`read_text`), so a CRLF edit passed and a byte that is not UTF-8 gave a traceback; a document whose mail body had CRLF failed its own fresh package. Packaging now writes each document as the exact UTF-8 bytes its approved sha256 covers and E1.3 hashes raw bytes. Any other entry in `outbox/<draft>/`, file or folder (a Finder `.DS_Store` included), fails E1.3, because the folder is what the user uploads by hand.
+
+## The full gate on a 4-core VM: fork children skip shutdown, tests dealt per test (gate time)
+
+`tests/support/medfork.py`, `tests/conftest.py`, `tests/conformance/test_single_entry_points.py`, `scripts/gate.py`,
+`src/python/medbot/home.py`
+
+- Main's full gate took 96-186 s on the 4-core cloud VM (shared with other sessions) and 323-353 CPU-seconds: tests
+  244-263, conformance 52-58, pyright 19-22, every other step under 10.
+- A forked medbot call still cost about 110 ms of CPU for about 25 ms of work: the child's garbage collector and
+  interpreter shutdown wrote to nearly every page it shared with the server (about 5,300 page faults a call). The server
+  now freezes its heap (`gc.freeze`) and preloads pydantic's plugin loader before serving, and the child ends with
+  `os._exit` after doing what shutdown does that a caller can see: join non-daemon threads, run atexit handlers, flush
+  stdout and stderr. An exception other than `SystemExit` still takes Python's own exit path. About 27 ms a call;
+  `test_cli_runner.py` still holds output and exit codes byte-identical to a fresh process.
+- Most of what is left in the tests step is processes the product starts on purpose: about 300 judge runs (about
+  100 ms each) and 110 sandbox workers (pypdf about 0.1 s, OCR several seconds). `medbot.home` now imports
+  `urllib.request` only for the metadata-server token, about 20 ms off every judge start. Copying one built home per
+  module instead of rebuilding it was rejected: the ledger and reports hold the home's absolute path.
+- `test_single_entry_points.py` walked `.venv` and `.git` with `rglob` three times (2.8 s each) before filtering them
+  out. It now prunes them while walking, once per session, and finds the same 178 files.
+- xdist's worksteal gives each worker one contiguous slice of the collection and steals from the end of the longest
+  queue, so a list sorted slowest first put the longest tests on one worker in a row. Timings are now kept per test and
+  dealt in a snake across the workers: each starts on one of the longest, and steals take the shortest.
+- With per-test timings the four exam lines sort first, and `--dist load` would deal them to four workers that all wait
+  on the one shared exam run. The full gate's conformance step runs on 2 workers with `--dist loadfile` (55.8 CPU-s
+  against 72.6-73.9 on `-n auto`): one worker runs the exam file, the other the rest. The partial gate keeps `-n auto`,
+  because there the acceptance node ids also run inside the conformance step.
+- Before and after, 3 full gates each, alternating back to back. With little other load: before 82, 86, 86 s wall and
+  294, 303, 312 CPU-s; after 60, 59, 62 s wall and 222, 221, 229 CPU-s. With other sessions loading the VM (load 6-10):
+  before 170, 186, 96 s and 353, 328, 323 CPU-s; after 108, 99, 76 s and 227, 223, 229 CPU-s. The budget holds only
+  while the VM's 4 cores are this gate's.
