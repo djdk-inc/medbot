@@ -41,12 +41,12 @@ def charged_amount(profile: Profile, doc: Document) -> int | None:
     return doc.billed_cents if unbilled(profile, doc) else doc.amount_cents
 
 
-def documents_for(context: Context, charge: Charge, provider: str | None) -> list[Document]:
+def documents_for(context: Context, charge: Charge, provider: str | None, taken: set[str]) -> list[Document]:
     earliest = charge.day - SERVICE_WINDOW_BEFORE
     latest = charge.day + SERVICE_WINDOW_AFTER
     found: list[Document] = []
     for doc in context.documents:
-        if doc.kind not in ("eob", "receipt") or doc.service_day is None:
+        if doc.kind not in ("eob", "receipt") or doc.service_day is None or doc.sha256 in taken:
             continue
         if not earliest <= doc.service_day <= latest:
             continue
@@ -54,7 +54,13 @@ def documents_for(context: Context, charge: Charge, provider: str | None) -> lis
         unknown_provider_same_amount = provider is None and charged_amount(context.profile, doc) == charge.amount_cents
         if same_provider or unknown_provider_same_amount:
             found.append(doc)
-    found.sort(key=lambda doc: (charged_amount(context.profile, doc) != charge.amount_cents, doc.kind != "eob"))
+    found.sort(
+        key=lambda doc: (
+            charged_amount(context.profile, doc) != charge.amount_cents,
+            abs(((doc.service_day or charge.day) - charge.day).days),
+            doc.kind != "eob",
+        )
+    )
     return found
 
 
@@ -133,7 +139,8 @@ def judged_rows(context: Context, draft: Row, doc: Document, charge: Charge) -> 
         "charge_ids": draft["charge_ids"],
         "claim_kind": draft["claim_kind"],
     }
-    rows: list[Row] = [{**head, "event": "drafted", "amount_cents": draft["amount_cents"]}]
+    documents = [str(item["sha256"]) for item in draft["attachments"]]
+    rows: list[Row] = [{**head, "event": "drafted", "amount_cents": draft["amount_cents"], "documents": documents}]
     verdict = run_judge(context, draft, doc)
     if verdict.get("verdict") == "PASS":
         approval = context.home.approvals / f"{draft['draft_id']}.json"
@@ -150,13 +157,13 @@ def judged_rows(context: Context, draft: Row, doc: Document, charge: Charge) -> 
     return rows
 
 
-def evaluate(context: Context, charge: Charge, drafted: set[str]) -> list[Row]:
+def evaluate(context: Context, charge: Charge, drafted: set[str], taken: set[str]) -> list[Row]:
     match = provider_for(context.profile, charge.merchant)
     provider, category = match if match else (None, None)
     verdict = classify(charge.merchant, category)
     if verdict == "ineligible":
         return [{"charge_id": charge.charge_id, "event": "ineligible", "reason": f"category {category}"}]
-    docs = documents_for(context, charge, provider)
+    docs = documents_for(context, charge, provider, taken)
     if verdict == "needs_user":
         return [
             {
@@ -193,12 +200,27 @@ def evaluate(context: Context, charge: Charge, drafted: set[str]) -> list[Row]:
     return [*(r for r in rows if r["event"] != "needs_user"), *(r for r in rows if r["event"] == "needs_user")]
 
 
+def document_owners(context: Context, rows: list[Row]) -> dict[str, set[str]]:
+    owners: dict[str, set[str]] = {}
+    for row in rows:
+        if row.get("event") != "drafted":
+            continue
+        shas = [str(sha) for sha in row.get("documents", [])]
+        path = context.home.approvals / f"{row['draft_id']}.json"
+        if not shas and path.exists():
+            shas = [str(item["sha256"]) for item in json.loads(path.read_text(encoding="utf-8"))["attachments"]]
+        for sha in shas:
+            owners.setdefault(sha, set()).update(ledger.charge_ids(row))
+    return owners
+
+
 def find(context: Context, rows: list[Row]) -> list[Row]:
     status = ledger.charge_status(rows)
     drafted = {str(row["draft_hash"]) for row in rows if row.get("event") == "drafted"}
     new: list[Row] = []
+    owners = document_owners(context, rows)
     charges = anchor(context.profile, reconcile(context.profile, read_charges(context.home), context.documents), rows)
-    for charge in charges:
+    for charge in sorted(charges, key=lambda item: item.day):
         is_provider = provider_for(context.profile, charge.merchant) is not None
         if not (is_provider or looks_medical(charge.merchant)):
             continue
@@ -212,7 +234,11 @@ def find(context: Context, rows: list[Row]) -> list[Row]:
             new.append({**seen, "event": "candidate"})
         elif current.get("event") != "needs_user":
             continue
-        result = evaluate(context, charge, drafted)
+        taken = {sha for sha, charge_ids in owners.items() if charge_ids - {charge.charge_id}}
+        result = evaluate(context, charge, drafted, taken)
+        for row in result:
+            for sha in row.get("documents", []):
+                owners.setdefault(str(sha), set()).add(charge.charge_id)
         unchanged = len(result) == 1 and result[0].get("reason") == (current or {}).get("reason")
         if current is not None and unchanged and result[0]["event"] == "needs_user":
             continue

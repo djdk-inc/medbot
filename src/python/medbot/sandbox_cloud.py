@@ -16,7 +16,7 @@ IMAGE = f"{REGION}-docker.pkg.dev/{PROJECT}/medbot/sandbox:latest"
 TIMEOUT = "300s"
 DENY_PRIORITY = 65000
 ALLOW_PRIORITY = 1000
-SITE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$")
+LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 
 
 def slug(site: str) -> str:
@@ -24,13 +24,18 @@ def slug(site: str) -> str:
 
 
 def check(site: str) -> str:
-    if not SITE.fullmatch(site):
+    lowered = site.lower()
+    host, separator, port = lowered.partition(":")
+    labels = host.split(".")
+    valid_host = len(host) <= 253 and all(LABEL.fullmatch(label) for label in labels)
+    valid_port = not separator or (port.isascii() and port.isdigit() and 1 <= int(port) <= 65535)
+    if not (valid_host and valid_port):
         raise MedbotError(f"sandbox site must be one host or host:port, got {site!r}")
-    return site
+    return lowered
 
 
 def render(site: str) -> dict[str, Any]:
-    check(site)
+    site = check(site)
     name = f"medbot-sandbox-{slug(site)}-{hashlib.sha256(site.encode()).hexdigest()[:8]}"
     return {
         "project": PROJECT,

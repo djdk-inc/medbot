@@ -48,12 +48,23 @@ def decline(home: Home, item: str) -> None:
     if item.startswith("D-"):
         state, draft = requested(home, item)
         head = {"draft_id": item, "draft_hash": state["draft_hash"], "charge_ids": state["charge_ids"]}
-        declined = (
-            [{"charge_id": c, "event": "declined", "actor": "user"} for c in ledger.charge_ids(state)]
-            if ledger.claim_kind(draft) == "fsa"
-            else []
-        )
-        ledger.append(home.ledger, [{**head, "event": "rejected", "actor": "user"}, *declined])
+        rows = [{**head, "event": "rejected", "actor": "user"}]
+        if ledger.claim_kind(draft) == "fsa":
+            charges = set(ledger.charge_ids(state))
+            for other_id, other in ledger.draft_status(ledger.read(home.ledger)).items():
+                if (
+                    other_id != item
+                    and other.get("event") == "approval_requested"
+                    and charges & set(ledger.charge_ids(other))
+                ):
+                    other_head = {
+                        "draft_id": other_id,
+                        "draft_hash": other["draft_hash"],
+                        "charge_ids": other["charge_ids"],
+                    }
+                    rows.append({**other_head, "event": "rejected", "actor": "user"})
+            rows.extend({"charge_id": c, "event": "declined", "actor": "user"} for c in ledger.charge_ids(state))
+        ledger.append(home.ledger, rows)
         return
     rows = ledger.read(home.ledger)
     if item not in {str(row.get("charge_id")) for row in rows}:

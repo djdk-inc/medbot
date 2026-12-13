@@ -64,7 +64,9 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
    hearing are eligible. cosmetic, fitness and spa are ineligible and never drafted. An unknown merchant is needs-user.
 3. **Document.** The candidate is matched to an EOB (preferred) or an itemized receipt in mail from the same provider,
    with a date of service from 120 days before the charge to 7 days after it. The claimed amount is the EOB's patient
-   responsibility, or the receipt's amount paid. No document, or a document whose amount differs from the charge, makes
+   responsibility, or the receipt's amount paid. Among documents of the exact amount, the one whose date of service is
+   closest to the charge day wins, and a document that already backs another charge's draft is never reused (the two
+   claim kinds of one charge may share an EOB). No document, or a document whose amount differs from the charge, makes
    the charge needs-user, with the reason. An attachment that cannot be read (truncated, garbage, empty or blank) and
    that comes from mail naming the charge's provider, dated from 7 days before the charge to 120 days after it, makes
    the charge needs-user with the reason `unreadable attachment <name>` and no draft: an amount is never guessed.
@@ -129,7 +131,7 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
 - `pending` and `check` print one human line per item, then one JSON line; `--json` prints only the JSON line.
 - `medbot approve <draft>` approves exactly that draft. An unknown draft, or one whose content changed after judging, is
   refused: *"medbot: no approval request open for <draft>"*.
-- `medbot decline <draft or charge>` rejects a draft or declines a needs-user charge. Rejecting an FSA draft also declines its charges; rejecting an insurance draft leaves the charge and its FSA draft open. The report names each claim's own payer (insurance payer or FSA administrator).
+- `medbot decline <draft or charge>` rejects a draft or declines a needs-user charge. Rejecting an FSA draft also declines its charges and rejects every other open draft on them; rejecting an insurance draft leaves the charge and its FSA draft open. The report names each claim's own payer (insurance payer or FSA administrator).
 - Uploading the package to the administrator's or insurer's portal is the user's step: it needs their login. `medbot
   submit` records it (section 2).
 
@@ -275,6 +277,12 @@ Parsing and scope:
 - Parsing reads labeled lines (`Provider:`, `Date of service:`, `Patient responsibility:`, `Amount paid:`). Real EOB
   and receipt mail that uses other wording becomes needs-user until a parser covers it.
 - One charge maps to one claim. A service paid in several charges (copay, then balance) is needs-user.
+- Found by the lane A clean-room passes (2026-12-13), outside FR-23..FR-26: status mail without labeled
+  `Amount:`/`Date of service:` lines can mark the wrong claim paid (FR-6); LabCorp, Quest and hearing-aid merchants
+  do not look medical, and a refund row counts as a charge (FR-1); a receipt with no date of service merges into its
+  card charge but is not used as its document (FR-2); approving a draft edited after judging is refused with a
+  different message than section 5 gives (FR-5); OCR of some image layouts splits the provider line, and the charge
+  then has no documentation (FR-24).
 - The Gmail and Google tokens are access tokens; refreshing them is the user's step (gcloud refreshes its own).
 
 ## 11. Roadmap
@@ -753,6 +761,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_reconcile.py::test_fr23_two_card_rows_for_the_same_amount_and_merchant_ten_days_apart_stay_two_charges`
   - `tests/e2e/test_reconcile.py::test_fr23_the_same_row_with_and_without_a_transaction_id_is_one_charge`
   - `tests/e2e/test_reconcile.py::test_fr23_a_dentist_or_doctor_not_in_the_profile_is_still_a_candidate`
+  - `tests/e2e/test_reconcile.py::test_fr23_each_receipt_documents_at_most_one_charge`
+  - `tests/e2e/test_reconcile.py::test_fr23_a_street_named_dr_is_not_a_doctor`
 - **Status:** open (built and green on fixtures; done once landed with its PR link)
 - **PR:** none yet
 - **Eval:** `tests/e2e/test_reconcile.py`
@@ -798,6 +808,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_claims.py::test_fr25_an_approved_insurance_claim_is_reported_for_the_insurance_payer`
   - `tests/e2e/test_claims.py::test_fr25_declining_the_insurance_claim_leaves_the_fsa_claim_open`
   - `tests/e2e/test_claims.py::test_fr25_declining_the_fsa_claim_declines_the_charge`
+  - `tests/e2e/test_claims.py::test_fr25_declining_the_fsa_claim_rejects_the_charges_other_drafts`
 - **Status:** open (built and green on fixtures; done once landed with its PR link)
 - **PR:** none yet
 - **Eval:** `tests/e2e/test_claims.py`
@@ -818,6 +829,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_sandbox.py::test_fr26_the_cloud_sandbox_is_a_cloud_run_job_in_djdk_inc_with_all_egress_through_the_vpc`
   - `tests/e2e/test_sandbox.py::test_fr26_the_cloud_sandbox_egress_allows_only_its_one_site`
   - `tests/e2e/test_sandbox.py::test_fr26_distinct_sites_render_distinct_cloud_jobs`
+  - `tests/e2e/test_sandbox.py::test_fr26_render_cloud_refuses_a_malformed_site`
+  - `tests/e2e/test_sandbox.py::test_fr26_render_cloud_treats_a_site_case_insensitively`
 - **Status:** open (built and green on fixtures; done once landed with its PR link)
 - **PR:** none yet
 - **Eval:** `tests/e2e/test_sandbox.py`
