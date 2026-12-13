@@ -164,3 +164,36 @@ def test_fr25_e2_1_a_charge_on_two_claims_of_the_same_kind_fails_the_check(tmp_p
 
 def test_fr25_e2_1_a_charge_on_one_insurance_claim_and_one_fsa_claim_passes_the_check(tmp_path: Path) -> None:
     assert check(tmp_path, "e2_1_insurance_and_fsa_witness") == (0, set())
+
+
+def test_fr25_an_approved_insurance_claim_is_reported_for_the_insurance_payer(tmp_path: Path) -> None:
+    home = unbilled_home(tmp_path)
+    by_kind = {str(draft["claim_kind"]): draft_id for draft_id, draft in drafts(home).items()}
+    ok(home, "approve", by_kind["insurance"])
+    ok(home, "run", "--today", TODAY)
+    report = (home / "reports" / "latest.md").read_text(encoding="utf-8")
+    line = next(line for line in report.splitlines() if by_kind["insurance"] in line)
+    assert ("Example Health Plan" in line, "Example FSA Co" in line) == (True, False)
+
+
+def test_fr25_declining_the_insurance_claim_leaves_the_fsa_claim_open(tmp_path: Path) -> None:
+    home = unbilled_home(tmp_path)
+    by_kind = {str(draft["claim_kind"]): draft_id for draft_id, draft in drafts(home).items()}
+    ok(home, "decline", by_kind["insurance"])
+    ok(home, "approve", by_kind["fsa"])
+    ok(home, "run", "--today", TODAY)
+    declined = [row for row in ledger(home) if row["event"] == "declined"]
+    packaged = [str(row["draft_id"]) for row in ledger(home) if row["event"] == "packaged"]
+    assert (declined, packaged) == ([], [by_kind["fsa"]])
+
+
+def test_fr25_declining_the_fsa_claim_declines_the_charge(tmp_path: Path) -> None:
+    home = unbilled_home(tmp_path)
+    by_kind = {str(draft["claim_kind"]): draft_id for draft_id, draft in drafts(home).items()}
+    ok(home, "decline", by_kind["fsa"])
+    charge = str(drafts_charge(home))
+    assert [str(row["charge_id"]) for row in ledger(home) if row["event"] == "declined"] == [charge]
+
+
+def drafts_charge(home: Path) -> object:
+    return next(row["charge_id"] for row in ledger(home) if row["event"] == "candidate")

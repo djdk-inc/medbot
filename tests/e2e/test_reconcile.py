@@ -148,3 +148,23 @@ def test_fr23_two_card_rows_for_the_same_amount_and_merchant_ten_days_apart_stay
     home = home_with(tmp_path, rows, [])
     ok(home, "run", "--today", TODAY)
     assert candidates_by_amount(home) == Counter({8_500: 2})
+
+
+def test_fr23_the_same_row_with_and_without_a_transaction_id_is_one_charge(tmp_path: Path) -> None:
+    rows = [
+        f"2026-09-0{day},{amount / 100:.2f},SQ *DR SMITH DDS,1111,TX-{day}\n"
+        for day, amount in ((3, 7_510), (5, 6_020))
+    ]
+    home = home_with(tmp_path, rows, [])
+    bare = [row.rsplit(",", 1)[0] + ",\n" for row in rows]
+    (home / "charges" / "reexport.csv").write_text(HEADER + "".join(bare), encoding="utf-8")
+    ok(home, "run", "--today", TODAY)
+    assert candidates_by_amount(home) == Counter({7_510: 1, 6_020: 1})
+
+
+def test_fr23_a_dentist_or_doctor_not_in_the_profile_is_still_a_candidate(tmp_path: Path) -> None:
+    merchants = ["SQ *JONES DDS", "TST* LEE DMD", "SQ *DR PATEL", "KIM MD PC", "PARK OD OPTICAL"]
+    rows = [f"{PAID},{(9_000 + i) / 100:.2f},{merchant},1111,u{i}\n" for i, merchant in enumerate(merchants)]
+    home = home_with(tmp_path, rows, [])
+    ok(home, "run", "--today", TODAY)
+    assert candidates_by_amount(home) == Counter({9_000 + i: 1 for i in range(len(merchants))})

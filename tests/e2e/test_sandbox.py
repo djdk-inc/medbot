@@ -153,3 +153,10 @@ def test_fr26_the_cloud_sandbox_egress_allows_only_its_one_site() -> None:
         assert all(rule["direction"] == "EGRESS" for rule in rules)
         assert all(rule["priority"] < denies[0]["priority"] for rule in allows)
         assert all(rule["destinationRanges"] == [config["proxy"]["range"]] for rule in allows)
+
+
+def test_fr26_distinct_sites_render_distinct_cloud_jobs() -> None:
+    sites = ["a-b.example", "a.b.example", "ab.example", "a-b.example:8443"]
+    names = {site_name: render(site_name)["job"]["name"] for site_name in sites}
+    allowlists = {site_name: render(site_name)["egress_allowlist"]["name"] for site_name in sites}
+    assert (len(set(names.values())), len(set(allowlists.values()))) == (len(sites), len(sites))

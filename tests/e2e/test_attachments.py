@@ -139,3 +139,38 @@ def test_fr24_gmail_sync_keeps_each_attachments_bytes_in_the_data_home(tmp_path:
 def test_fr24_gmail_sync_only_reads_from_gmail(tmp_path: Path) -> None:
     _, recorded = synced_twice(tmp_path, TWO_MESSAGES)
     assert recorded.requests and {method for method, _ in recorded.requests} == {"GET"}
+
+
+SPACELESS_LINES = [
+    "EXPLANATIONOFBENEFITS",
+    "Provider:BrightSmileDental",
+    "Dateofservice:2026-09-02",
+    "Patientresponsibility:$180.00",
+]
+
+
+def test_fr24_an_eob_whose_ocr_dropped_the_spaces_reads_like_the_plain_text_eob(tmp_path: Path) -> None:
+    expected = plain_text_drafts(tmp_path)
+    attachment = Attachment("ocr.pdf", "application/pdf", text_pdf(SPACELESS_LINES))
+    assert expected and drafts_from_attachment(tmp_path, "spaceless", attachment) == expected
+
+
+def test_fr24_an_attachment_path_outside_the_mail_folder_is_never_read(tmp_path: Path) -> None:
+    home = home_without_plain_eob(tmp_path, "escape")
+    outside = tmp_path / "outside" / "eob.pdf"
+    outside.parent.mkdir()
+    outside.write_bytes(text_pdf(EOB_LINES))
+    paths = {"relative": "../../outside/eob.pdf", "absolute": str(outside)}
+    messages = [
+        {
+            **MESSAGES[0],
+            "id": f"x-{label}",
+            "body": "Attached.\n",
+            "attachments": [{"name": "eob.pdf", "mime_type": "application/pdf", "path": path}],
+        }
+        for label, path in paths.items()
+    ]
+    with (home / "mail" / "messages.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write("".join(json.dumps(m) + "\n" for m in messages))
+    ok(home, "run", "--today", TODAY)
+    assert drafts(home) == []
