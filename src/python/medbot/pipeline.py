@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from medbot import attachments, ledger, readonly
-from medbot.eligibility import classify, looks_medical
+from medbot.eligibility import category_for, classify, is_refund, looks_medical
 from medbot.extract import Document, extract, unreadable
 from medbot.home import ROOT, Home, Profile, load_profile
 from medbot.ledger import Row
@@ -159,12 +159,13 @@ def judged_rows(context: Context, draft: Row, doc: Document, charge: Charge) -> 
 
 def evaluate(context: Context, charge: Charge, drafted: set[str], taken: set[str]) -> list[Row]:
     match = provider_for(context.profile, charge.merchant)
-    provider, category = match if match else (None, None)
-    verdict = classify(charge.merchant, category)
+    provider, known_category = match if match else (None, None)
+    category = category_for(charge.merchant, known_category)
+    verdict = classify(charge.merchant, known_category)
     if verdict == "ineligible":
         return [{"charge_id": charge.charge_id, "event": "ineligible", "reason": f"category {category}"}]
     docs = documents_for(context, charge, provider, taken)
-    if verdict == "needs_user":
+    if verdict == "needs_user" or category is None:
         return [
             {
                 "charge_id": charge.charge_id,
@@ -192,9 +193,7 @@ def evaluate(context: Context, charge: Charge, drafted: set[str], taken: set[str
     kinds = ["insurance", "fsa"] if unbilled(context.profile, doc) else ["fsa"]
     rows: list[Row] = []
     for kind in kinds:
-        draft = build_draft(
-            context, charge, provider or doc.provider or charge.merchant, category or "pharmacy", doc, kind
-        )
+        draft = build_draft(context, charge, provider or doc.provider or charge.merchant, category, doc, kind)
         if draft["draft_hash"] not in drafted:
             rows.extend(judged_rows(context, draft, doc, charge))
     return [*(r for r in rows if r["event"] != "needs_user"), *(r for r in rows if r["event"] == "needs_user")]
@@ -222,7 +221,7 @@ def find(context: Context, rows: list[Row]) -> list[Row]:
     charges = anchor(context.profile, reconcile(context.profile, read_charges(context.home), context.documents), rows)
     for charge in sorted(charges, key=lambda item: item.day):
         is_provider = provider_for(context.profile, charge.merchant) is not None
-        if not (is_provider or looks_medical(charge.merchant)):
+        if not (is_provider or looks_medical(charge.merchant)) or is_refund(charge.merchant, charge.amount_cents):
             continue
         current = status.get(charge.charge_id)
         if current is None:

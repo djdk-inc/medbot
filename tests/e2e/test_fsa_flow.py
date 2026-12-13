@@ -34,6 +34,52 @@ def test_fr1_fr2_fr3_a_run_finds_documents_and_classifies_every_off_fsa_medical_
     assert summary["unclaimed_fsa_usd_gt30d"] == 240.0
 
 
+def eob(message_id: str, provider: str, day: str, owed: str) -> dict[str, str]:
+    body = f"Provider: {provider}\nDate of service: {day}\nPatient responsibility: ${owed}\n"
+    return {
+        "id": message_id,
+        "date": day,
+        "from": "eob@insurer.example.com",
+        "subject": "Explanation of Benefits",
+        "body": body,
+    }
+
+
+def test_fr1_fr3_lab_and_hearing_merchants_are_medical_and_refund_rows_are_never_charges(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    (home / "charges" / "more.csv").write_text(
+        "date,amount,merchant,card_last4,txn_id\n"
+        "2026-10-12,64.20,LABCORP 0123,1111,t7\n"
+        "2026-10-14,38.75,QUEST DIAGNOSTICS INC,1111,t8\n"
+        "2026-10-20,1450.00,SQ *MIRACLE-EAR 4410,1111,t9\n"
+        "2026-09-15,-180.00,BRIGHT SMILE DENT,1111,t10\n"
+        "2026-11-22,32.50,CVS PHARMACY 0042 REFUND,1111,t11\n"
+        "2026-11-25,-64.20,LABCORP 0123,1111,t12\n"
+        "2026-11-26,38.75,QUEST DIAGNOSTICS CREDIT,1111,t13\n",
+        encoding="utf-8",
+    )
+    write_messages(
+        home,
+        [
+            eob("m7", "LabCorp", "2026-10-12", "64.20"),
+            eob("m8", "Quest Diagnostics", "2026-10-14", "38.75"),
+            eob("m9", "Miracle-Ear", "2026-10-20", "1450.00"),
+        ],
+    )
+    ok(home, "run", "--today", TODAY)
+    by_txn = {str(row["source_txn_id"]): str(row["charge_id"]) for row in events(home, "candidate")}
+    assert {"t7", "t8", "t9"} <= set(by_txn)
+    assert not {"t10", "t11", "t12", "t13"} & set(by_txn)
+    categories: dict[str, str] = {}
+    for draft in pending(home):
+        saved = json.loads((home / "approvals" / f"{draft['draft_id']}.json").read_text(encoding="utf-8"))
+        for charge_id in saved["charge_ids"]:
+            categories[charge_id] = saved["category"]
+    assert categories[by_txn["t7"]] == "lab"
+    assert categories[by_txn["t8"]] == "lab"
+    assert categories[by_txn["t9"]] == "hearing"
+
+
 def test_fr5_nothing_is_packaged_without_approval_and_approval_packages_exactly_that_draft(tmp_path: Path) -> None:
     home = build_home(tmp_path / "home")
     ok(home, "run", "--today", TODAY)

@@ -58,10 +58,13 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
    document read exactly like a mail body. Charges come from the card exports and from email receipts; a card row and
    a receipt with the same amount and merchant, dated within 3 days of each other, are one charge. A charge is a
    candidate when its merchant matches a provider in `profile.toml` (name or alias) or looks
-   medical (pharmacy, dental, clinic, optical, lab and similar, or a practitioner title such as DDS, DMD, MD, OD, DPM, DO or DR as a whole word after any card-processor prefix like `SQ *`). A card row exported once with a transaction id and again without one is one charge. A charge on an FSA card is logged as
-   `excluded_fsa_card` and never claimed. Every other charge, a grocery store for example, is ignored.
+   medical (pharmacy, dental, clinic, optical, lab and similar, a lab such as LabCorp or Quest Diagnostics, a hearing-aid
+   merchant such as Miracle-Ear or Beltone, or a practitioner title such as DDS, DMD, MD, OD, DPM, DO or DR as a whole word after any card-processor prefix like `SQ *`). A card row exported once with a transaction id and again without one is one charge. A charge on an FSA card is logged as
+   `excluded_fsa_card` and never claimed. A refund or credit row (a negative amount, or a merchant naming REFUND, CREDIT,
+   RETURN, REVERSAL or CHARGEBACK) is never a charge. Every other charge, a grocery store for example, is ignored.
 2. **Classify.** A provider's category decides eligibility: dental, medical, vision, pharmacy, mental_health, lab and
-   hearing are eligible. cosmetic, fitness and spa are ineligible and never drafted. An unknown merchant is needs-user.
+   hearing are eligible. cosmetic, fitness and spa are ineligible and never drafted. A merchant not in the profile that
+   looks like a pharmacy, a lab or a hearing-aid merchant takes that category. Any other unknown merchant is needs-user.
 3. **Document.** The candidate is matched to an EOB (preferred) or an itemized receipt in mail from the same provider,
    with a date of service from 120 days before the charge to 7 days after it. The claimed amount is the EOB's patient
    responsibility, or the receipt's amount paid. Among documents of the exact amount, the one whose date of service is
