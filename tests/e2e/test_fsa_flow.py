@@ -4,6 +4,7 @@ from typing import cast
 
 import pytest
 
+from tests.support.documents import text_pdf
 from tests.support.medhome import (
     CONFIRMATION,
     MESSAGES,
@@ -605,3 +606,134 @@ def test_fr6_status_sender_mail_that_changes_no_claim_surfaces_once_and_decline_
     ok(home, "run", "--today", "2026-12-12")
     assert len(ledger(home)) == rows
     decline_all_and_see_them_cleared(home, ["n1", "n2", "n3"])
+
+
+def neutral_status_mail(message_id: str, body: str) -> dict[str, object]:
+    return {**status_mail(message_id, body), "subject": "Claim update"}
+
+
+def with_pdfs(home: Path, message: dict[str, object], pages: list[list[str]]) -> dict[str, object]:
+    folder = home / "mail" / "attachments" / str(message["id"])
+    folder.mkdir(parents=True)
+    entries: list[dict[str, str]] = []
+    for index, lines in enumerate(pages):
+        (folder / f"detail{index}.pdf").write_bytes(text_pdf(lines))
+        entries.append({"name": f"detail{index}.pdf", "path": f"attachments/{message['id']}/detail{index}.pdf"})
+    return {**message, "attachments": entries}
+
+
+def write_any(home: Path, messages: list[dict[str, object]]) -> None:
+    with (home / "mail" / "messages.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write("".join(json.dumps(message) + "\n" for message in messages))
+
+
+def moves_of(home: Path, message_id: str) -> list[tuple[str, str]]:
+    return [
+        (str(row["event"]), str(row["draft_id"]))
+        for row in ledger(home)
+        if row.get("message_id") == message_id and "draft_id" in row
+    ]
+
+
+CLAIM_B = "Your claim of $120.00 for the visit on 10/20/2026"
+NEGATED_OR_PENDING = {
+    "S10-not-approved": (f"{CLAIM_B} was not approved.\n", "denied"),
+    "S17-not-reimbursed-yet": (
+        "We received your claim of $120.00 for the visit on October 20, 2026. It has not been reimbursed yet.\n",
+        "submitted",
+    ),
+    "S9-pending-approval": (
+        "We received your claim of $120.00 for the visit on 10/20/2026. It is pending approval.\n",
+        "submitted",
+    ),
+    "isnt-approved-yet": (f"{CLAIM_B} isn't approved yet.\n", None),
+    "has-not-been-paid": (f"{CLAIM_B} has not been paid.\n", None),
+    "will-be-reimbursed-once-approved": (f"{CLAIM_B} is in review and will be reimbursed once approved.\n", None),
+    "not-yet-received": (f"We have not yet received {CLAIM_B[5:]}.\n", None),
+    "approved-then-denied": (f"{CLAIM_B} was approved. After review it was denied.\n", None),
+}
+
+
+@pytest.mark.parametrize("case", list(NEGATED_OR_PENDING))
+def test_fr6_a_negated_or_pending_status_never_moves_a_claim_to_paid(tmp_path: Path, case: str) -> None:
+    body, expected = NEGATED_OR_PENDING[case]
+    home = build_home(tmp_path / "home")
+    draft_ids = two_packaged_claims(home, "120.00")
+    write_any(home, [neutral_status_mail("s1", body)])
+    ok(home, "run", "--today", "2026-12-12")
+    assert events(home, "paid") == []
+    if expected is None:
+        assert moves_of(home, "s1") == []
+        assert list(flagged_status_reasons(home)) == ["s1"]
+        decline_all_and_see_them_cleared(home, ["s1"])
+    else:
+        assert moves_of(home, "s1") == [(expected, draft_on(home, "2026-10-20", draft_ids))]
+        assert flagged_status_reasons(home) == {}
+
+
+def test_fr6_any_second_claim_amount_or_date_anywhere_in_the_mail_moves_no_claim(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    two_packaged_claims(home, "120.00")
+    claim_a = ["Amount: $180.00", "Date of service: 09/02/2026"]
+    claim_b = ["Amount: $120.00", "Date of service: 10/20/2026"]
+    messages = [
+        neutral_status_mail(
+            "S15",
+            "We reimbursed the lower of the billed and allowed amounts, $180.00, for your visit. "
+            "Your separate claim of $120.00 is still in review.\n",
+        ),
+        neutral_status_mail("S11", "Based on the allowed charges, we reimbursed $180.00 and $120.00.\n"),
+        neutral_status_mail(
+            "lower", "We reimbursed $120.00. The lower allowed charge applied to your claim of $180.00.\n"
+        ),
+        neutral_status_mail("owe", "We reimbursed $120.00 below what you owe on the $180.00 claim.\n"),
+        with_pdfs(
+            home,
+            neutral_status_mail("S12b", "Claims of $180.00 and $120.00 were approved. Details attached.\n"),
+            [["Claim status: Approved", *claim_a]],
+        ),
+        with_pdfs(
+            home, neutral_status_mail("two-pdfs", "Your claim was approved. Details attached.\n"), [claim_b, claim_a]
+        ),
+        with_pdfs(
+            home,
+            neutral_status_mail("body-and-pdf-dates", f"{CLAIM_B} was approved.\n"),
+            [["Amount: $120.00", "Date of service: 09/02/2026"]],
+        ),
+    ]
+    write_any(home, messages)
+    ok(home, "run", "--today", "2026-12-12")
+    assert [row for row in ledger(home) if row.get("message_id") and "draft_id" in row] == []
+    ids = [str(message["id"]) for message in messages]
+    assert sorted(flagged_status_reasons(home)) == sorted(ids)
+    decline_all_and_see_them_cleared(home, ids)
+
+
+LABELLED: dict[str, tuple[str, list[list[str]], str | None]] = {
+    "S16-paid": ("Claim status: Paid\nAmount: $120.00\nDate of service: 10/20/2026\n", [], "paid"),
+    "paid-in-pdf": (
+        "Your claim was processed. Details attached.\n",
+        [["Claim status: Paid", "Amount: $120.00", "Date of service: 10/20/2026"]],
+        "paid",
+    ),
+    "denied": ("Claim status: Denied\nAmount: $120.00\nDate of service: 10/20/2026\n", [], "denied"),
+    "pending": ("Claim status: Pending\nAmount: $120.00\nDate of service: 10/20/2026\n", [], None),
+    "deductible": (f"{CLAIM_B} was reimbursed. Your deductible of $180.00 has been met.\n", [], "paid"),
+}
+
+
+@pytest.mark.parametrize("case", list(LABELLED))
+def test_fr6_a_labelled_claim_status_line_is_read(tmp_path: Path, case: str) -> None:
+    body, pages, expected = LABELLED[case]
+    home = build_home(tmp_path / "home")
+    draft_ids = two_packaged_claims(home, "120.00")
+    message = neutral_status_mail("s1", body)
+    write_any(home, [with_pdfs(home, message, pages) if pages else message])
+    ok(home, "run", "--today", "2026-12-12")
+    if expected is None:
+        assert moves_of(home, "s1") == []
+        assert list(flagged_status_reasons(home)) == ["s1"]
+        return
+    assert moves_of(home, "s1") == [(expected, draft_on(home, "2026-10-20", draft_ids))]
+    if expected == "paid":
+        assert events(home, "paid")[0]["amount_cents"] == 12000

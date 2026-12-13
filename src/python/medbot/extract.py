@@ -28,8 +28,37 @@ MONEY = r"(?:\$|USD)\s*([0-9][0-9,]*\.[0-9]{2})"
 MONEY_MENTION = re.compile(MONEY, re.IGNORECASE)
 SENTENCE_END = re.compile(r"[.!?;\n](?:\s|$)")
 LEAD_CHARS = 60
-NOT_CLAIM_AMOUNT = re.compile(r"balance|remaining|available|deductible|limit|maximum|owe", re.IGNORECASE)
-NOT_CLAIM_TRAIL = re.compile(r"\s*(?:is\s+|are\s+)?(?:remaining|remains|left|available|balance)\b", re.IGNORECASE)
+NOT_CLAIM_WORD = (
+    r"\b(?:balances?|remaining|available|deductibles?|limits?|maximum|ow(?:e|es|ed|ing)|allowed|allowable)\b"
+)
+NOT_CLAIM_GAP = (
+    r"(?:\s+(?:amounts?|charges?|total|funds?|fsa|hsa|account|plan|year|annual|for|of|is|was|are|were|now"
+    r"|currently|still|remains|at|the|your|\d{4}))*"
+)
+NOT_CLAIM_AMOUNT = re.compile(NOT_CLAIM_WORD + NOT_CLAIM_GAP + r"\s*:?\s*$", re.IGNORECASE)
+NOT_CLAIM_TRAIL = re.compile(
+    r"\s*(?:is\s+|are\s+)?(?:remaining|remains|left|available|balance|allowed)\b", re.IGNORECASE
+)
+NEEDS_INFO = re.compile(r"\b(?:additional|more)\s+information\b", re.IGNORECASE)
+STATUS_LABEL = re.compile(r"^\s*(?:claim\s+)?status\s*:\s*(.*?)\s*$", re.IGNORECASE | re.MULTILINE)
+LABEL_STATUS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"^(?:paid|approved|reimbursed|approved\s*(?:-|and)\s*paid)$", re.IGNORECASE), "paid"),
+    (re.compile(r"^denied$", re.IGNORECASE), "denied"),
+    (re.compile(r"^(?:received|submitted)$", re.IGNORECASE), "submitted"),
+    (re.compile(r"^(?:pending|in\s+review|under\s+review|processing|in\s+process)$", re.IGNORECASE), "pending"),
+)
+STATUS_WORD = re.compile(
+    r"\b(?:(?P<paid>reimbursed|approved|(?:been|was|were|is|are)\s+paid)|(?P<denied>denied)|(?P<received>received))\b",
+    re.IGNORECASE,
+)
+NEGATION = re.compile(r"(?:\b(?:not|never|no|cannot)\b|n't\b)", re.IGNORECASE)
+CONDITIONAL = re.compile(r"\b(?:will|once|if|until|would|should|may|might)\b", re.IGNORECASE)
+DEFINITE_REFUSAL = re.compile(r"\b(?:was|were)\s+not\s+(?:\w+\s+)?$|\b(?:wasn't|weren't)\s+$", re.IGNORECASE)
+PENDING = re.compile(
+    r"\b(?:pending|yet|in\s+review|under\s+review|being\s+(?:processed|reviewed)|in\s+process|awaiting)\b",
+    re.IGNORECASE,
+)
+NEGATION_WORDS = 4
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 MONTH = r"\b(" + "|".join(MONTHS) + r")[a-z]*\.?"
 DAY_FORMS: tuple[tuple[str, tuple[Literal["y", "m", "d", "month"], ...]], ...] = (
@@ -118,17 +147,41 @@ def names_provider(text: str, provider: str) -> bool:
     return any(normalize(reading) == normalize(provider) for reading in provider_readings(text))
 
 
+def clauses(text: str) -> list[str]:
+    return [part for part in SENTENCE_END.split(text) if part.strip()]
+
+
+def mention_status(clause: str, start: int, kind: str) -> str:
+    before = " ".join(clause[:start].split()[-NEGATION_WORDS:])
+    pending = PENDING.search(clause) is not None
+    if NEGATION.search(before):
+        if kind == "paid" and not pending and DEFINITE_REFUSAL.search(clause[:start]):
+            return "denied"
+        return "pending" if kind == "paid" else "unclear"
+    if kind == "paid" and (pending or CONDITIONAL.search(before)):
+        return "pending"
+    return {"paid": "paid", "denied": "denied", "received": "submitted"}[kind]
+
+
+def label_status(value: str) -> str:
+    return next((status for pattern, status in LABEL_STATUS if pattern.match(value)), "unclear")
+
+
 def claim_status(text: str) -> str | None:
-    lowered = text.lower()
-    if "additional information" in lowered or "more information" in lowered:
+    if NEEDS_INFO.search(text):
         return "needs_info"
-    if "denied" in lowered:
-        return "denied"
-    if "reimbursed" in lowered or "approved" in lowered or "has been paid" in lowered:
-        return "paid"
-    if "received" in lowered:
-        return "submitted"
-    return None
+    found = {label_status(label.group(1)) for label in STATUS_LABEL.finditer(text)}
+    for clause in clauses(text):
+        if PENDING.search(clause):
+            found.add("pending")
+        for word in STATUS_WORD.finditer(clause):
+            kind = next(name for name, value in word.groupdict().items() if value is not None)
+            found.add(mention_status(clause, word.start(), kind))
+    if "unclear" in found or {"paid", "denied"} <= found:
+        return None
+    if "pending" in found:
+        return None if "denied" in found else "submitted" if "submitted" in found else None
+    return next((status for status in ("denied", "paid", "submitted") if status in found), None)
 
 
 def documented_amount(kind: str, text: str) -> int | None:

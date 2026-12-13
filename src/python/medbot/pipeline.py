@@ -2,14 +2,14 @@ import json
 import os
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
 from medbot import attachments, ledger, readonly
 from medbot.eligibility import category_for, classify, is_refund, looks_medical
-from medbot.extract import Document, extract, unreadable
+from medbot.extract import Document, claim_status, extract, unreadable
 from medbot.home import ROOT, Home, MedbotError, Profile, load_profile
 from medbot.ledger import Row
 from medbot.reconcile import anchor, reconcile
@@ -393,6 +393,17 @@ def tie(context: Context, doc: Document, drafts: dict[str, Row], states: dict[st
     return None, f"status mail ties to {claims_word(len(matched))}"
 
 
+def whole_mail(docs: list[Document]) -> Document:
+    text = "\n".join(doc.text for doc in docs)
+    return replace(
+        docs[0],
+        status=claim_status(f"{docs[0].subject}\n{text}"),
+        text=text,
+        amounts=frozenset().union(*(doc.amounts for doc in docs)),
+        service_days=frozenset().union(*(doc.service_days for doc in docs)),
+    )
+
+
 def watch(context: Context, rows: list[Row]) -> list[Row]:
     consumed = {str(row["message_id"]) for row in rows if "message_id" in row}
     drafts = {str(row["draft_id"]): row for row in rows if row.get("event") == "drafted"}
@@ -403,16 +414,12 @@ def watch(context: Context, rows: list[Row]) -> list[Row]:
             by_message.setdefault(doc.message_id, []).append(doc)
     new: list[Row] = []
     for message_id, docs in by_message.items():
-        ties = [(doc, *tie(context, doc, drafts, states)) for doc in docs]
-        tied = [(doc, draft_id) for doc, draft_id, _ in ties if draft_id is not None]
-        claims = {draft_id for _, draft_id in tied}
-        if len(claims) != 1:
-            doc, _, reason = next((found for found in ties if found[0].status is not None), ties[0])
-            reason = reason if not claims else f"status mail ties to {claims_word(len(claims))}"
+        doc = whole_mail(docs)
+        draft_id, reason = tie(context, doc, drafts, states)
+        if draft_id is None:
             flag: Row = {"event": "needs_user", "message_id": message_id, "reason": reason, "status": doc.status}
             new.append({**flag, "day": str(doc.received), "subject": doc.subject})
             continue
-        doc, draft_id = tied[0]
         draft = drafts[draft_id]
         head = {"draft_id": draft_id, "draft_hash": draft["draft_hash"], "charge_ids": draft["charge_ids"]}
         head["claim_kind"] = "fsa"

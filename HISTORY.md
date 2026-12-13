@@ -425,3 +425,7 @@ HOW TO USE THIS FILE
 
 - A run treats an open approval request whose file no longer matches its judged hash (or is gone) as stale: it rebuilds that charge's drafts and keeps only the rows for the stale hash, so another draft already moving on the same charge is never touched. `decline` reads the request and its claim kind from the ledger, not the edited file.
 - The same holds for an approved draft not yet packaged, and `package` itself only writes a draft whose file hashes to the approved hash. The `approved` row carries the approved draft body, so `check` (E1.3) can verify an outbox package against the approved hash even after the approval file is edited or deleted; an older package with no body falls back to the approval file and is flagged when that no longer matches.
+
+## Status mail is read whole and negation-aware (FR-6)
+
+- A status mail's body and attachments are tied as one document, so an amount or date in any part makes the mail ambiguous. Not-claim words (balance, owe, allowed and the rest) excuse an amount only when they sit right before it, with at most filler words (`of`, `is`, `amount`) between; a whole-sentence look-back let `owe` inside `lower` and `allowed` hide a real claim amount. `was not approved` reads as denied (a definite refusal the user then sees); any other negated or pending paid word reads as pending, which moves nothing unless the mail also says received.
