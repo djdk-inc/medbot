@@ -48,34 +48,61 @@ def edit_reason(file_path: str) -> str | None:
     return None
 
 
-def preflight_red() -> list[str] | None:
+def preflight_state() -> Path | None:
     result = subprocess.run(
-        ["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+        ["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-dir"],
         capture_output=True,
         text=True,
         check=False,
     )
     state = Path(result.stdout.strip()) / "preflight" / "state.json"
-    if result.returncode != 0 or not state.is_file():
+    return state if result.returncode == 0 and state.is_file() else None
+
+
+def recorded_guard(state: Path, event: dict[str, object]) -> str | None:
+    copy = state.parent / "guard.py"
+    if not copy.is_file():
+        raise FileNotFoundError(copy)
+    done = subprocess.run(
+        [sys.executable, str(copy), "--guard"],
+        input=json.dumps(event),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=20,
+    )
+    if not done.stdout.strip():
         return None
-    data = cast(dict[str, object], json.loads(state.read_text(encoding="utf-8")))
-    return None if data.get("pass", True) else [str(line) for line in cast(list[object], data.get("red", []))]
+    output = cast(dict[str, dict[str, object]], json.loads(done.stdout))
+    return str(output["hookSpecificOutput"]["permissionDecisionReason"])
 
 
-def preflight_reason(tool: str, tool_input: dict[str, object]) -> str | None:
+def writes_repo(tool: str, tool_input: dict[str, object]) -> bool:
     if tool == "Bash":
-        if not WRITES.search(str(tool_input.get("command", ""))):
-            return None
-    elif tool in EDIT_TOOLS:
+        return WRITES.search(str(tool_input.get("command", ""))) is not None
+    if tool in EDIT_TOOLS:
         target = Path(str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")).expanduser()
-        if not target.is_absolute() or not target.resolve().is_relative_to(ROOT.resolve()):
-            return None
-    else:
+        return target.is_absolute() and target.resolve().is_relative_to(ROOT.resolve())
+    return False
+
+
+def preflight_reason(event: dict[str, object], tool: str, tool_input: dict[str, object]) -> str | None:
+    state = preflight_state()
+    if state is None:
         return None
-    red = preflight_red()
-    if red is None:
+    try:
+        data = cast(dict[str, object], json.loads(state.read_text(encoding="utf-8")))
+    except ValueError:
+        data = {"pass": False, "red": [f"preflight state {state} is unreadable; rerun preflight"]}
+    if data.get("pass", True) is True:
         return None
-    lines = "\n".join(red)
+    try:
+        return recorded_guard(state, event)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        pass
+    if not writes_repo(tool, tool_input):
+        return None
+    lines = "\n".join(str(line) for line in cast(list[object], data.get("red", [])))
     return (
         f"preflight is red, so repo writes wait until it is fixed (development directive 35):\n{lines}\n"
         "Fix what you can, then rerun preflight; report what you cannot fix."
@@ -86,7 +113,7 @@ def decide(event: dict[str, object]) -> str | None:
     tool = str(event.get("tool_name", ""))
     raw_input = event.get("tool_input")
     tool_input: dict[str, object] = cast(dict[str, object], raw_input) if isinstance(raw_input, dict) else {}
-    if (reason := preflight_reason(tool, tool_input)) is not None:
+    if (reason := preflight_reason(event, tool, tool_input)) is not None:
         return reason
     if tool == "Bash":
         return bash_reason(str(tool_input.get("command", "")))
