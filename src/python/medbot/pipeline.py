@@ -530,11 +530,15 @@ def read_documents(
     return documents, missing
 
 
-def run(home: Home, today: date) -> tuple[Path, list[Row]]:
-    profile = load_profile(home)
+def start_run(home: Home) -> Path:
     run_dir = home.runs / datetime.now().strftime("%Y%m%dT%H%M%S%f")
     if readonly.allow("run_dir", str(run_dir)):
         run_dir.mkdir(parents=True, exist_ok=True)
+    return run_dir
+
+
+def run(home: Home, today: date, run_dir: Path) -> list[Row]:
+    profile = load_profile(home)
     documents, missing = read_documents(profile, read_messages(home), home, run_dir / "sandbox.jsonl")
     context = Context(home, profile, today, run_dir, documents)
     rows = ledger.read(home.ledger)
@@ -543,4 +547,4 @@ def run(home: Home, today: date) -> tuple[Path, list[Row]]:
         new = step(context, rows)
         ledger.append(home.ledger, new)
         rows = [*rows, *new] if readonly.active() else ledger.read(home.ledger)
-    return run_dir, rows
+    return rows

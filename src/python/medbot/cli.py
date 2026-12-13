@@ -50,10 +50,11 @@ def run(
     rx_file: Annotated[Path | None, typer.Option("--rx")] = None,
 ) -> None:
     home = resolve_home()
+    run_dir = pipeline.start_run(home)
     as_of = day(today)
     status = rx_file if rx_file is not None else home.root / "rx" / "status.json"
     nudged = rx.nudge_lines(status, as_of) if rx_file is not None or status.is_file() else []
-    run_dir, rows = pipeline.run(home, as_of)
+    rows = pipeline.run(home, as_of, run_dir)
     summary = report.write(home, load_profile(home), run_dir, rows, as_of, nudged)
     if not readonly.active():
         sys.stdout.write((home.reports / "latest.md").read_text(encoding="utf-8"))

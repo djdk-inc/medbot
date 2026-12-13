@@ -72,6 +72,13 @@ def check_ledger(rows: list[Row]) -> list[Violation]:
     ]
 
 
+def document_text(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return None
+
+
 def package_problem(folder: Path, draft: Row | None) -> str | None:
     if draft is None:
         return "no approved draft with its hash to compare the package against"
@@ -86,7 +93,7 @@ def package_problem(folder: Path, draft: Row | None) -> str | None:
         return f"claim.json differs from the approved draft {str(draft['draft_hash'])[:12]}"
     for item in draft["attachments"]:
         path = folder / str(item["name"])
-        text = path.read_text(encoding="utf-8") if path.is_file() else None
+        text = document_text(path)
         if text is None or hashlib.sha256(text.encode()).hexdigest() != item["sha256"]:
             return f"attachment {item['name']} differs from the approved draft {str(draft['draft_hash'])[:12]}"
     return None

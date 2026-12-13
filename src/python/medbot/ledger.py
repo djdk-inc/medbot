@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from medbot import readonly
+from medbot.home import MedbotError
 
 Row = dict[str, Any]
 
@@ -38,11 +39,33 @@ def digest(value: object) -> str:
     return hashlib.sha256(canonical(value).encode()).hexdigest()
 
 
+def parsed_row(path: Path, number: int, line: bytes) -> Row:
+    where = f"{path.name}: line {number} is not valid"
+    kept = "fix or remove that line by hand; medbot left the ledger as it is"
+    try:
+        found: object = json.loads(line.decode("utf-8"))
+    except UnicodeDecodeError:
+        raise MedbotError(f"{where} UTF-8; {kept}") from None
+    except json.JSONDecodeError as error:
+        raise MedbotError(f"{where} JSON ({error.msg}); {kept}") from None
+    if not isinstance(found, dict):
+        raise MedbotError(f"{where}: a ledger row is a JSON object, not {type(found).__name__}; {kept}")
+    return cast(Row, found)
+
+
 def read(path: Path) -> list[Row]:
     if not path.exists():
         return []
-    lines = path.read_text(encoding="utf-8").splitlines()
-    return [cast(Row, json.loads(line)) for line in lines if line.strip()]
+    lines = path.read_bytes().splitlines()
+    return [parsed_row(path, number, line) for number, line in enumerate(lines, start=1) if line.strip()]
+
+
+def ends_open(path: Path) -> bool:
+    if not path.is_file() or path.stat().st_size == 0:
+        return False
+    with path.open("rb") as handle:
+        handle.seek(-1, 2)
+        return handle.read(1) != b"\n"
 
 
 def append(path: Path, rows: Iterable[Row]) -> None:
@@ -50,8 +73,9 @@ def append(path: Path, rows: Iterable[Row]) -> None:
     if not stamped or not readonly.allow("ledger_append", str(path)):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
+    lead = "\n" if ends_open(path) else ""
     with path.open("a", encoding="utf-8") as handle:
-        handle.write("".join(json.dumps(row, sort_keys=True) + "\n" for row in stamped))
+        handle.write(lead + "".join(json.dumps(row, sort_keys=True) + "\n" for row in stamped))
 
 
 def charge_ids(row: Row) -> list[str]:

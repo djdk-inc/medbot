@@ -446,3 +446,6 @@ HOW TO USE THIS FILE
 ## Package integrity compares bytes, and a missing package awaiting submit is a violation (FR-5)
 
 - E1.3 compared the parsed `claim.json` with the approved claim, so a duplicate `amount` key parsed to the approved value while the bytes left for a manual upload said otherwise. The package is now compared byte for byte with what packaging writes (`claim_text`), which also refuses extra fields and reformatting; the format has not changed since FR-5. A deleted `claim.json` is flagged only while the draft's latest state is `packaged`, because once filed, submitted or paid the package has done its job and may leave the outbox.
+## Broken input files stop with one `medbot:` line, never a traceback (FR-7)
+
+- A non-UTF-8 CSV, profile or mail file is refused, not decoded as cp1252 or Latin-1: the same bytes are different text in each, and a wrong guess silently changes merchant names that charge ids and provider matches hang on. `run` now creates its run folder before any step that can fail, so the Metric's "newest run has no report.json" test covers every failure, not just the ones inside the pipeline.
