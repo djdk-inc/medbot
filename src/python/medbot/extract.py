@@ -2,6 +2,7 @@ import hashlib
 import re
 from dataclasses import dataclass, replace
 from datetime import date
+from email.utils import parseaddr
 from itertools import takewhile
 from typing import Literal
 
@@ -78,25 +79,45 @@ SERVICE_DAYS = tuple((re.compile(SERVICE_LEAD + form, re.IGNORECASE), order) for
 )
 DAY_JOINER = r"\s*(?:,\s*(?:and\s+|or\s+)?|and\s+|or\s+|&\s*)"
 JOINED_DAYS = tuple((re.compile(DAY_JOINER + form, re.IGNORECASE), order) for form, order in DAY_FORMS)
-NAME_WORD = r"[A-Z][a-z]*(?:[-'\u2019][A-Z]?[a-z]+)*\.?(?![A-Za-z0-9])"
+NAME_WORD = r"[A-Za-z]+(?:[-'\u2019][A-Za-z]+)*\.?(?![A-Za-z0-9])"
 PERSON = r"(?<![A-Za-z'\u2019-])(" + NAME_WORD + r"(?:[ \t]+" + NAME_WORD + r"){0,3})"
 PERSON_ROLE = (
-    r"(?<![A-Za-z])(?:patient|member|participant|claimant|dependent|dependant|spouse|child|son|daughter"
+    r"(?<![A-Za-z])(?i:patient|member|participant|claimant|dependent|dependant|spouse|child|son|daughter"
     r"|subscriber|beneficiary|insured)"
+)
+ROLE_GAP = r"(?:[ \t]*[,:][ \t]*|[ \t]+)"
+NOT_NAME_WORDS = frozenset(
+    {
+        *("a", "an", "the", "of", "for", "on", "in", "at", "to", "by", "from", "with", "and", "or", "but", "as"),
+        *("is", "are", "was", "were", "be", "been", "being", "has", "have", "had", "will", "would", "may", "can"),
+        *("should", "must", "this", "that", "these", "those", "your", "you", "our", "their", "his", "her", "its"),
+        *("my", "we", "us", "it", "who", "which", "whose", "since", "not", "no", "all", "any", "each", "every"),
+        *("only", "also", "please", "see", "here", "there", "today", "yesterday", "tomorrow", "day", "week"),
+        *("month", "year", "date", "dated", "dates", "visit", "visits", "appointment", "appointments", "service"),
+        *("services", "rendered", "provided", "received", "paid", "denied", "approved", "reimbursed", "pending"),
+        *("processed", "submitted", "filed", "made", "visited", "seen", "care", "account", "accounts", "id"),
+        *("number", "portal", "responsibility", "name", "names", "information", "info", "support", "benefit"),
+        *("benefits", "plan", "plans", "claim", "claims", "reimbursement", "reimbursements", "expense"),
+        *("expenses", "amount", "amounts", "total", "balance", "fsa", "hsa", "hra", "dos", "eob", "usd"),
+        *("office", "dental", "medical", "vision", "pharmacy", "prescription", "prescriptions", "exam", "exams"),
+        *("cleaning", "therapy", "treatment", "routine", "annual", "preventive", "lab", "labs", "test", "tests"),
+        *("glasses", "lenses", "contacts", "eye", "health", "insurance", "coverage", "details", "status", "record"),
+        *("records", "person", "people", "contact", "phone", "email", "address", "policy", "group", "card"),
+    }
 )
 CLAIM_NOUN = r"(?i:claims?|reimbursements?|expenses?)"
 PERSON_MENTIONS = (
-    re.compile(PERSON_ROLE + r"[ \t]+" + PERSON),
+    re.compile(PERSON_ROLE + ROLE_GAP + PERSON),
     re.compile(
         r"\b" + CLAIM_NOUN + r"(?:[ \t]+(?i:submitted|filed|made))?[ \t]+(?i:for|on[ \t]+behalf[ \t]+of)[ \t]+" + PERSON
     ),
     re.compile(r"(?i:\bon[ \t]+behalf[ \t]+of)[ \t]+" + PERSON),
 )
 POSSESSIVE_PERSON = re.compile(PERSON + r"[ \t]+" + CLAIM_NOUN + r"\b")
-POSSESSIVE_END = re.compile(r"['\u2019]s$")
+POSSESSIVE_END = re.compile(r"['\u2019][sS]$")
 PERSON_LABEL = re.compile(
     r"^[ \t]*(?:patient|member|participant|claimant|dependent|dependant|subscriber|employee|beneficiary|insured)"
-    r"(?:[ \t]+name)?[ \t]*:[ \t]*(.*?)[ \t]*$",
+    r"(?:[ \t]+name)?[ \t]*(?::|[ \t]-)[ \t]*(.*?)[ \t]*$",
     re.IGNORECASE | re.MULTILINE,
 )
 PARENTHETICAL = re.compile(r"\([^)]*\)")
@@ -278,8 +299,26 @@ def paid_day(text: str, received: date) -> date:
     return (parse_day(found) if found else None) or received
 
 
+def sender_domain_matches(domain: str, configured: str) -> bool:
+    return bool(configured) and (domain == configured or domain.endswith(f".{configured}"))
+
+
+def is_status_sender(sender: str, status_senders: frozenset[str]) -> bool:
+    address = parseaddr(sender)[1].strip().lower()
+    local, at, domain = address.rpartition("@")
+    if not (local and at and domain):
+        return False
+    for entry in (configured.strip().lower() for configured in status_senders):
+        if entry.startswith("@") or "@" not in entry:
+            if sender_domain_matches(domain, entry.removeprefix("@")):
+                return True
+        elif address == entry:
+            return True
+    return False
+
+
 def document_kind(message: Message, status_senders: frozenset[str]) -> str | None:
-    if any(sender in message.sender for sender in status_senders):
+    if is_status_sender(message.sender, status_senders):
         return "status"
     text = f"{message.subject}\n{message.body}"
     if EOB_TITLE.search(text) and EOB_AMOUNT.search(text):
@@ -332,12 +371,26 @@ def calendar_word(name: str) -> bool:
     return len(words) == 1 and words[0] in CALENDAR_WORDS
 
 
+def name_word(word: str) -> str:
+    return POSSESSIVE_END.sub("", word).rstrip(".").lower()
+
+
+def leading_name(text: str) -> str:
+    return " ".join(takewhile(lambda word: name_word(word) not in NOT_NAME_WORDS, text.split()))
+
+
+def trailing_name(text: str) -> str:
+    kept = takewhile(lambda word: name_word(word) not in NOT_NAME_WORDS, reversed(text.split()))
+    return " ".join(reversed(list(kept)))
+
+
 def named_persons(text: str) -> list[str]:
     found = [PARENTHETICAL.sub("", label.group(1)).strip() for label in PERSON_LABEL.finditer(text)]
     for pattern in PERSON_MENTIONS:
-        found.extend(mention.group(1) for mention in pattern.finditer(text) if not calendar_word(mention.group(1)))
+        names = (leading_name(mention.group(1)) for mention in pattern.finditer(text))
+        found.extend(name for name in names if name and not calendar_word(name))
     found.extend(
-        POSSESSIVE_END.sub("", mention.group(1))
+        trailing_name(POSSESSIVE_END.sub("", mention.group(1)))
         for mention in POSSESSIVE_PERSON.finditer(text)
         if POSSESSIVE_END.search(mention.group(1))
     )

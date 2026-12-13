@@ -184,10 +184,19 @@ def attachment_refs(entries: object, where: str) -> tuple[AttachmentRef, ...]:
     return tuple(attachment_ref(entry, where) for entry in cast(list[object], entries))
 
 
-def read_messages(home: Home) -> list[Message]:
+@dataclass(frozen=True)
+class UndatedMessage:
+    id: str
+    written_date: str
+    sender: str
+    subject: str
+
+
+def read_mail(home: Home) -> tuple[list[Message], list[UndatedMessage]]:
     if not home.mail.exists():
-        return []
+        return [], []
     messages: list[Message] = []
+    undated: list[UndatedMessage] = []
     for number, line in enumerate(utf8_text(home.mail, str(home.mail)).splitlines(), start=1):
         if not line.strip():
             continue
@@ -201,17 +210,24 @@ def read_messages(home: Home) -> list[Message]:
         raw = cast(dict[str, Any], parsed)
         if not str(raw.get("id") or "").strip():
             raise MedbotError(f"{where}: the message has no id")
+        sender = str(raw.get("from", "")).lower()
+        subject = str(raw.get("subject", ""))
         day = parse_day(str(raw.get("date", "")))
         if day is None:
+            undated.append(UndatedMessage(str(raw["id"]), str(raw.get("date", "")), sender, subject))
             continue
         messages.append(
             Message(
                 id=str(raw["id"]),
                 day=day,
-                sender=str(raw.get("from", "")).lower(),
-                subject=str(raw.get("subject", "")),
+                sender=sender,
+                subject=subject,
                 body=str(raw.get("body", "")),
                 attachments=attachment_refs(raw.get("attachments"), f"{where} (message {raw['id']})"),
             )
         )
-    return messages
+    return messages, undated
+
+
+def read_messages(home: Home) -> list[Message]:
+    return read_mail(home)[0]

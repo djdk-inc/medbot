@@ -1,4 +1,5 @@
 import json
+import random
 from pathlib import Path
 from typing import cast
 
@@ -956,3 +957,121 @@ def test_fr6_status_mail_naming_our_participant_or_no_person_still_moves_its_cla
     ok(home, "run", "--today", "2026-12-12")
     assert moves_of(home, "s1") == [("paid", draft_on(home, "2026-10-20", draft_ids))]
     assert flagged_status_reasons(home) == {}
+
+
+CLAIM_B_PAID = "Your claim of $120.00 for the visit on 10/20/2026 was reimbursed.\n"
+SENDERS = {
+    "suffix-look-alike-domain": ("claims@fsa.example.com.evil.test", False),
+    "prefix-look-alike-address": ("xclaims@fsa.example.com", False),
+    "address-in-display-name": ('"claims@fsa.example.com" <claims@evil.test>', False),
+    "address-in-comment": ("claims@evil.test (claims@fsa.example.com)", False),
+    "look-alike-under-display-name": ("Example FSA Co <claims@fsa.example.com.evil.test>", False),
+    "domain-as-local-part": ("notices.example@evil.test", False),
+    "prefix-look-alike-domain": ("alerts@evilnotices.example", False),
+    "suffix-look-alike-of-domain": ("alerts@notices.example.evil.test", False),
+    "exact-address-upper-case": ("CLAIMS@FSA.EXAMPLE.COM", True),
+    "exact-address-with-display-name": ("Example FSA Co <claims@fsa.example.com>", True),
+    "configured-domain": ("alerts@notices.example", True),
+    "true-subdomain-mixed-case": ("Notices <alerts@Mail.NOTICES.example>", True),
+}
+
+
+@pytest.mark.parametrize("case", list(SENDERS))
+def test_fr6_status_mail_is_read_only_from_a_configured_sender_address_or_domain(tmp_path: Path, case: str) -> None:
+    sender, moves = SENDERS[case]
+    home = build_home(tmp_path / "home")
+    profile = home / "profile.toml"
+    configured = 'status_senders = ["claims@fsa.example.com", "notices.example"]'
+    profile.write_text(
+        profile.read_text(encoding="utf-8").replace('status_senders = ["claims@fsa.example.com"]', configured),
+        encoding="utf-8",
+    )
+    draft_ids = two_packaged_claims(home, "120.00")
+    write_any(home, [{**neutral_status_mail("s1", CLAIM_B_PAID), "from": sender}])
+    ok(home, "run", "--today", "2026-12-12")
+    assert moves_of(home, "s1") == ([("paid", draft_on(home, "2026-10-20", draft_ids))] if moves else [])
+    assert flagged_status_reasons(home) == {}
+
+
+def mixed_case(rng: random.Random, word: str) -> str:
+    return "".join(rng.choice((letter.lower(), letter.upper())) for letter in word)
+
+
+def any_case(rng: random.Random, words: str) -> str:
+    cased: list[str] = []
+    for word in words.split(" "):
+        cased.append(rng.choice((word.lower(), word.upper(), word.title(), mixed_case(rng, word))))
+    return " ".join(cased)
+
+
+PERSON_FORMS = {
+    "claim-for": "Your {claim} for {name} of $120.00 for the visit on 10/20/2026 was reimbursed.\n",
+    "your-dependent": "{your_dependent} {name}: $120.00 for the visit on 10/20/2026 was reimbursed.\n",
+    "dependent-comma": "The claim for {your_dependent}, {name}, of $120.00 for the visit on 10/20/2026 was approved.\n",
+    "patient-label": "{patient}: {name}\nClaim status: Paid\nAmount: $120.00\nDate of service: 10/20/2026\n",
+    "member-name-label": "{member_name}: {name}\nClaim status: Paid\nAmount: $120.00\nDate of service: 10/20/2026\n",
+    "possessive": "{name}'s {claim} of $120.00 for the visit on 10/20/2026 has been paid.\n",
+}
+PERSON_VARIANTS = 6
+
+
+def person_mail(form: str, rng: random.Random, name: str) -> str:
+    return PERSON_FORMS[form].format(
+        name=any_case(rng, name),
+        claim=any_case(rng, "claim"),
+        your_dependent=any_case(rng, "your dependent"),
+        patient=any_case(rng, "patient"),
+        member_name=any_case(rng, "member name"),
+    )
+
+
+@pytest.mark.parametrize("form", list(PERSON_FORMS))
+def test_fr6_another_persons_name_in_any_case_or_punctuation_moves_no_claim_and_needs_you(
+    tmp_path: Path, form: str
+) -> None:
+    rng = random.Random(f"{form}-another")
+    home = build_home(tmp_path / "home")
+    two_packaged_claims(home, "120.00")
+    ids = [f"s{index}" for index in range(PERSON_VARIANTS)]
+    write_any(home, [neutral_status_mail(item, person_mail(form, rng, "Jordan Example")) for item in ids])
+    ok(home, "run", "--today", "2026-12-12")
+    assert events(home, "paid") == []
+    reason = "status mail names someone other than the profile's participant"
+    assert flagged_status_reasons(home) == dict.fromkeys(ids, reason)
+    decline_all_and_see_them_cleared(home, ids)
+
+
+@pytest.mark.parametrize("form", list(PERSON_FORMS))
+def test_fr6_our_participant_named_in_any_case_still_moves_its_claim(tmp_path: Path, form: str) -> None:
+    rng = random.Random(f"{form}-ours")
+    home = build_home(tmp_path / "home")
+    draft_ids = two_packaged_claims(home, "120.00")
+    write_any(home, [neutral_status_mail("s1", person_mail(form, rng, "Alex Sample"))])
+    ok(home, "run", "--today", "2026-12-12")
+    assert moves_of(home, "s1") == [("paid", draft_on(home, "2026-10-20", draft_ids))]
+    assert flagged_status_reasons(home) == {}
+
+
+MALFORMED_MAIL_DATES = {"impossible-day": "2026-09-31", "words": "Sep 20 2026", "with-time": "2026-09-20T10:00:00Z"}
+
+
+def test_fr6_status_mail_with_a_malformed_date_surfaces_once_and_decline_clears_it(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    two_packaged_claims(home, "120.00")
+    ids = list(MALFORMED_MAIL_DATES)
+    write_any(
+        home,
+        [
+            *({**neutral_status_mail(item, CLAIM_B_PAID), "date": day} for item, day in MALFORMED_MAIL_DATES.items()),
+            {**neutral_status_mail("other", CLAIM_B_PAID), "date": "2026-09-31", "from": "news@elsewhere.example"},
+        ],
+    )
+    ok(home, "run", "--today", "2026-12-12")
+    assert events(home, "paid") == []
+    assert flagged_status_reasons(home) == {
+        item: f"status mail has no readable date ({day})" for item, day in MALFORMED_MAIL_DATES.items()
+    }
+    rows = len(ledger(home))
+    ok(home, "run", "--today", "2026-12-12")
+    assert len(ledger(home)) == rows
+    decline_all_and_see_them_cleared(home, ids)

@@ -36,7 +36,7 @@ from medbot import (
 )
 from medbot.directory import Directory, PublicDirectory, RecordedDirectory, RecordedPages
 from medbot.effects import read_jsonl
-from medbot.extract import extract
+from medbot.extract import extract, is_status_sender
 from medbot.home import Home, MedbotError, Profile, access_token, config, home_root, load_profile
 from medbot.sheet import open_sheet
 
@@ -132,7 +132,7 @@ def read_approvals(context: Context) -> None:
 def read_status_mail(context: Context) -> None:
     found_profile = profile(context)
     require_mailbox(context)
-    [m for m in sources.read_messages(context.home) if m.sender in found_profile.status_senders]
+    [m for m in sources.read_messages(context.home) if is_status_sender(m.sender, found_profile.status_senders)]
 
 
 @step("FR-7", "metric")
