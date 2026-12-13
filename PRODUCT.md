@@ -58,7 +58,7 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
    document read exactly like a mail body. Charges come from the card exports and from email receipts; a card row and
    a receipt with the same amount and merchant, dated within 3 days of each other, are one charge. A charge is a
    candidate when its merchant matches a provider in `profile.toml` (name or alias) or looks
-   medical (pharmacy, dental, clinic, optical, lab and similar). A charge on an FSA card is logged as
+   medical (pharmacy, dental, clinic, optical, lab and similar, or a practitioner title such as DDS, DMD, MD, OD, DPM, DO or DR as a whole word after any card-processor prefix like `SQ *`). A card row exported once with a transaction id and again without one is one charge. A charge on an FSA card is logged as
    `excluded_fsa_card` and never claimed. Every other charge, a grocery store for example, is ignored.
 2. **Classify.** A provider's category decides eligibility: dental, medical, vision, pharmacy, mental_health, lab and
    hearing are eligible. cosmetic, fitness and spa are ineligible and never drafted. An unknown merchant is needs-user.
@@ -129,7 +129,7 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
 - `pending` and `check` print one human line per item, then one JSON line; `--json` prints only the JSON line.
 - `medbot approve <draft>` approves exactly that draft. An unknown draft, or one whose content changed after judging, is
   refused: *"medbot: no approval request open for <draft>"*.
-- `medbot decline <draft or charge>` rejects a draft (and declines its charges) or declines a needs-user charge.
+- `medbot decline <draft or charge>` rejects a draft or declines a needs-user charge. Rejecting an FSA draft also declines its charges; rejecting an insurance draft leaves the charge and its FSA draft open. The report names each claim's own payer (insurance payer or FSA administrator).
 - Uploading the package to the administrator's or insurer's portal is the user's step: it needs their login. `medbot
   submit` records it (section 2).
 
@@ -751,6 +751,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_reconcile.py::test_fr23_a_rerun_over_reconciled_charges_adds_nothing_to_the_ledger`
   - `tests/e2e/test_reconcile.py::test_fr23_the_same_amount_and_merchant_more_than_three_days_apart_stay_two_charges`
   - `tests/e2e/test_reconcile.py::test_fr23_two_card_rows_for_the_same_amount_and_merchant_ten_days_apart_stay_two_charges`
+  - `tests/e2e/test_reconcile.py::test_fr23_the_same_row_with_and_without_a_transaction_id_is_one_charge`
+  - `tests/e2e/test_reconcile.py::test_fr23_a_dentist_or_doctor_not_in_the_profile_is_still_a_candidate`
 - **Status:** open (evals written, red; build in progress)
 - **PR:** none yet
 - **Eval:** `tests/e2e/test_reconcile.py`
@@ -770,6 +772,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_attachments.py::test_fr24_gmail_sync_fetches_each_attachment_once_per_message_id`
   - `tests/e2e/test_attachments.py::test_fr24_gmail_sync_keeps_each_attachments_bytes_in_the_data_home`
   - `tests/e2e/test_attachments.py::test_fr24_gmail_sync_only_reads_from_gmail`
+  - `tests/e2e/test_attachments.py::test_fr24_an_eob_whose_ocr_dropped_the_spaces_reads_like_the_plain_text_eob`
+  - `tests/e2e/test_attachments.py::test_fr24_an_attachment_path_outside_the_mail_folder_is_never_read`
 - **Status:** open (evals written, red; build in progress)
 - **PR:** none yet
 - **Eval:** `tests/e2e/test_attachments.py`
@@ -791,6 +795,9 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_claims.py::test_fr25_a_claim_not_yet_approved_is_never_submitted`
   - `tests/e2e/test_claims.py::test_fr25_e2_1_a_charge_on_two_claims_of_the_same_kind_fails_the_check`
   - `tests/e2e/test_claims.py::test_fr25_e2_1_a_charge_on_one_insurance_claim_and_one_fsa_claim_passes_the_check`
+  - `tests/e2e/test_claims.py::test_fr25_an_approved_insurance_claim_is_reported_for_the_insurance_payer`
+  - `tests/e2e/test_claims.py::test_fr25_declining_the_insurance_claim_leaves_the_fsa_claim_open`
+  - `tests/e2e/test_claims.py::test_fr25_declining_the_fsa_claim_declines_the_charge`
 - **Status:** open (evals written, red; build in progress)
 - **PR:** none yet
 - **Eval:** `tests/e2e/test_claims.py`
@@ -810,6 +817,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_sandbox.py::test_fr26_a_job_reaching_any_host_but_its_allowed_site_is_refused`
   - `tests/e2e/test_sandbox.py::test_fr26_the_cloud_sandbox_is_a_cloud_run_job_in_djdk_inc_with_all_egress_through_the_vpc`
   - `tests/e2e/test_sandbox.py::test_fr26_the_cloud_sandbox_egress_allows_only_its_one_site`
+  - `tests/e2e/test_sandbox.py::test_fr26_distinct_sites_render_distinct_cloud_jobs`
 - **Status:** open (evals written, red; build in progress)
 - **PR:** none yet
 - **Eval:** `tests/e2e/test_sandbox.py`

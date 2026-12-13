@@ -17,6 +17,16 @@ def money(amount_cents: int) -> str:
     return f"${amount_cents / 100:,.2f}"
 
 
+def payer_for(home: Home, profile: Profile, draft_id: str) -> str:
+    path = home.approvals / f"{draft_id}.json"
+    if path.is_file():
+        draft = json.loads(path.read_text(encoding="utf-8"))
+        payer = str(draft.get("administrator", ""))
+        if payer:
+            return payer
+    return profile.administrator
+
+
 def candidates(rows: list[Row]) -> dict[str, Row]:
     return {str(row["charge_id"]): row for row in rows if row.get("event") in ("candidate", "excluded_fsa_card")}
 
@@ -58,7 +68,9 @@ def open_items(home: Home, profile: Profile, rows: list[Row], today: date) -> li
             items.append(f"- awaiting your approval: {draft_id} {amount}. `medbot approve {draft_id}` or `decline`.")
         elif event == "packaged":
             folder = home.outbox / draft_id
-            items.append(f"- ready to upload: {draft_id} at {folder} to the {profile.administrator} portal.")
+            items.append(
+                f"- ready to upload: {draft_id} at {folder} to the {payer_for(home, profile, draft_id)} portal."
+            )
         elif event == "submitted" and today - date.fromisoformat(str(state.get("day"))) > STALE_AFTER:
             items.append(f"- stale: {draft_id} submitted {state.get('day')} with no decision for 30 days.")
         elif event in ("needs_info", "denied"):

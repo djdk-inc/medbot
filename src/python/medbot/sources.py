@@ -105,7 +105,16 @@ def read_charges(home: Home) -> list[Charge]:
                 last4 = (line.get("card_last4") or "").strip()
                 key = card_charge_id(txn, last4, day, amount, merchant)
                 charges.setdefault(key, Charge(key, path.stem, txn, day, amount, merchant, last4))
-    return list(charges.values())
+    return drop_bare_twins(list(charges.values()))
+
+
+def fingerprint(charge: Charge) -> tuple[date, int, str, str]:
+    return charge.day, charge.amount_cents, merchant_key(charge.merchant), charge.card_last4
+
+
+def drop_bare_twins(charges: list[Charge]) -> list[Charge]:
+    identified = {fingerprint(charge) for charge in charges if charge.txn_id}
+    return [charge for charge in charges if charge.txn_id or fingerprint(charge) not in identified]
 
 
 def read_messages(home: Home) -> list[Message]:

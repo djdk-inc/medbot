@@ -13,8 +13,10 @@ class AttachmentText:
 
 def read(mail_dir: Path, attachment: dict[str, Any], log: Path | None) -> AttachmentText:
     name = str(attachment.get("name", ""))
-    path = mail_dir / str(attachment.get("path", ""))
-    if not path.is_file():
+    relative = str(attachment.get("path", ""))
+    root = mail_dir.resolve()
+    path = (root / relative).resolve()
+    if Path(relative).is_absolute() or not path.is_relative_to(root) or not path.is_file():
         return AttachmentText(name, None)
     result = sandbox.open_untrusted(sandbox.Job(kind="attachment", name=name, payload=path.read_bytes()), log)
     text = result.get("text")

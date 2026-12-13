@@ -46,9 +46,13 @@ def approve(home: Home, draft_id: str) -> None:
 
 def decline(home: Home, item: str) -> None:
     if item.startswith("D-"):
-        state, _ = requested(home, item)
+        state, draft = requested(home, item)
         head = {"draft_id": item, "draft_hash": state["draft_hash"], "charge_ids": state["charge_ids"]}
-        declined = [{"charge_id": c, "event": "declined", "actor": "user"} for c in ledger.charge_ids(state)]
+        declined = (
+            [{"charge_id": c, "event": "declined", "actor": "user"} for c in ledger.charge_ids(state)]
+            if ledger.claim_kind(draft) == "fsa"
+            else []
+        )
         ledger.append(home.ledger, [{**head, "event": "rejected", "actor": "user"}, *declined])
         return
     rows = ledger.read(home.ledger)

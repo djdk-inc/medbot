@@ -1,10 +1,13 @@
 import re
 
+from medbot.sources import PROCESSOR_PREFIX
+
 ELIGIBLE_CATEGORIES = frozenset({"dental", "medical", "vision", "pharmacy", "mental_health", "lab", "hearing"})
 INELIGIBLE_CATEGORIES = frozenset({"cosmetic", "fitness", "spa"})
 MEDICAL_MERCHANT = re.compile(
     r"PHARMACY|\bCVS\b|WALGREENS|RITE ?AID|\bRX\b|DENT|MEDICAL|CLINIC|HOSPITAL|OPTOM|OPTICAL|VISION|"
-    r"\bLABS?\b|URGENT ?CARE|PHYSICAL THERAPY|COUNSEL|DERMATOLOG|PEDIATR|ORTHO|CHIRO|RADIOLOG|HEALTH SYSTEM",
+    r"\bLABS?\b|URGENT ?CARE|PHYSICAL THERAPY|COUNSEL|DERMATOLOG|PEDIATR|ORTHO|CHIRO|RADIOLOG|HEALTH SYSTEM|"
+    r"\b(?:DDS|DMD|MD|OD|DPM|DO|DR)\b",
 )
 PHARMACY_MERCHANT = re.compile(r"PHARMACY|\bCVS\b|WALGREENS|RITE ?AID|\bRX\b")
 INELIGIBLE_SERVICE = re.compile(
@@ -15,7 +18,7 @@ INELIGIBLE_SERVICE = re.compile(
 
 
 def looks_medical(merchant: str) -> bool:
-    return bool(MEDICAL_MERCHANT.search(merchant.upper()))
+    return bool(MEDICAL_MERCHANT.search(PROCESSOR_PREFIX.sub("", merchant).upper()))
 
 
 def category_for(merchant: str, provider_category: str | None) -> str | None:

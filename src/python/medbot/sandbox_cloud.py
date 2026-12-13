@@ -1,3 +1,4 @@
+import hashlib
 import re
 from typing import Any
 
@@ -30,7 +31,7 @@ def check(site: str) -> str:
 
 def render(site: str) -> dict[str, Any]:
     check(site)
-    name = f"medbot-sandbox-{slug(site)}"
+    name = f"medbot-sandbox-{slug(site)}-{hashlib.sha256(site.encode()).hexdigest()[:8]}"
     return {
         "project": PROJECT,
         "region": REGION,
