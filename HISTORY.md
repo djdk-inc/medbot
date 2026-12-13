@@ -376,3 +376,6 @@ HOW TO USE THIS FILE
 - The first live check on the Mac (2026-12-12) ran against a data home with no `profile.toml` and reported pass for
   FR-5, FR-7 and FR-8: approvals and the ledger read as empty lists, so nothing was checked. Those steps now require
   the profile first, like FR-1, and fail with NEEDS DAVID on an empty home.
+## Card rows merge with receipts from merchants not in the profile (FR-23)
+
+- Card descriptors carry store numbers, cities and truncation (`WALGREENS #4411`, `LABCORP OF AMERICA`) that a receipt's provider line lacks. Two names are one business when, after dropping the processor prefix, punctuation, everything from the first store-number token on and trailing company suffixes, their words are equal or the shorter (5+ letters) is the leading words of the longer. Leading words, not any substring, so `CEDAR FAM DENTAL` and `Cedar Family Medicine` stay apart; the amount and 3-day window still bound every merge.
