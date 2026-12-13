@@ -83,7 +83,9 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 6. **Package.** Each draft the user approved is written to `outbox/<draft>/`: `claim.json` (with `claim_kind` and
    `payer`) and each document as text. Approving one draft packages only that one.
 7. **Watch.** Status mail from the administrator's senders moves a packaged or filed FSA claim to submitted (claim received), paid
-   (approved or reimbursed, with the amount), denied, or needs-info. The claim is matched on amount and date of service.
+   (approved or reimbursed, with the amount), denied, or needs-info. The claim is matched on amount and date of service,
+   and the mail moves a claim only when it names at least one of them and ties to exactly one open claim. Mail that ties
+   to none or several, or names neither, changes no claim and is needs-user (`needs you: status mail <id>` in the report).
 8. **Report.** `reports/latest.md` starts with the Metric line, then one line per open item.
 
 - **`medbot submit <draft> [--recorded DIR]`** files a packaged claim through the adapter for its kind: one for the FSA
@@ -583,6 +585,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Outcome:** When the administrator mails about a claim, the user ends up with that claim shown as submitted, paid, denied or needs-info.
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr6_fr7_status_mail_moves_the_claim_and_the_metric_reads_the_administrator`
+  - `tests/e2e/test_fsa_flow.py::test_fr6_status_mail_that_ties_to_no_single_claim_moves_none_and_needs_the_user`
+  - `tests/e2e/test_fsa_flow.py::test_fr6_status_mail_whose_amount_fits_two_claims_moves_neither`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-6: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`

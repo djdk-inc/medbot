@@ -286,37 +286,61 @@ def package(context: Context, rows: list[Row]) -> list[Row]:
     return new
 
 
+def claims_word(count: int) -> str:
+    return "1 claim" if count == 1 else f"{count} claims"
+
+
+def tie(context: Context, doc: Document, drafts: dict[str, Row], states: dict[str, Row]) -> tuple[str | None, str]:
+    open_count = 0
+    matched: list[str] = []
+    for draft_id, state in states.items():
+        if state.get("event") not in {"packaged", "filed", "submitted", "needs_info"}:
+            continue
+        draft = drafts[draft_id]
+        if ledger.claim_kind(draft) != "fsa":
+            continue
+        open_count += 1
+        if doc.amount_cents is not None and doc.amount_cents != draft.get("amount_cents"):
+            continue
+        approval = json.loads((context.home.approvals / f"{draft_id}.json").read_text(encoding="utf-8"))
+        if doc.service_day is not None and str(doc.service_day) != approval["date_of_service"]:
+            continue
+        matched.append(draft_id)
+    if doc.amount_cents is None and doc.service_day is None:
+        return None, f"status mail names no amount or date of service; {claims_word(open_count)} open"
+    if len(matched) == 1:
+        return matched[0], ""
+    if not matched:
+        return None, "status mail ties to no open claim"
+    return None, f"status mail ties to {claims_word(len(matched))}"
+
+
 def watch(context: Context, rows: list[Row]) -> list[Row]:
     consumed = {str(row["message_id"]) for row in rows if "message_id" in row}
-    drafts: dict[str, Row] = {}
-    for row in rows:
-        if row.get("event") == "drafted":
-            drafts[str(row["draft_id"])] = row
+    drafts = {str(row["draft_id"]): row for row in rows if row.get("event") == "drafted"}
     states = ledger.draft_status(rows)
-    open_states = {"packaged", "filed", "submitted", "needs_info"}
-    new: list[Row] = []
+    by_message: dict[str, list[Document]] = {}
     for doc in context.documents:
-        if doc.kind != "status" or doc.status is None or doc.message_id in consumed:
+        if doc.kind == "status" and doc.status is not None and doc.message_id not in consumed:
+            by_message.setdefault(doc.message_id, []).append(doc)
+    new: list[Row] = []
+    for message_id, docs in by_message.items():
+        ties = [(doc, *tie(context, doc, drafts, states)) for doc in docs]
+        tied = [(doc, draft_id) for doc, draft_id, _ in ties if draft_id is not None]
+        if not tied:
+            doc, _, reason = ties[0]
+            flag: Row = {"event": "needs_user", "message_id": message_id, "reason": reason, "status": doc.status}
+            new.append({**flag, "day": str(doc.received), "subject": doc.subject})
             continue
-        for draft_id, state in states.items():
-            if state.get("event") not in open_states:
-                continue
-            draft = drafts[draft_id]
-            if ledger.claim_kind(draft) != "fsa":
-                continue
-            if doc.amount_cents is not None and doc.amount_cents != draft.get("amount_cents"):
-                continue
-            approval = json.loads((context.home.approvals / f"{draft_id}.json").read_text(encoding="utf-8"))
-            if doc.service_day is not None and str(doc.service_day) != approval["date_of_service"]:
-                continue
-            head = {"draft_id": draft_id, "draft_hash": draft["draft_hash"], "charge_ids": draft["charge_ids"]}
-            head["claim_kind"] = "fsa"
-            event: Row = {**head, "event": doc.status, "message_id": doc.message_id, "day": str(doc.received)}
-            if doc.status == "paid":
-                event["amount_cents"] = doc.amount_cents
-            new.append(event)
-            states[draft_id] = event
-            break
+        doc, draft_id = tied[0]
+        draft = drafts[draft_id]
+        head = {"draft_id": draft_id, "draft_hash": draft["draft_hash"], "charge_ids": draft["charge_ids"]}
+        head["claim_kind"] = "fsa"
+        event: Row = {**head, "event": doc.status, "message_id": message_id, "day": str(doc.received)}
+        if doc.status == "paid":
+            event["amount_cents"] = doc.amount_cents
+        new.append(event)
+        states[draft_id] = event
     return new
 
 
