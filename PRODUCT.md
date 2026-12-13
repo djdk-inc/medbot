@@ -753,7 +753,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_reconcile.py::test_fr23_two_card_rows_for_the_same_amount_and_merchant_ten_days_apart_stay_two_charges`
   - `tests/e2e/test_reconcile.py::test_fr23_the_same_row_with_and_without_a_transaction_id_is_one_charge`
   - `tests/e2e/test_reconcile.py::test_fr23_a_dentist_or_doctor_not_in_the_profile_is_still_a_candidate`
-- **Status:** open (evals written, red; build in progress)
+- **Status:** open (built and green on fixtures; done once landed with its PR link)
 - **PR:** none yet
 - **Eval:** `tests/e2e/test_reconcile.py`
 - **Live:** not run
@@ -774,7 +774,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_attachments.py::test_fr24_gmail_sync_only_reads_from_gmail`
   - `tests/e2e/test_attachments.py::test_fr24_an_eob_whose_ocr_dropped_the_spaces_reads_like_the_plain_text_eob`
   - `tests/e2e/test_attachments.py::test_fr24_an_attachment_path_outside_the_mail_folder_is_never_read`
-- **Status:** open (evals written, red; build in progress)
+- **Status:** open (built and green on fixtures; done once landed with its PR link)
 - **PR:** none yet
 - **Eval:** `tests/e2e/test_attachments.py`
 - **Live:** not run
@@ -798,7 +798,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_claims.py::test_fr25_an_approved_insurance_claim_is_reported_for_the_insurance_payer`
   - `tests/e2e/test_claims.py::test_fr25_declining_the_insurance_claim_leaves_the_fsa_claim_open`
   - `tests/e2e/test_claims.py::test_fr25_declining_the_fsa_claim_declines_the_charge`
-- **Status:** open (evals written, red; build in progress)
+- **Status:** open (built and green on fixtures; done once landed with its PR link)
 - **PR:** none yet
 - **Eval:** `tests/e2e/test_claims.py`
 - **Live:** not run
@@ -818,7 +818,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_sandbox.py::test_fr26_the_cloud_sandbox_is_a_cloud_run_job_in_djdk_inc_with_all_egress_through_the_vpc`
   - `tests/e2e/test_sandbox.py::test_fr26_the_cloud_sandbox_egress_allows_only_its_one_site`
   - `tests/e2e/test_sandbox.py::test_fr26_distinct_sites_render_distinct_cloud_jobs`
-- **Status:** open (evals written, red; build in progress)
+- **Status:** open (built and green on fixtures; done once landed with its PR link)
 - **PR:** none yet
 - **Eval:** `tests/e2e/test_sandbox.py`
 - **Live:** not run
