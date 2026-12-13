@@ -3,6 +3,7 @@ import re
 from dataclasses import dataclass, replace
 from datetime import date
 from itertools import takewhile
+from typing import Literal
 
 from medbot.sources import Message, cents, normalize, parse_day
 
@@ -23,6 +24,31 @@ STATUS_AMOUNT = re.compile(
 BILLED_AMOUNT = re.compile(r"amount\s*billed\s*:\s*" + AMOUNT, re.IGNORECASE)
 NOT_BILLED = re.compile(r"provider\s*billed\s*insurance\s*:\s*no\b", re.IGNORECASE)
 EOB_TITLE = re.compile(r"explanation\s*of\s*benefits", re.IGNORECASE)
+MONEY = r"(?:\$|USD)\s*([0-9][0-9,]*\.[0-9]{2})"
+CLAIM_WORD = r"\b(?:claim|reimburs\w*|paid|payment|approved|amount|deposit\w*|issued)\b"
+PROSE_AMOUNT = re.compile(CLAIM_WORD + r"([^.\n$]{0,60}?)" + MONEY, re.IGNORECASE)
+AMOUNT_THEN_CLAIM_WORD = re.compile(
+    MONEY + r"\s+(?:has\s+been|have\s+been|was|were|is|will\s+be)\s+(?:paid|approved|reimbursed|deposited|issued)",
+    re.IGNORECASE,
+)
+NOT_CLAIM_AMOUNT = re.compile(r"balance|remaining|available|deductible|limit|maximum|owe", re.IGNORECASE)
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+MONTH = r"\b(" + "|".join(MONTHS) + r")[a-z]*\.?"
+DAY_FORMS: tuple[tuple[str, tuple[Literal["y", "m", "d", "month"], ...]], ...] = (
+    (r"(\d{4})-(\d{1,2})-(\d{1,2})", ("y", "m", "d")),
+    (r"(\d{1,2})[/-](\d{1,2})[/-](\d{4})", ("m", "d", "y")),
+    (MONTH + r"\s+(\d{1,2}),?\s+(\d{4})", ("month", "d", "y")),
+    (r"(\d{1,2})\s+" + MONTH + r",?\s+(\d{4})", ("d", "month", "y")),
+)
+SERVICE_WORD = (
+    r"\b(?:date\s*of\s*service|service\s*date|dos|services?(?:\s+(?:rendered|provided|received|performed))?"
+    r"|visit|appointment)"
+)
+SERVICE_LEAD = SERVICE_WORD + r"[\s:]*(?:on|of|dated|was|from)?[\s:]*"
+SERVICE_DAYS = tuple((re.compile(SERVICE_LEAD + form, re.IGNORECASE), order) for form, order in DAY_FORMS) + tuple(
+    (re.compile(r"\b" + form + r"\s+(?:visit|appointment|services?)\b", re.IGNORECASE), order)
+    for form, order in DAY_FORMS
+)
 
 
 @dataclass(frozen=True)
@@ -37,6 +63,8 @@ class Document:
     status: str | None
     text: str
     attachment: str | None = None
+    amounts: frozenset[int] = frozenset()
+    service_days: frozenset[date] = frozenset()
 
     @property
     def sha256(self) -> str:
@@ -114,6 +142,29 @@ def service_day(text: str) -> date | None:
     return parse_day(found) if found else None
 
 
+def status_amounts(text: str) -> frozenset[int]:
+    labelled = [found.group(1) for found in STATUS_AMOUNT.finditer(text)]
+    after_word = [
+        found.group(2) for found in PROSE_AMOUNT.finditer(text) if not NOT_CLAIM_AMOUNT.search(found.group(1))
+    ]
+    before_word = [found.group(1) for found in AMOUNT_THEN_CLAIM_WORD.finditer(text)]
+    return frozenset(cents(amount) for amount in (*labelled, *after_word, *before_word))
+
+
+def written_day(parts: tuple[str, ...], order: tuple[Literal["y", "m", "d", "month"], ...]) -> date | None:
+    fields = dict(zip(order, parts, strict=True))
+    month = MONTHS.index(fields["month"].lower()[:3]) + 1 if "month" in fields else int(fields["m"])
+    try:
+        return date(int(fields["y"]), month, int(fields["d"]))
+    except ValueError:
+        return None
+
+
+def status_service_days(text: str) -> frozenset[date]:
+    days = (written_day(found.groups(), order) for pattern, order in SERVICE_DAYS for found in pattern.finditer(text))
+    return frozenset(day for day in days if day is not None)
+
+
 def paid_day(text: str, received: date) -> date:
     found = first(DATE_PAID, text)
     return (parse_day(found) if found else None) or received
@@ -148,6 +199,8 @@ def extract(
         status=claim_status(f"{message.subject}\n{source.body}") if kind == "status" else None,
         text=source.body,
         attachment=attachment,
+        amounts=status_amounts(source.body) if kind == "status" else frozenset(),
+        service_days=status_service_days(source.body) if kind == "status" else frozenset(),
     )
 
 
