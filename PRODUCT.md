@@ -763,8 +763,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_reconcile.py::test_fr23_a_dentist_or_doctor_not_in_the_profile_is_still_a_candidate`
   - `tests/e2e/test_reconcile.py::test_fr23_each_receipt_documents_at_most_one_charge`
   - `tests/e2e/test_reconcile.py::test_fr23_a_street_named_dr_is_not_a_doctor`
-- **Status:** open (built and green on fixtures; done once landed with its PR link)
-- **PR:** none yet
+- **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-23: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8
 - **Eval:** `tests/e2e/test_reconcile.py`
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
@@ -784,8 +784,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_attachments.py::test_fr24_gmail_sync_only_reads_from_gmail`
   - `tests/e2e/test_attachments.py::test_fr24_an_eob_whose_ocr_dropped_the_spaces_reads_like_the_plain_text_eob`
   - `tests/e2e/test_attachments.py::test_fr24_an_attachment_path_outside_the_mail_folder_is_never_read`
-- **Status:** open (built and green on fixtures; done once landed with its PR link)
-- **PR:** none yet
+- **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-24: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8
 - **Eval:** `tests/e2e/test_attachments.py`
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
@@ -809,8 +809,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_claims.py::test_fr25_declining_the_insurance_claim_leaves_the_fsa_claim_open`
   - `tests/e2e/test_claims.py::test_fr25_declining_the_fsa_claim_declines_the_charge`
   - `tests/e2e/test_claims.py::test_fr25_declining_the_fsa_claim_rejects_the_charges_other_drafts`
-- **Status:** open (built and green on fixtures; done once landed with its PR link)
-- **PR:** none yet
+- **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-25: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8
 - **Eval:** `tests/e2e/test_claims.py`
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
@@ -831,8 +831,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_sandbox.py::test_fr26_distinct_sites_render_distinct_cloud_jobs`
   - `tests/e2e/test_sandbox.py::test_fr26_render_cloud_refuses_a_malformed_site`
   - `tests/e2e/test_sandbox.py::test_fr26_render_cloud_treats_a_site_case_insensitively`
-- **Status:** open (built and green on fixtures; done once landed with its PR link)
-- **PR:** none yet
+- **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-26: <node id>` by `tests/conformance/test_fr_acceptance.py`
+- **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8
 - **Eval:** `tests/e2e/test_sandbox.py`
 - **Live:** not run
 - **Source:** owner, workflow workshop, 2026-12-12.
