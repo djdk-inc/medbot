@@ -47,7 +47,7 @@ def parse_event(raw: dict[str, Any]) -> Event:
         start=start_text,
         end=str(end.get("dateTime") or end.get("date") or start_text),
         status=str(raw.get("status", "confirmed")),
-        hold_service=str(private["service"]) if medbot_hold else None,
+        hold_service=str(private.get("service", "")) if medbot_hold else None,
         hold_provider=str(private.get("provider", "")) if medbot_hold else None,
     )
 
@@ -58,11 +58,12 @@ def matches(event: Event, service: str) -> bool:
     return service.lower() in event.summary.lower()
 
 
-def hold_event(event_id: str, service: str, provider: str, at: str) -> dict[str, Any]:
+def hold_event(event_id: str, service: str, provider: str, at: str, end: str) -> dict[str, Any]:
     return {
         "id": event_id,
         "summary": f"HOLD: {service}, {provider}",
         "start": {"dateTime": at},
+        "end": {"dateTime": end},
         "status": "tentative",
         "extendedProperties": {"private": {"medbot": "hold", "service": service, "provider": provider}},
     }
@@ -71,9 +72,9 @@ def hold_event(event_id: str, service: str, provider: str, at: str) -> dict[str,
 class Calendar(Protocol):
     def events(self) -> list[Event]: ...
 
-    def place_hold(self, event_id: str, service: str, provider: str, at: str) -> None: ...
+    def place_hold(self, event_id: str, service: str, provider: str, at: str, end: str) -> None: ...
 
-    def move_hold(self, event_id: str, at: str) -> None: ...
+    def move_hold(self, event_id: str, at: str, end: str) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -92,11 +93,12 @@ class RecordedCalendar:
     def events(self) -> list[Event]:
         return [parse_event(raw) for raw in self.raw()]
 
-    def place_hold(self, event_id: str, service: str, provider: str, at: str) -> None:
-        self.save([*self.raw(), hold_event(event_id, service, provider, at)])
+    def place_hold(self, event_id: str, service: str, provider: str, at: str, end: str) -> None:
+        self.save([*self.raw(), hold_event(event_id, service, provider, at, end)])
 
-    def move_hold(self, event_id: str, at: str) -> None:
-        self.save([{**raw, "start": {"dateTime": at}} if raw.get("id") == event_id else raw for raw in self.raw()])
+    def move_hold(self, event_id: str, at: str, end: str) -> None:
+        moved = {"start": {"dateTime": at}, "end": {"dateTime": end}}
+        self.save([{**raw, **moved} if raw.get("id") == event_id else raw for raw in self.raw()])
 
 
 @dataclass(frozen=True)
@@ -121,14 +123,14 @@ class LiveCalendar:
             if not page:
                 return found
 
-    def place_hold(self, event_id: str, service: str, provider: str, at: str) -> None:
-        body = hold_event(event_id, service, provider, at)
+    def place_hold(self, event_id: str, service: str, provider: str, at: str, end: str) -> None:
+        body = hold_event(event_id, service, provider, at, end)
         if not readonly.allow("calendar_hold", f"{service} at {at}"):
             return
-        self.call("POST", EVENTS, {**{k: v for k, v in body.items() if k != "id"}, "end": body["start"]})
+        self.call("POST", EVENTS, {**{k: v for k, v in body.items() if k != "id"}, "end": body["end"]})
 
-    def move_hold(self, event_id: str, at: str) -> None:
-        window = {"start": {"dateTime": at}, "end": {"dateTime": at}}
+    def move_hold(self, event_id: str, at: str, end: str) -> None:
+        window = {"start": {"dateTime": at}, "end": {"dateTime": end}}
         if not readonly.allow("calendar_move", f"{event_id} to {at}"):
             return
         self.call("PATCH", f"{EVENTS}/{urllib.parse.quote(event_id)}", window)

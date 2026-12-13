@@ -75,7 +75,7 @@ def row(row_id: str, kind: str, result: str, **fields: str) -> dict[str, Any]:
     return {"id": row_id, "kind": kind, **fields, "result": result}
 
 
-def apply_book(calendar: Calendar, plan: Booking, outbox: Path, trace: Path) -> Receipt:
+def apply_book(calendar: Calendar, plan: Booking, end: str, outbox: Path, trace: Path) -> Receipt:
     draft = plan.draft
     fields = {"service": draft.service, "provider": draft.provider, "at": draft.at}
     if plan.id in applied_ids(trace):
@@ -83,7 +83,7 @@ def apply_book(calendar: Calendar, plan: Booking, outbox: Path, trace: Path) -> 
         return receipt("AlreadyApplied", draft)
     try:
         if not any(event.id == plan.id for event in calendar.events()):
-            calendar.place_hold(plan.id, draft.service, draft.provider, draft.at)
+            calendar.place_hold(plan.id, draft.service, draft.provider, draft.at, end)
     except (OSError, ValueError) as error:
         return failed(error)
     queue(outbox, draft)
@@ -91,7 +91,7 @@ def apply_book(calendar: Calendar, plan: Booking, outbox: Path, trace: Path) -> 
     return receipt("Applied", draft)
 
 
-def apply_move(calendar: Calendar, plan: Move, outbox: Path, trace: Path) -> Receipt:
+def apply_move(calendar: Calendar, plan: Move, end: str, outbox: Path, trace: Path) -> Receipt:
     draft = plan.draft
     fields = {"hold_id": plan.hold_id, "service": draft.service, "from_at": plan.from_at, "to_at": draft.at}
     if plan.id in applied_ids(trace):
@@ -99,7 +99,7 @@ def apply_move(calendar: Calendar, plan: Move, outbox: Path, trace: Path) -> Rec
         return receipt("AlreadyApplied", draft)
     try:
         if plan.moved:
-            calendar.move_hold(plan.hold_id, draft.at)
+            calendar.move_hold(plan.hold_id, draft.at, end)
     except (OSError, ValueError) as error:
         return failed(error)
     queue(outbox, draft)
@@ -120,9 +120,9 @@ def register(app: typer.Typer) -> None:
         slots: Annotated[Path | None, typer.Option("--slots")] = None,
     ) -> None:
         opened = open_calendar(calendar)
-        require_offered(slots, opened.events(), provider, service, at)
         plan = plan_booking(service, provider, at, portal)
-        emit(apply_book(opened, plan, outbox, trace).payload())
+        chosen = require_offered(slots, opened.events(), provider, service, at, plan.id)
+        emit(apply_book(opened, plan, chosen.end, outbox, trace).payload())
 
     @app.command()
     def reschedule(
@@ -136,9 +136,9 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         opened = open_calendar(calendar)
         hold = find_hold(opened.events(), service)
-        require_offered(slots, opened.events(), str(hold.hold_provider), service, at, hold.id)
+        chosen = require_offered(slots, opened.events(), str(hold.hold_provider), service, at, hold.id)
         plan = plan_move(hold, at, portal, read_jsonl(trace))
-        emit(apply_move(opened, plan, outbox, trace).payload())
+        emit(apply_move(opened, plan, chosen.end, outbox, trace).payload())
 
     @app.command()
     def holds(calendar: Annotated[Path | None, typer.Option()] = None) -> None:

@@ -9,7 +9,7 @@ import typer
 
 from medbot import gcalendar
 from medbot.effects import emit, read_jsonl
-from medbot.home import MedbotError
+from medbot.home import MedbotError, parse_day
 
 WINDOW_DAYS = 30
 FIELDS = ("service", "interval_months", "last_done")
@@ -113,7 +113,7 @@ def register(app: typer.Typer) -> None:
         today: Annotated[str | None, typer.Option("--today")] = None,
         trace: Annotated[Path, typer.Option("--trace")] = Path("traces.jsonl"),
     ) -> None:
-        as_of = date.fromisoformat(today) if today else date.today()
+        as_of = parse_day(today, "--today") if today else date.today()
         cadences = load_cadences(file)
         events = gcalendar.open_calendar(calendar).events() if calendar is not None else []
         revoked = revoked_ids(trace)
@@ -127,7 +127,7 @@ def register(app: typer.Typer) -> None:
         calendar: Annotated[Path | None, typer.Option("--calendar")] = None,
         trace: Annotated[Path, typer.Option("--trace")] = Path("traces.jsonl"),
     ) -> None:
-        as_of = date.fromisoformat(today)
+        as_of = parse_day(today, "--today")
         loaded = load_cadences(cadences)
         events = gcalendar.open_calendar(calendar).events()
         for item in due_list(loaded, events, as_of, revoked_ids(trace)):

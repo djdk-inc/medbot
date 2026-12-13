@@ -9,7 +9,7 @@ from medbot import cadence, gcalendar, history
 from medbot.effects import append_jsonl, applied_ids, effect_id, emit, read_jsonl
 from medbot.gcalendar import Event, open_calendar
 from medbot.historysync import sync_record_id
-from medbot.home import MedbotError
+from medbot.home import MedbotError, parse_day
 from medbot.outbox import Draft, queue
 from medbot.sheet import SheetStore, open_sheet
 
@@ -22,9 +22,7 @@ class Visit:
 
     @property
     def kind(self) -> str | None:
-        words = self.service.split()
-        word = "".join(ch for ch in words[0].lower() if ch.isalnum()) if words else ""
-        return history.KIND_WORDS.get(word)
+        return history.kind_of(self.service)
 
     @property
     def done(self) -> str:
@@ -118,7 +116,7 @@ def register(app: typer.Typer) -> None:
         sheet: Annotated[Path | None, typer.Option("--sheet")] = None,
         trace: Annotated[Path, typer.Option("--trace")] = Path("traces.jsonl"),
     ) -> None:
-        as_of = date.fromisoformat(today)
+        as_of = parse_day(today, "--today")
         loaded = cadence.load_cadences(cadences)
         events = open_calendar(calendar).events()
         store = open_sheet(sheet)
@@ -139,7 +137,7 @@ def register(app: typer.Typer) -> None:
         sheet: Annotated[Path | None, typer.Option("--sheet")] = None,
         trace: Annotated[Path, typer.Option("--trace")] = Path("traces.jsonl"),
     ) -> None:
-        date.fromisoformat(today)
+        parse_day(today, "--today")
         visit = find_visit(open_calendar(calendar).events(), cadence.load_cadences(cadences), event_id)
         traced = [
             row for row in read_jsonl(trace) if row.get("event_id") == event_id and row.get("result") == "Applied"

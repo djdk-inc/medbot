@@ -7,7 +7,7 @@ import typer
 
 from medbot.effects import Receipt, append_jsonl, effect_id, emit, read_jsonl
 from medbot.gcalendar import Event, open_calendar
-from medbot.home import MedbotError
+from medbot.home import MedbotError, parse_day
 from medbot.sheet import SheetStore, open_sheet
 
 TAB_FOR_KIND = {
@@ -20,9 +20,29 @@ KIND_WORDS = {
     "physical": "physical",
     "vaccine": "vaccine",
     "vaccination": "vaccine",
+    "shot": "vaccine",
+    "booster": "vaccine",
+    "immunization": "vaccine",
+    "tdap": "vaccine",
+    "flu": "vaccine",
     "dental": "dental",
+    "teeth": "dental",
     "prescription": "prescription",
+    "rx": "prescription",
+    "refill": "prescription",
 }
+FALLBACK_WORDS = {"cleaning": "dental"}
+
+
+def kind_of(label: str) -> str | None:
+    words = ["".join(ch for ch in word.lower() if ch.isalnum()) for word in label.split()]
+    for table in (KIND_WORDS, FALLBACK_WORDS):
+        found = next((table[word] for word in words if word in table), None)
+        if found is not None:
+            return found
+    return None
+
+
 ROW_KEYS = ("record_id", "kind", "name", "date")
 DASH = " — "
 Outcome = Literal["Applied", "AlreadyApplied"]
@@ -65,8 +85,7 @@ def is_present(rows: list[list[str]], record: Record) -> bool:
 
 def suggestion(event: Event, today: date) -> Suggestion | None:
     label, separator, provider = event.summary.partition(DASH)
-    words = label.split()
-    kind = KIND_WORDS.get(words[0].lower()) if words else None
+    kind = kind_of(label)
     if event.is_hold or event.status != "confirmed" or not separator or kind is None or event.day >= today:
         return None
     return Suggestion(kind, event.start[:10], provider.strip(), event.id)
@@ -123,7 +142,7 @@ def register(app: typer.Typer) -> None:
         today: Annotated[str, typer.Option()],
         calendar: Annotated[Path | None, typer.Option()] = None,
     ) -> None:
-        as_of = date.fromisoformat(today)
+        as_of = parse_day(today, "--today")
         for event in open_calendar(calendar).events():
             found = suggestion(event, as_of)
             if found is not None:
@@ -140,7 +159,7 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         from medbot import historysync
 
-        as_of = date.fromisoformat(today) if today else date.today()
+        as_of = parse_day(today, "--today") if today else date.today()
         historysync.run(as_of, calendar, mail, drive, sheet, trace)
 
     @group.command("schedule")

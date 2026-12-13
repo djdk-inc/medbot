@@ -1,6 +1,6 @@
 import json
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, cast
 
@@ -9,7 +9,7 @@ import typer
 from medbot.directory import norm
 from medbot.effects import emit
 from medbot.gcalendar import Event, open_calendar
-from medbot.home import MedbotError, home_root
+from medbot.home import MedbotError, home_root, parse_day, parse_moment
 
 SLOTS_FILE = "slots.json"
 
@@ -85,10 +85,13 @@ def require_offered(
     service: str,
     at: str,
     ignore_event: str | None = None,
-) -> None:
+) -> Slot:
+    parse_moment(at, "--at")
     found = offered(load_slots(path), events, provider, service, ignore_event)
-    if not any(same_time(slot.start, at) for slot in found):
+    chosen = next((slot for slot in found if same_time(slot.start, at)), None)
+    if chosen is None:
         raise MedbotError(f"{at} is not an offered open slot for {provider} {service}; nothing was changed")
+    return chosen
 
 
 def register(app: typer.Typer) -> None:
@@ -101,7 +104,7 @@ def register(app: typer.Typer) -> None:
         slots_file: Annotated[Path | None, typer.Option("--slots")] = None,
         calendar: Annotated[Path | None, typer.Option("--calendar")] = None,
     ) -> None:
-        first, last = date.fromisoformat(from_day), date.fromisoformat(to_day)
+        first, last = parse_day(from_day, "--from"), parse_day(to_day, "--to")
         events = open_calendar(calendar).events()
         for slot in offered(load_slots(slots_file), events, provider, service):
             if first <= moment(slot.start).date() <= last:

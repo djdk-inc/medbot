@@ -1,3 +1,4 @@
+import html
 import json
 import re
 import urllib.request
@@ -13,10 +14,31 @@ from medbot.home import MedbotError
 
 Offers = Literal["offers", "does_not_offer", "unknown", "unclear"]
 
-NEGATIONS = ("not offer", "do not", "don't", "does not", "no longer", "not available", "not provide")
+NEGATIONS = (
+    "not offer",
+    "do not",
+    "don't",
+    "does not",
+    "no longer",
+    "not available",
+    "not provide",
+    "isn't",
+    "is not",
+    "unavailable",
+    "discontinued",
+    "can't",
+    "cannot",
+    "never",
+)
 HEDGES = (
     "may",
     "might",
+    "whether",
+    "inquire",
+    "could",
+    "possibly",
+    "planned",
+    "considering",
     "ask whether",
     "ask if",
     "call to ask",
@@ -29,11 +51,16 @@ HEDGES = (
 SERVICES_LIST = re.compile(r"\bservices\s*:")
 
 
+def starts_with_no(mention: str, wanted: str) -> bool:
+    return mention.startswith(f"no {wanted}")
+
+
 def classify(page: str, service: str) -> Offers:
-    text = re.sub(r"<[^>]*>", " ", page).lower()
+    stripped = re.sub(r"<(script|style)\b.*?</\1\s*>|<head\b.*?</head\s*>", " ", page, flags=re.DOTALL | re.IGNORECASE)
+    text = html.unescape(re.sub(r"<[^>]*>", " ", stripped)).replace("\xa0", " ").lower()
     wanted = norm(service)
     mentions = [norm(sentence) for sentence in re.findall(r"[^.!?;\n]+[.!?;]?", text) if wanted in norm(sentence)]
-    if any(any(n in m for n in NEGATIONS) for m in mentions):
+    if any(any(n in m for n in NEGATIONS) or starts_with_no(m, wanted) for m in mentions):
         return "does_not_offer"
     if any(m.endswith("?") or any(h in m for h in HEDGES) for m in mentions):
         return "unclear"

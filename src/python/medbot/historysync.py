@@ -1,24 +1,26 @@
 import json
 import re
-import string
 import urllib.parse
 import urllib.request
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, cast
 
 from medbot import mailbox
 from medbot.effects import append_jsonl, effect_id, emit
 from medbot.gcalendar import Calendar, LiveCalendar, RecordedCalendar
-from medbot.history import KIND_WORDS, Record, failed, suggestion
+from medbot.history import Record, failed, kind_of, suggestion
 from medbot.home import Home, MedbotError, access_token, config, home_root
 from medbot.sheet import LiveSheet, RecordedSheet, SheetStore
 
 DRIVE = "https://www.googleapis.com/drive/v3/files"
 DOC = "application/vnd.google-apps.document"
 PLAIN = "text/plain"
-DATE_LINE = re.compile(r"^\s*(?:date of service|date)\s*:\s*(\d{4}-\d{2}-\d{2})\s*$", re.IGNORECASE | re.MULTILINE)
+DATE_LINE = re.compile(
+    r"^\s*(?:date of service|date)\s*:\s*(\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4})\s*$", re.IGNORECASE | re.MULTILINE
+)
 PROVIDER_LINE = re.compile(r"^\s*provider\s*:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
 TYPE_LINE = re.compile(r"^\s*(?:service|type)\s*:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
 
@@ -29,6 +31,20 @@ class Seen:
     source: str
 
 
+@dataclass(frozen=True)
+class Unknown:
+    label: str
+
+
+def iso_day(text: str) -> str | None:
+    for pattern in ("%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(text, pattern).date().isoformat()
+        except ValueError:
+            continue
+    return None
+
+
 def normalize(provider: str) -> str:
     return " ".join(provider.lower().split())
 
@@ -37,30 +53,40 @@ def sync_record_id(record: Record) -> str:
     return effect_id("history", record.kind, normalize(record.name), record.date)
 
 
-def parse_text(text: str) -> Record | None:
+def parse_text(text: str) -> Record | Unknown | None:
     provider = PROVIDER_LINE.search(text)
     day = DATE_LINE.search(text)
     label = TYPE_LINE.search(text)
     if provider is None or day is None or label is None:
         return None
-    words = label.group(1).split()
-    word = words[0].lower().strip(string.punctuation) if words else ""
-    kind = KIND_WORDS.get(word)
-    if kind is None:
+    iso = iso_day(day.group(1))
+    if iso is None:
         return None
-    return Record(kind, provider.group(1), day.group(1))
+    kind = kind_of(label.group(1))
+    if kind is None:
+        return Unknown(label.group(1))
+    return Record(kind, provider.group(1), iso)
 
 
-def calendar_records(calendar: Calendar, today: date) -> list[Seen]:
+def calendar_records(calendar: Calendar, today: date) -> list[Seen | dict[str, Any]]:
     found = (suggestion(event, today) for event in calendar.events())
     return [Seen(Record(s.kind, s.provider, s.date), "calendar") for s in found if s is not None]
 
 
-def mail_records(path: Path) -> list[Seen]:
+def tag(parsed: Iterable[Record | Unknown | None], source: str) -> list[Seen | dict[str, Any]]:
+    found: list[Seen | dict[str, Any]] = []
+    for item in parsed:
+        if isinstance(item, Record):
+            found.append(Seen(item, source))
+        elif isinstance(item, Unknown):
+            found.append({"source": source, "skipped": item.label, "reason": "unknown kind"})
+    return found
+
+
+def mail_records(path: Path) -> list[Seen | dict[str, Any]]:
     if not path.is_file():
         raise MedbotError(f"mail file {path} not found")
-    parsed = (parse_text(item.body) for item in mailbox.load(path))
-    return [Seen(record, "mail") for record in parsed if record is not None]
+    return tag((parse_text(item.body) for item in mailbox.load(path)), "mail")
 
 
 def drive_get(token: str, url: str) -> bytes:
@@ -99,7 +125,7 @@ def recorded_drive_texts(path: Path) -> list[str]:
     return [str(item.get("text", "")) for item in cast(list[dict[str, Any]], data.get("files", []))]
 
 
-def drive_records(path: Path | None, token: str) -> list[Seen]:
+def drive_records(path: Path | None, token: str) -> list[Seen | dict[str, Any]]:
     if path is not None:
         texts = recorded_drive_texts(path)
     else:
@@ -107,8 +133,7 @@ def drive_records(path: Path | None, token: str) -> list[Seen]:
         if not folder:
             raise MedbotError("records_folder_id is not set in config")
         texts = live_drive_texts(token, folder)
-    parsed = (parse_text(text) for text in texts)
-    return [Seen(record, "drive") for record in parsed if record is not None]
+    return tag((parse_text(text) for text in texts), "drive")
 
 
 def blocked(name: str, error: Exception) -> dict[str, Any]:
@@ -136,7 +161,12 @@ def gather(
     problems: list[dict[str, Any]] = []
     for name, read in readers.items():
         try:
-            seen += read()
+            for item in read():
+                if isinstance(item, Seen):
+                    if item.record.date <= today.isoformat():
+                        seen.append(item)
+                else:
+                    problems.append(item)
         except Exception as error:
             problems.append(blocked(name, error))
     return seen, problems

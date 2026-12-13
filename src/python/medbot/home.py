@@ -4,7 +4,7 @@ import subprocess
 import tomllib
 import urllib.request
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -25,6 +25,20 @@ GCLOUD_TOKEN = ("gcloud", "auth", "application-default", "print-access-token")
 
 class MedbotError(Exception):
     pass
+
+
+def parse_day(value: str, flag: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError as error:
+        raise MedbotError(f"{flag} must be YYYY-MM-DD, got {value!r}") from error
+
+
+def parse_moment(value: str, flag: str) -> datetime:
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError as error:
+        raise MedbotError(f"{flag} must be an ISO date or time like 2026-12-18T10:00, got {value!r}") from error
 
 
 @dataclass(frozen=True)
