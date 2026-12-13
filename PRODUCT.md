@@ -203,7 +203,8 @@ directory).
 - **Live read-only check (FR-22).** `medbot live-check --today <date> [--fixtures <dir>]` forces read-only mode, then runs
   one read step per feature in FR order and writes nothing but its own output. Without `--fixtures` it reads the data
   home and the live services; with it, stand-ins from `calendar.json`, `sheet.json`, `gmail.jsonl`, `directory.jsonl`,
-  `sites.jsonl` and `portals/<name>.json` in that folder. It also reads `cadences.jsonl`, `plan.json` (with
+  `sites.jsonl`, `drive.json` and
+  `portals/<name>.json` in that folder. It also reads `cadences.jsonl`, `plan.json` (with
   `directory_url`) and the optional `sites.jsonl` from the data home; a missing login or data home file fails only that
   feature with a `NEEDS DAVID:` line. Output is `runs/live/<date>/results.jsonl` in the data home (overwritten each run): one
   line per feature (`fr`, `feature`, `result`, `sources`, `failed` on a failure, and `needs_david` when the failure

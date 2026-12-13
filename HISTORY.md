@@ -261,15 +261,10 @@ HOW TO USE THIS FILE
 - `live-check` forces `MEDBOT_READ_ONLY=1` itself instead of trusting the environment, and fails a feature whose step
   asked to write, naming the write, because a read step that writes is a bug even when the write was refused.
 - A missing login is caught per step, so one `NEEDS DAVID` line never hides the other features' results.
+- Lane B landed first; its done FRs (FR-27, FR-28, FR-30, FR-34) got read steps at the rebase, which is the
+  conformance test doing its job.
 - A run on `--fixtures` reports `fixture_pass`, never `pass`, and nothing writes the **Live** lines in `PRODUCT.md`:
   only the user's Mac run can say a feature passed live (section 12).
 - The nightly run belongs on the user's Mac (directive 33's exception: real logins and signed-in Chrome), as a command
   of the single root app (directive 32). Wiring the schedule is a Mac step, so no launchd or cron file ships here.
 
-## A git index header is not a card number (2026-12-12)
-
-`src/python/medbot/cleanse.py`
-
-- The history scan read a diff `index` header of commit 980e741 (two short hashes and a file mode, joined by a space)
-  as a Luhn-valid card number, which turned the FR-10 gate red on main for every push. Diff `index` lines are hashes and modes, never
-  content, so they are dropped before the card scan; a card in the diff body is still caught.

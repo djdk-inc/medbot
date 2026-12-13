@@ -55,6 +55,7 @@ def make_fixtures(tmp_path: Path) -> Path:
     (fixtures / "gmail.jsonl").write_text(json.dumps(GMAIL) + "\n")
     (fixtures / "directory.jsonl").write_text(json.dumps(DIRECTORY) + "\n")
     (fixtures / "sites.jsonl").write_text(json.dumps(SITE) + "\n")
+    (fixtures / "drive.json").write_text(json.dumps({"files": []}))
     return fixtures
 
 

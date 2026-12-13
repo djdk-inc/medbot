@@ -16,6 +16,7 @@ from medbot import (
     gcalendar,
     gmail,
     history,
+    historysync,
     ledger,
     mailbox,
     oracles,
@@ -25,6 +26,7 @@ from medbot import (
     providers,
     readonly,
     report,
+    slots,
     sources,
 )
 from medbot.directory import PublicDirectory, RecordedDirectory
@@ -215,6 +217,47 @@ def read_pickups(context: Context) -> None:
     pickups.track(home_mail(context), [])
 
 
+@step("FR-27", "visits done by time")
+def read_visits(context: Context) -> None:
+    path = context.home.root / "cadences.jsonl"
+    if not path.exists():
+        raise MedbotError(f"{NEEDS_DAVID}: cadences: put cadences.jsonl at {path}")
+    events = gcalendar.open_calendar(fixture(context, "calendar.json")).events()
+    for item in cadence.load_cadences(path):
+        cadence.last_done(item, events, context.today)
+
+
+@step("FR-28", "open slots")
+def read_slots(context: Context) -> None:
+    events = gcalendar.open_calendar(fixture(context, "calendar.json")).events()
+    for slot in slots.load_slots(context.home.root / slots.SLOTS_FILE):
+        slots.is_open(slot, events)
+
+
+@step("FR-30", "unclear provider pages")
+def read_provider_pages(context: Context) -> None:
+    found_profile = profile(context)
+    recorded_sites = fixture(context, "sites.jsonl")
+    if recorded_sites is not None:
+        for provider in found_profile.providers:
+            providers.RecordedSites(recorded_sites, "no site").find(provider.name, "")
+        return
+    for row in read_jsonl(context.home.root / "sites.jsonl"):
+        providers.PublicSite(str(row["url"])).find(str(row.get("provider", "")), str(row.get("service", "")))
+
+
+@step("FR-34", "history sync")
+def read_history_sources(context: Context) -> None:
+    require_mailbox(context)
+    _, problems = historysync.gather(
+        context.today, fixture(context, "calendar.json"), context.home.mail, fixture(context, "drive.json")
+    )
+    blocked = [f"{row['source']}: {row['blocked']}" for row in problems if "blocked" in row]
+    if blocked:
+        prefix = f"{NEEDS_DAVID}: history sync sources: " if any(NEEDS_DAVID in item for item in blocked) else ""
+        raise MedbotError(prefix + "; ".join(blocked))
+
+
 @step("FR-21", "data home")
 def read_data_home(context: Context) -> None:
     profile(context)
@@ -262,7 +305,7 @@ def register(app: typer.Typer) -> None:
             Path | None,
             typer.Option(
                 help="Read stand-ins from this folder (calendar.json, sheet.json, gmail.jsonl, directory.jsonl, "
-                "sites.jsonl, portals/<name>.json) instead of live services; "
+                "sites.jsonl, drive.json, portals/<name>.json) instead of live services; "
                 "such a run reports fixture_pass, never pass."
             ),
         ] = None,
