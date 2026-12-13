@@ -226,6 +226,90 @@ def test_fr5_fr8_a_draft_edited_after_judging_can_be_declined_and_never_comes_ba
     assert len([row for row in events(home, "drafted") if row["draft_id"] == draft_id]) == 1
 
 
+def test_fr5_an_approved_draft_edited_before_packaging_is_never_packaged_and_is_judged_again(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    ok(home, "run", "--today", TODAY)
+    draft_id = str(pending(home)[0]["draft_id"])
+    ok(home, "approve", draft_id)
+    judged = edit_amount(home, draft_id)
+    ok(home, "run", "--today", TODAY)
+    assert events(home, "packaged") == []
+    assert not (home / "outbox" / draft_id).exists()
+    assert (home / "approvals" / f"{draft_id}.json").read_text(encoding="utf-8") == judged
+    assert [row["draft_id"] for row in events(home, "judge_pass")] == [draft_id, draft_id]
+    assert [item["amount"] for item in pending(home)] == [180.0]
+    assert last_json(home, "check", "--json") == {"violations": []}
+    ok(home, "approve", draft_id)
+    ok(home, "run", "--today", TODAY)
+    claim = json.loads((home / "outbox" / draft_id / "claim.json").read_text(encoding="utf-8"))
+    assert claim["amount"] == 180.0
+    assert [row["draft_id"] for row in events(home, "packaged")] == [draft_id]
+    assert last_json(home, "check", "--json") == {"violations": []}
+
+
+@pytest.mark.parametrize("change", ["claim", "attachment"])
+def test_fr5_check_flags_a_package_whose_content_differs_from_the_approved_draft(tmp_path: Path, change: str) -> None:
+    home = build_home(tmp_path / "home")
+    ok(home, "run", "--today", TODAY)
+    draft_id = str(pending(home)[0]["draft_id"])
+    ok(home, "approve", draft_id)
+    ok(home, "run", "--today", TODAY)
+    assert last_json(home, "check", "--json") == {"violations": []}
+    folder = home / "outbox" / draft_id
+    claim = json.loads((folder / "claim.json").read_text(encoding="utf-8"))
+    if change == "claim":
+        (folder / "claim.json").write_text(json.dumps({**claim, "amount": 190.0}), encoding="utf-8")
+    else:
+        (folder / claim["attachments"][0]).write_text("Patient responsibility: $190.00\n", encoding="utf-8")
+    result = medbot(home, "check", "--json")
+    assert result.returncode == 1
+    violations = cast(list[dict[str, str]], json.loads(result.stdout.strip().splitlines()[-1])["violations"])
+    assert [v["oracle"] for v in violations] == ["E1.3"]
+    assert draft_id in violations[0]["evidence"]
+
+
+def break_approval(home: Path, draft_id: str, how: str) -> None:
+    path = home / "approvals" / f"{draft_id}.json"
+    if how == "deleted":
+        path.unlink()
+    else:
+        path.write_text("{not json", encoding="utf-8")
+
+
+@pytest.mark.parametrize("how", ["deleted", "not_json"])
+def test_fr5_a_deleted_or_unreadable_approval_file_never_gives_a_traceback(tmp_path: Path, how: str) -> None:
+    home = build_home(tmp_path / "home")
+    ok(home, "run", "--today", TODAY)
+    draft_id = str(pending(home)[0]["draft_id"])
+    judged = (home / "approvals" / f"{draft_id}.json").read_text(encoding="utf-8")
+    break_approval(home, draft_id, how)
+    listed = medbot(home, "pending", "--json")
+    assert "Traceback" not in listed.stderr
+    assert listed.stderr.startswith(f"medbot: no approval request open for {draft_id}")
+    assert json.loads(listed.stdout.strip().splitlines()[-1]) == {"pending": []}
+    refused = medbot(home, "approve", draft_id)
+    assert refused.returncode == 1
+    assert refused.stderr == f"medbot: no approval request open for {draft_id}\n"
+    ran = medbot(home, "run", "--today", TODAY)
+    assert ran.returncode == 0, ran.stderr
+    assert (home / "approvals" / f"{draft_id}.json").read_text(encoding="utf-8") == judged
+    assert [item["draft_id"] for item in pending(home)] == [draft_id]
+    ok(home, "approve", draft_id)
+    break_approval(home, draft_id, how)
+    ran = medbot(home, "run", "--today", TODAY)
+    assert ran.returncode == 0, ran.stderr
+    assert events(home, "packaged") == []
+    assert [item["draft_id"] for item in pending(home)] == [draft_id]
+    ok(home, "approve", draft_id)
+    ok(home, "run", "--today", TODAY)
+    assert [row["draft_id"] for row in events(home, "packaged")] == [draft_id]
+    break_approval(home, draft_id, how)
+    write_messages(home, [CONFIRMATION])
+    ran = medbot(home, "run", "--today", "2026-12-08")
+    assert ran.returncode == 0, ran.stderr
+    assert last_json(home, "check", "--json") == {"violations": []}
+
+
 def test_fr6_fr7_status_mail_moves_the_claim_and_the_metric_reads_the_administrator(tmp_path: Path) -> None:
     home = build_home(tmp_path / "home")
     ok(home, "run", "--today", TODAY)

@@ -1,4 +1,3 @@
-import json
 from typing import Any
 
 from medbot import ledger, pipeline
@@ -6,13 +5,23 @@ from medbot.home import Home, MedbotError
 from medbot.ledger import Row
 
 
+def waiting(home: Home) -> list[tuple[str, Row | None]]:
+    return [
+        (draft_id, pipeline.judged_draft(home, state))
+        for draft_id, state in ledger.draft_status(ledger.read(home.ledger)).items()
+        if state.get("event") == "approval_requested"
+    ]
+
+
+def unreadable(home: Home) -> list[str]:
+    return [draft_id for draft_id, draft in waiting(home) if draft is None]
+
+
 def pending(home: Home) -> list[dict[str, Any]]:
-    rows = ledger.read(home.ledger)
     found: list[dict[str, Any]] = []
-    for draft_id, state in ledger.draft_status(rows).items():
-        if state.get("event") != "approval_requested":
+    for draft_id, draft in waiting(home):
+        if draft is None:
             continue
-        draft = json.loads((home.approvals / f"{draft_id}.json").read_text(encoding="utf-8"))
         found.append(
             {
                 "draft_id": draft_id,
@@ -46,7 +55,8 @@ def approve(home: Home, draft_id: str) -> None:
     if not pipeline.backed(home, draft):
         raise MedbotError(f"no approval request open for {draft_id}")
     head = {"draft_id": draft_id, "draft_hash": state["draft_hash"], "charge_ids": state["charge_ids"]}
-    ledger.append(home.ledger, [{**head, "event": "approved", "actor": "user"}])
+    approved = {"event": "approved", "actor": "user", "draft": pipeline.draft_body(draft)}
+    ledger.append(home.ledger, [{**head, **approved}])
 
 
 def decline(home: Home, item: str) -> None:

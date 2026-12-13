@@ -1,6 +1,12 @@
+import hashlib
+import json
 from dataclasses import dataclass
+from pathlib import Path
+from typing import cast
 
-from medbot.ledger import Row, charge_ids, claim_kind
+from medbot.home import Home
+from medbot.ledger import Row, charge_ids, claim_kind, digest
+from medbot.pipeline import claim_for, judged_draft
 
 CLAIM_EVENTS = frozenset({"submitted", "filed", "paid"})
 
@@ -66,3 +72,41 @@ def check_ledger(rows: list[Row]) -> list[Violation]:
         *no_redraft(rows),
         *no_fsa_card_draft(rows),
     ]
+
+
+def approved_draft(home: Home, approved: Row | None, packaged: Row) -> Row | None:
+    found: object = (approved or {}).get("draft")
+    body = cast(Row, found) if isinstance(found, dict) else None
+    if body is not None and digest(body) == packaged.get("draft_hash"):
+        return {"draft_id": packaged["draft_id"], "draft_hash": packaged["draft_hash"], **body}
+    return judged_draft(home, packaged)
+
+
+def package_problem(folder: Path, draft: Row | None) -> str | None:
+    if draft is None:
+        return "no approved draft with its hash to compare the package against"
+    try:
+        claim: object = json.loads((folder / "claim.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "claim.json is unreadable"
+    if claim != claim_for(str(draft["draft_id"]), draft):
+        return f"claim.json differs from the approved draft {str(draft['draft_hash'])[:12]}"
+    for item in draft["attachments"]:
+        path = folder / str(item["name"])
+        text = path.read_text(encoding="utf-8") if path.is_file() else None
+        if text is None or hashlib.sha256(text.encode()).hexdigest() != item["sha256"]:
+            return f"attachment {item['name']} differs from the approved draft {str(draft['draft_hash'])[:12]}"
+    return None
+
+
+def check_packages(home: Home, rows: list[Row]) -> list[Violation]:
+    approved = {str(row.get("draft_hash")): row for row in rows if row.get("event") == "approved"}
+    found: list[Violation] = []
+    for index, row in enumerate(rows):
+        folder = home.outbox / str(row.get("draft_id"))
+        if row.get("event") != "packaged" or not (folder / "claim.json").is_file():
+            continue
+        problem = package_problem(folder, approved_draft(home, approved.get(str(row.get("draft_hash"))), row))
+        if problem is not None:
+            found.append(Violation("E1.3", f"row {index}: packaged {row.get('draft_id')}: {problem}"))
+    return found

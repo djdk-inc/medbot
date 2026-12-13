@@ -424,3 +424,4 @@ HOW TO USE THIS FILE
 ## A draft edited after judging is drafted again (FR-5)
 
 - A run treats an open approval request whose file no longer matches its judged hash (or is gone) as stale: it rebuilds that charge's drafts and keeps only the rows for the stale hash, so another draft already moving on the same charge is never touched. `decline` reads the request and its claim kind from the ledger, not the edited file.
+- The same holds for an approved draft not yet packaged, and `package` itself only writes a draft whose file hashes to the approved hash. The `approved` row carries the approved draft body, so `check` (E1.3) can verify an outbox package against the approved hash even after the approval file is edited or deleted; an older package with no body falls back to the approval file and is flagged when that no longer matches.

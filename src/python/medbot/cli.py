@@ -30,7 +30,7 @@ from medbot import (
 )
 from medbot.cleanse import scan_repo
 from medbot.home import ROOT, MedbotError, config, home_root, load_profile, resolve_home
-from medbot.oracles import check_ledger
+from medbot.oracles import check_ledger, check_packages
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 
@@ -68,7 +68,13 @@ def metric(today: Annotated[str | None, typer.Option()] = None) -> None:
 
 @app.command()
 def pending(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
-    items = approvals.pending(resolve_home())
+    home = resolve_home()
+    for draft_id in approvals.unreadable(home):
+        sys.stderr.write(
+            f"medbot: no approval request open for {draft_id}: its approval file changed, is gone or is unreadable "
+            "since judging; the next run drafts it again\n"
+        )
+    items = approvals.pending(home)
     if not as_json:
         for item in items:
             sys.stdout.write(f"{item['draft_id']} {item['provider']} {item['date_of_service']} ${item['amount']:.2f}\n")
@@ -89,7 +95,9 @@ def decline(item: str) -> None:
 
 @app.command()
 def check(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
-    violations = check_ledger(ledger.read(resolve_home().ledger))
+    home = resolve_home()
+    rows = ledger.read(home.ledger)
+    violations = [*check_ledger(rows), *check_packages(home, rows)]
     if not as_json:
         for violation in violations:
             sys.stdout.write(f"{violation.oracle}: {violation.evidence}\n")

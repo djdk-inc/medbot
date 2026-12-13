@@ -5,7 +5,7 @@ import sys
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from medbot import attachments, ledger, readonly
 from medbot.eligibility import category_for, classify, is_refund, looks_medical
@@ -214,9 +214,9 @@ def document_owners(context: Context, rows: list[Row]) -> dict[str, set[str]]:
         if row.get("event") != "drafted":
             continue
         shas = [str(sha) for sha in row.get("documents", [])]
-        path = context.home.approvals / f"{row['draft_id']}.json"
-        if not shas and path.exists():
-            shas = [str(item["sha256"]) for item in json.loads(path.read_text(encoding="utf-8"))["attachments"]]
+        saved = approval_file(context.home, str(row["draft_id"]))
+        if not shas and saved is not None:
+            shas = [str(item["sha256"]) for item in saved.get("attachments", [])]
         for sha in shas:
             owners.setdefault(sha, set()).update(ledger.charge_ids(row))
     return owners
@@ -247,20 +247,30 @@ def require_tied(context: Context, rows: list[Row], missing: list[tuple[Document
             )
 
 
-def judged_draft(home: Home, state: Row) -> Row | None:
-    path = home.approvals / f"{state['draft_id']}.json"
-    if not path.exists():
+def approval_file(home: Home, draft_id: str) -> Row | None:
+    try:
+        found: object = json.loads((home.approvals / f"{draft_id}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return None
-    draft: Row = json.loads(path.read_text(encoding="utf-8"))
-    body = {key: value for key, value in draft.items() if key not in ("draft_id", "draft_hash")}
-    return draft if ledger.digest(body) == state["draft_hash"] else None
+    return cast(Row, found) if isinstance(found, dict) else None
+
+
+def draft_body(draft: Row) -> Row:
+    return {key: value for key, value in draft.items() if key not in ("draft_id", "draft_hash")}
+
+
+def judged_draft(home: Home, state: Row) -> Row | None:
+    draft = approval_file(home, str(state["draft_id"]))
+    if draft is None:
+        return None
+    return draft if ledger.digest(draft_body(draft)) == state["draft_hash"] else None
 
 
 def stale_requests(context: Context, rows: list[Row]) -> dict[str, list[str]]:
     return {
         str(state["draft_hash"]): ledger.charge_ids(state)
         for state in ledger.draft_status(rows).values()
-        if state.get("event") == "approval_requested" and judged_draft(context.home, state) is None
+        if state.get("event") in ("approval_requested", "approved") and judged_draft(context.home, state) is None
     }
 
 
@@ -304,6 +314,21 @@ def find(context: Context, rows: list[Row]) -> list[Row]:
     return new
 
 
+def claim_for(draft_id: str, draft: Row) -> Row:
+    return {
+        "draft_id": draft_id,
+        "claim_kind": draft.get("claim_kind", "fsa"),
+        "payer": draft["administrator"],
+        "administrator": draft["administrator"],
+        "participant": draft["participant"],
+        "provider": draft["provider"],
+        "date_of_service": draft["date_of_service"],
+        "amount": draft["amount_cents"] / 100,
+        "expense_type": draft["category"],
+        "attachments": [str(item["name"]) for item in draft["attachments"]],
+    }
+
+
 def package(context: Context, rows: list[Row]) -> list[Row]:
     approved = {str(row["draft_hash"]) for row in rows if row.get("event") == "approved"}
     passed = {str(row["draft_hash"]) for row in rows if row.get("event") == "judge_pass"}
@@ -315,28 +340,17 @@ def package(context: Context, rows: list[Row]) -> list[Row]:
         draft_hash = str(row["draft_hash"])
         if draft_hash not in approved or draft_hash not in passed:
             continue
-        draft: Row = json.loads((context.home.approvals / f"{draft_id}.json").read_text(encoding="utf-8"))
+        draft = judged_draft(context.home, row)
+        if draft is None:
+            continue
         folder = context.home.outbox / draft_id
         if not readonly.allow("package_claim", str(folder)):
             continue
         folder.mkdir(parents=True, exist_ok=True)
-        names: list[str] = []
         for attachment in draft["attachments"]:
             doc = next(d for d in context.documents if d.sha256 == attachment["sha256"])
-            (folder / doc.name).write_text(doc.text, encoding="utf-8")
-            names.append(doc.name)
-        claim = {
-            "draft_id": draft_id,
-            "claim_kind": draft.get("claim_kind", "fsa"),
-            "payer": draft["administrator"],
-            "administrator": draft["administrator"],
-            "participant": draft["participant"],
-            "provider": draft["provider"],
-            "date_of_service": draft["date_of_service"],
-            "amount": draft["amount_cents"] / 100,
-            "expense_type": draft["category"],
-            "attachments": names,
-        }
+            (folder / str(attachment["name"])).write_text(doc.text, encoding="utf-8")
+        claim = claim_for(draft_id, draft)
         (folder / "claim.json").write_text(json.dumps(claim, indent=2) + "\n", encoding="utf-8")
         head = {"draft_id": draft_id, "draft_hash": draft_hash, "charge_ids": row["charge_ids"]}
         head["claim_kind"] = draft.get("claim_kind", "fsa")
@@ -366,8 +380,8 @@ def tie(context: Context, doc: Document, drafts: dict[str, Row], states: dict[st
         open_count += 1
         if doc.amounts and draft.get("amount_cents") not in doc.amounts:
             continue
-        approval = json.loads((context.home.approvals / f"{draft_id}.json").read_text(encoding="utf-8"))
-        if doc.service_days and date.fromisoformat(approval["date_of_service"]) not in doc.service_days:
+        served = str((approval_file(context.home, draft_id) or {}).get("date_of_service"))
+        if doc.service_days and served not in {str(day) for day in doc.service_days}:
             continue
         matched.append(draft_id)
     if not doc.amounts and not doc.service_days:
@@ -415,11 +429,10 @@ def unbacked(context: Context, rows: list[Row]) -> list[Row]:
     new: list[Row] = []
     flagged: set[str] = set()
     for draft_id, row in ledger.draft_status(rows).items():
-        path = context.home.approvals / f"{draft_id}.json"
-        if row.get("event") not in ("approval_requested", "approved") or not path.is_file():
+        if row.get("event") not in ("approval_requested", "approved"):
             continue
-        draft: Row = json.loads(path.read_text(encoding="utf-8"))
-        if all(str(item["sha256"]) in present for item in draft["attachments"]):
+        draft = judged_draft(context.home, row)
+        if draft is None or all(str(item["sha256"]) in present for item in draft["attachments"]):
             continue
         head = {"draft_id": draft_id, "draft_hash": row["draft_hash"], "charge_ids": row["charge_ids"]}
         new.append({**head, "claim_kind": ledger.claim_kind(draft), "event": "source_changed"})

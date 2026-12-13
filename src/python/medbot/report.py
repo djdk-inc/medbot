@@ -3,10 +3,10 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from medbot import ledger, readonly
+from medbot import ledger, pipeline, readonly
 from medbot.home import Home, Profile
 from medbot.ledger import Row
-from medbot.oracles import check_ledger
+from medbot.oracles import check_ledger, check_packages
 
 OLDER_THAN = timedelta(days=30)
 STALE_AFTER = timedelta(days=30)
@@ -18,13 +18,8 @@ def money(amount_cents: int) -> str:
 
 
 def payer_for(home: Home, profile: Profile, draft_id: str) -> str:
-    path = home.approvals / f"{draft_id}.json"
-    if path.is_file():
-        draft = json.loads(path.read_text(encoding="utf-8"))
-        payer = str(draft.get("administrator", ""))
-        if payer:
-            return payer
-    return profile.administrator
+    payer = str((pipeline.approval_file(home, draft_id) or {}).get("administrator", ""))
+    return payer or profile.administrator
 
 
 def candidates(rows: list[Row]) -> dict[str, Row]:
@@ -88,7 +83,7 @@ def write(
     home: Home, profile: Profile, run_dir: Path, rows: list[Row], today: date, extra: list[str] | None = None
 ) -> dict[str, Any]:
     total, _ = unclaimed(rows, today)
-    violations = check_ledger(rows)
+    violations = [*check_ledger(rows), *check_packages(home, rows)]
     items = [*open_items(home, profile, rows, today), *(extra or [])]
     lines = [f"Unclaimed FSA $ (older than 30 days): {money(total)}", f"Run: {today}", ""]
     lines += items or ["Nothing needs you."]

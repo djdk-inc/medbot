@@ -98,7 +98,9 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
    claim for the amount billed, to the payer, and an FSA claim for the patient responsibility, to the administrator.
    Each is judged and approved on its own.
 6. **Package.** Each draft the user approved is written to `outbox/<draft>/`: `claim.json` (with `claim_kind` and
-   `payer`) and each document as text. Approving one draft packages only that one. A draft waiting for approval or
+   `payer`) and each document as text. Approving one draft packages only that one, and only while its approval file
+   still hashes to the draft hash the user approved: an approved draft whose file was edited, deleted or made unreadable
+   is never packaged, and the run drafts and judges it again, which opens a fresh approval request. A draft waiting for approval or
    approved whose EOB or receipt is no longer in mail as it was judged (edited or deleted) is never packaged: its charge
    becomes needs-user (`the EOB or receipt behind <draft> changed or is gone since it was judged`), and the next run
    documents the charge again from the mail as it is now.
@@ -155,9 +157,12 @@ with the exact input, the output, and the judge's and producer's process ids, wh
 Claims are money, so nothing is packaged without the user's per-draft approval (packet decision D3).
 
 - `medbot pending [--json]` lists every draft waiting, insurance and FSA: id, claim kind (in the JSON), provider, date
-  of service, amount.
+  of service, amount. A waiting draft whose approval file changed, is gone or is unreadable since judging is not
+  listed; `pending` prints *"medbot: no approval request open for <draft>: ..."* for it instead, and the next run
+  drafts it again.
 - `pending` and `check` print one human line per item, then one JSON line; `--json` prints only the JSON line.
-- `medbot approve <draft>` approves exactly that draft. An unknown draft, one whose content changed after judging, or
+- `medbot approve <draft>` approves exactly that draft, and records the approved content in the ledger. An unknown
+  draft, one whose content changed after judging (an edited, deleted or unreadable approval file), or
   one whose EOB or receipt in mail changed or is gone since judging, is refused: *"medbot: no approval request open for
   <draft>"*. The next `run` drafts and judges a draft whose content changed again, which opens a fresh approval
   request; a draft whose EOB or receipt changed or is gone is never packaged, and its charge needs you.
@@ -173,6 +178,7 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
 |---|---|
 | E1.1 | every packaged, submitted, filed or paid row has an earlier `approved` row for the same draft hash |
 | E1.2 | every approval request has an earlier `judge_pass` row for the same draft hash |
+| E1.3 | every package still in `outbox/<draft>/` matches the approved draft: `claim.json` is the claim built from the content the user approved (whose hash is the approved draft hash), and each document's sha256 is the approved attachment's |
 | E2.1 | per claim kind (a row with no kind is `fsa`): no charge is on two submitted, filed or paid claims, and no claimed charge is drafted again for that kind. One insurance claim and one FSA claim on a charge are fine |
 | E2.2 | no charge paid on the FSA card is drafted |
 
@@ -639,6 +645,9 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr5_a_draft_edited_after_judging_is_drafted_and_judged_again_on_the_next_run`
   - `tests/e2e/test_fsa_flow.py::test_fr5_fr8_a_draft_edited_after_judging_can_be_declined_and_never_comes_back`
   - `tests/e2e/test_fsa_flow.py::test_fr5_pending_prints_human_lines_then_one_json_line_and_json_flag_prints_only_json`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_an_approved_draft_edited_before_packaging_is_never_packaged_and_is_judged_again`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_check_flags_a_package_whose_content_differs_from_the_approved_draft`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_a_deleted_or_unreadable_approval_file_never_gives_a_traceback`
   - `tests/e2e/test_oracles.py::test_fr5_e1_1_packaging_without_approval_fails_and_the_approved_witness_passes`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-5: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
