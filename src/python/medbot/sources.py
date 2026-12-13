@@ -37,6 +37,9 @@ class Message:
     attachments: tuple[dict[str, Any], ...] = ()
 
 
+REQUIRED_COLUMNS = ("date", "amount", "merchant")
+
+
 def cents(text: str) -> int:
     cleaned = text.replace("$", "").replace(",", "").strip()
     try:
@@ -94,14 +97,24 @@ def read_charges(home: Home) -> list[Charge]:
         raise MedbotError(f"no charges folder at {home.charges}")
     charges: dict[str, Charge] = {}
     for path in sorted(home.charges.glob("*.csv")):
-        with path.open(newline="", encoding="utf-8") as handle:
-            for line in csv.DictReader(handle):
-                day = parse_day(line["date"])
+        with path.open(newline="", encoding="utf-8-sig") as handle:
+            reader = csv.DictReader(handle)
+            missing = [name for name in REQUIRED_COLUMNS if name not in (reader.fieldnames or [])]
+            if missing:
+                raise MedbotError(
+                    f"{path.name}: missing column {', '.join(missing)} (needs {','.join(REQUIRED_COLUMNS)})"
+                )
+            for line in reader:
+                text = line["date"] or ""
+                day = parse_day(text)
                 if day is None:
-                    raise MedbotError(f"{path.name}: bad date {line['date']!r}")
-                amount = cents(line["amount"])
+                    raise MedbotError(f"{path.name}: bad date {text!r}")
+                try:
+                    amount = cents(line["amount"] or "")
+                except MedbotError as error:
+                    raise MedbotError(f"{path.name}: {error}") from error
                 txn = (line.get("txn_id") or "").strip()
-                merchant = line["merchant"].strip()
+                merchant = (line["merchant"] or "").strip()
                 last4 = (line.get("card_last4") or "").strip()
                 key = card_charge_id(txn, last4, day, amount, merchant)
                 charges.setdefault(key, Charge(key, path.stem, txn, day, amount, merchant, last4))

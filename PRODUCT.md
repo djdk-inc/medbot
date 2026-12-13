@@ -35,6 +35,10 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 
 - A missing data home or `profile.toml` stops the run with *"medbot: data home <path> has no profile.toml ..."*.
 - `docs/profile.example.toml` shows every `profile.toml` key with synthetic values.
+- A charges CSV may start with a UTF-8 byte-order mark (Excel and bank exports often do). A CSV missing `date`,
+  `amount` or `merchant` stops with *"medbot: <file>: missing column <name> (needs date,amount,merchant)"*; a bad date
+  or amount names the file too. A `profile.toml` plan-year date that is not `YYYY-MM-DD` stops with
+  *"medbot: profile.toml: [fsa] <key> must be YYYY-MM-DD, got <value>"*.
 - `[insurance] payer` (and `member_id`) is optional. With a payer, a charge the provider did not bill to insurance
   also gets an insurance claim (section 2). Without it, only FSA claims are drafted.
 - Google auth for Calendar and Sheets: `secrets/google_token` wins when present; otherwise `[google] auth = "gcloud"` in
@@ -528,6 +532,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr1_a_missing_data_home_fails_loudly_with_its_name`
   - `tests/e2e/test_oracles.py::test_fr1_e2_2_a_charge_paid_by_fsa_card_drafted_fails`
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr3_lab_and_hearing_merchants_are_medical_and_refund_rows_are_never_charges`
+  - `tests/e2e/test_fsa_flow.py::test_fr1_a_charges_csv_with_a_byte_order_mark_is_read_like_any_other`
+  - `tests/e2e/test_fsa_flow.py::test_fr1_fr21_a_csv_missing_a_column_or_a_bad_profile_date_stops_with_one_medbot_error`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-1: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
@@ -793,6 +799,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Acceptance:**
   - `tests/e2e/test_init.py::test_init_builds_an_empty_data_home_that_runs_and_holds_no_secret`
   - `tests/e2e/test_init.py::test_init_never_overwrites_an_existing_profile`
+  - `tests/e2e/test_fsa_flow.py::test_fr1_fr21_a_csv_missing_a_column_or_a_bad_profile_date_stops_with_one_medbot_error`
 - **Status:** done (2026-12-11); proven by the node ids under Acceptance, each run as `FR-21: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/0a7267d7721188c7e515a70037de5132ec53ec5d (merge of prepare/yes, no pull request)
 - **Eval:** `tests/e2e/test_init.py`, run per node id by `tests/conformance/test_fr_acceptance.py`

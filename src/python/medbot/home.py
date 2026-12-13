@@ -137,10 +137,19 @@ def resolve_home() -> Home:
     return Home(root)
 
 
+def profile_day(fsa: dict[str, Any], key: str) -> date:
+    if key not in fsa:
+        raise MedbotError(f"profile.toml: [fsa] is missing {key}")
+    try:
+        return date.fromisoformat(str(fsa[key]))
+    except ValueError as error:
+        raise MedbotError(f"profile.toml: [fsa] {key} must be YYYY-MM-DD, got {str(fsa[key])!r}") from error
+
+
 def load_profile(home: Home) -> Profile:
     data = read_toml(home.profile_path)
     person = cast(dict[str, Any], data.get("person", {}))
-    fsa = cast(dict[str, Any], data["fsa"])
+    fsa = cast(dict[str, Any], data.get("fsa", {}))
     insurance = cast(dict[str, Any], data.get("insurance", {}))
     providers = tuple(
         Provider(
@@ -153,8 +162,8 @@ def load_profile(home: Home) -> Profile:
     return Profile(
         person=str(person.get("name", "")),
         administrator=str(fsa.get("administrator", "")),
-        plan_year_start=date.fromisoformat(str(fsa["plan_year_start"])),
-        plan_year_end=date.fromisoformat(str(fsa["plan_year_end"])),
+        plan_year_start=profile_day(fsa, "plan_year_start"),
+        plan_year_end=profile_day(fsa, "plan_year_end"),
         runout_days=int(fsa.get("runout_days", 90)),
         fsa_cards=frozenset(str(card) for card in cast(list[Any], fsa.get("card_last4", []))),
         status_senders=frozenset(str(s).lower() for s in cast(list[Any], fsa.get("status_senders", []))),
