@@ -60,7 +60,10 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 1. **Find.** A run first reads every mail attachment (PDF or image) once, inside the throwaway sandbox
    (`medbot sandbox`, below): a text-layer PDF is read as text, a scan through OCR. Each readable attachment becomes a
    document read exactly like a mail body. Charges come from the card exports and from email receipts; a card row and
-   a receipt with the same amount and merchant, dated within 3 days of each other, are one charge. A charge is a
+   a receipt with the same amount and merchant, dated within 3 days of each other, are one charge. Two merchant
+   names are the same merchant when they are one provider in the profile, or, in or out of the profile, the same
+   business once case, punctuation, store numbers (`#4411`) and what follows them, and company suffixes are dropped
+   (`WALGREENS #4411` and `Walgreens`, `LABCORP OF AMERICA` and `LabCorp`). A charge is a
    candidate when its merchant matches a provider in `profile.toml` (name or alias) or looks
    medical (pharmacy, dental, clinic, optical, lab and similar, a lab such as LabCorp or Quest Diagnostics, a hearing-aid
    merchant such as Miracle-Ear or Beltone, or a practitioner title such as DDS, DMD, MD, OD, DPM, DO or DR as a whole word after any card-processor prefix like `SQ *`). A card row exported once with a transaction id and again without one is one charge. A charge on an FSA card is logged as
@@ -850,6 +853,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_reconcile.py::test_fr23_a_dentist_or_doctor_not_in_the_profile_is_still_a_candidate`
   - `tests/e2e/test_reconcile.py::test_fr23_each_receipt_documents_at_most_one_charge`
   - `tests/e2e/test_reconcile.py::test_fr23_a_street_named_dr_is_not_a_doctor`
+  - `tests/e2e/test_reconcile.py::test_fr23_a_card_row_and_its_receipt_from_a_merchant_not_in_the_profile_become_one_charge`
+  - `tests/e2e/test_reconcile.py::test_fr23_two_businesses_not_in_the_profile_with_the_same_amount_stay_two_charges`
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-23: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8
 - **Eval:** `tests/e2e/test_reconcile.py`

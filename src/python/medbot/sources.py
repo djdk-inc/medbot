@@ -13,6 +13,9 @@ PROCESSOR_PREFIX = re.compile(
     r"^\s*(?:" + "|".join(re.escape(p) for p in ("SQ", "SQU", "TST", "SP", "PAYPAL", "PP", "CLV")) + r")\s*\*\s*",
     re.IGNORECASE,
 )
+STORE_NUMBER = re.compile(r"#?\d+")
+COMPANY_SUFFIXES = frozenset({"INC", "LLC", "LLP", "LTD", "CORP", "CO", "PLLC", "PC", "PA"})
+SHORTEST_PREFIX_NAME = 5
 DATE_FORMATS = (re.compile(r"(\d{4})-(\d{2})-(\d{2})"), re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})"))
 
 
@@ -66,6 +69,27 @@ def merchant_key(merchant: str) -> str:
     return normalize(PROCESSOR_PREFIX.sub("", merchant))
 
 
+def business_words(merchant: str) -> tuple[str, ...]:
+    words = re.sub(r"[^A-Z0-9#]+", " ", PROCESSOR_PREFIX.sub("", merchant).upper().replace("-", "")).split()
+    kept: list[str] = []
+    for word in words:
+        if kept and STORE_NUMBER.fullmatch(word):
+            break
+        kept.append(word.replace("#", ""))
+    while len(kept) > 1 and kept[-1] in COMPANY_SUFFIXES:
+        kept.pop()
+    return tuple(word for word in kept if word)
+
+
+def same_business(left: str, right: str) -> bool:
+    shorter, longer = sorted((business_words(left), business_words(right)), key=len)
+    if not shorter:
+        return False
+    if shorter == longer:
+        return True
+    return len("".join(shorter)) >= SHORTEST_PREFIX_NAME and longer[: len(shorter)] == shorter
+
+
 def provider_for(profile: Profile, merchant: str) -> tuple[str, str] | None:
     key = merchant_key(merchant)
     for provider in profile.providers:
@@ -76,7 +100,7 @@ def provider_for(profile: Profile, merchant: str) -> tuple[str, str] | None:
 
 
 def same_merchant(profile: Profile, left: str, right: str) -> bool:
-    if merchant_key(left) == merchant_key(right):
+    if merchant_key(left) == merchant_key(right) or same_business(left, right):
         return True
     provider = provider_for(profile, left)
     return provider is not None and provider == provider_for(profile, right)

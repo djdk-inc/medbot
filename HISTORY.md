@@ -370,3 +370,6 @@ HOW TO USE THIS FILE
 ## Status mail moves a claim only when it ties to exactly one (FR-6)
 
 - A status mail with neither an amount nor a date of service no longer counts as tying to the lone open claim, and one that ties to none is flagged rather than retried later: the administrator also mails about claims filed outside medbot, and guessing marked the wrong claim paid. Each flagged mail is a message-level `needs_user` row (no charge id), consumed once.
+## Card rows merge with receipts from merchants not in the profile (FR-23)
+
+- Card descriptors carry store numbers, cities and truncation (`WALGREENS #4411`, `LABCORP OF AMERICA`) that a receipt's provider line lacks. Two names are one business when, after dropping the processor prefix, punctuation, everything from the first store-number token on and trailing company suffixes, their words are equal or the shorter (5+ letters) is the leading words of the longer. Leading words, not any substring, so `CEDAR FAM DENTAL` and `Cedar Family Medicine` stay apart; the amount and 3-day window still bound every merge.
