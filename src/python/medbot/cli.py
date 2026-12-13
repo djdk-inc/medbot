@@ -29,8 +29,9 @@ from medbot import (
     visits,
 )
 from medbot.cleanse import scan_repo
-from medbot.home import ROOT, MedbotError, config, home_root, load_profile, resolve_home
+from medbot.home import ROOT, MedbotError, config, home_root, load_profile, parse_day, resolve_home
 from medbot.oracles import check_ledger, check_packages
+from medbot.sources import read_charges, read_messages
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 
@@ -40,7 +41,7 @@ def emit(payload: dict[str, Any]) -> None:
 
 
 def day(value: str | None) -> date:
-    return date.fromisoformat(value) if value else date.today()
+    return parse_day(value, "--today") if value else date.today()
 
 
 @app.command()
@@ -62,7 +63,12 @@ def run(
 @app.command()
 def metric(today: Annotated[str | None, typer.Option()] = None) -> None:
     home = resolve_home()
-    total, owed = report.unclaimed(ledger.read(home.ledger), day(today))
+    as_of = day(today)
+    load_profile(home)
+    read_charges(home)
+    read_messages(home)
+    report.require_finished_run(home)
+    total, owed = report.unclaimed(ledger.read(home.ledger), as_of)
     emit({"unclaimed_fsa_usd_gt30d": total / 100, "charges": [row["charge_id"] for row in owed]})
 
 

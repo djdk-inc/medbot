@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import PurePosixPath
 from typing import Any, cast
 
-from medbot.home import Home, MedbotError, Profile
+from medbot.home import Home, MedbotError, Profile, iso_day
 
 PROCESSOR_PREFIX = re.compile(
     r"^\s*(?:" + "|".join(re.escape(p) for p in ("SQ", "SQU", "TST", "SP", "PAYPAL", "PP", "CLV")) + r")\s*\*\s*",
@@ -17,7 +17,7 @@ PROCESSOR_PREFIX = re.compile(
 STORE_NUMBER = re.compile(r"#?\d+")
 COMPANY_SUFFIXES = frozenset({"INC", "LLC", "LLP", "LTD", "CORP", "CO", "PLLC", "PC", "PA"})
 SHORTEST_PREFIX_NAME = 5
-DATE_FORMATS = (re.compile(r"(\d{4})-(\d{2})-(\d{2})"), re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})"))
+US_DAY = re.compile(r"([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})")
 
 
 @dataclass(frozen=True)
@@ -58,21 +58,14 @@ def cents(text: str) -> int:
         raise MedbotError(f"not an amount: {text!r}") from error
 
 
-def calendar_day(year: str, month: str, day: str) -> date | None:
+def parse_day(text: str) -> date | None:
+    us = US_DAY.fullmatch(text.strip())
+    if us is None:
+        return iso_day(text.strip())
     try:
-        return date(int(year), int(month), int(day))
+        return date(int(us.group(3)), int(us.group(1)), int(us.group(2)))
     except ValueError:
         return None
-
-
-def parse_day(text: str) -> date | None:
-    iso = DATE_FORMATS[0].search(text)
-    if iso:
-        return calendar_day(iso.group(1), iso.group(2), iso.group(3))
-    us = DATE_FORMATS[1].search(text)
-    if us:
-        return calendar_day(us.group(3), us.group(1), us.group(2))
-    return None
 
 
 def normalize(text: str) -> str:

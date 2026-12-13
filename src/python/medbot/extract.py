@@ -11,8 +11,8 @@ AMOUNT = r"\$?\s*([0-9][0-9,]*\.[0-9]{2})"
 PROVIDER_LABEL = re.compile(r"^provider\s*:\s*(.*)$", re.IGNORECASE)
 LABELED_LINE = re.compile(r"^[^:]{1,40}:")
 PROVIDER_MAX_LINES = 3
-SERVICE_DAY = re.compile(r"date\s*of\s*service\s*:\s*([0-9/\-]+)", re.IGNORECASE)
-DATE_PAID = re.compile(r"date\s*paid\s*:\s*([0-9/\-]+)", re.IGNORECASE)
+SERVICE_DAY = re.compile(r"date\s*of\s*service\s*:\s*([0-9/\-]++)(?!\w)", re.IGNORECASE)
+DATE_PAID = re.compile(r"date\s*paid\s*:\s*([0-9/\-]++)(?!\w)", re.IGNORECASE)
 EOB_AMOUNT = re.compile(r"(?:patient\s*responsibility|you\s*owe|your\s*responsibility)\s*:\s*" + AMOUNT, re.IGNORECASE)
 RECEIPT_AMOUNT = re.compile(
     r"(?:amount\s*paid|amount\s*due|total\s*paid|patient\s*paid)\s*:\s*" + AMOUNT, re.IGNORECASE

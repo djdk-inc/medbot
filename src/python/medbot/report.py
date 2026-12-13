@@ -1,16 +1,18 @@
 import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 from medbot import ledger, pipeline, readonly
-from medbot.home import Home, Profile
+from medbot.home import Home, MedbotError, Profile
 from medbot.ledger import Row
 from medbot.oracles import check_ledger, check_packages
 
 OLDER_THAN = timedelta(days=30)
 STALE_AFTER = timedelta(days=30)
 NOT_OWED = frozenset({"excluded_fsa_card", "ineligible", "declined"})
+RUN_NAME = re.compile(r"[0-9]{8}T[0-9]{12}")
 
 
 def money(amount_cents: int) -> str:
@@ -24,6 +26,16 @@ def payer_for(home: Home, profile: Profile, draft_id: str) -> str:
 
 def candidates(rows: list[Row]) -> dict[str, Row]:
     return {str(row["charge_id"]): row for row in rows if row.get("event") in ("candidate", "excluded_fsa_card")}
+
+
+def require_finished_run(home: Home) -> None:
+    runs = sorted(path for path in home.runs.glob("*") if RUN_NAME.fullmatch(path.name)) if home.runs.is_dir() else []
+    if not runs:
+        raise MedbotError("no run has finished yet; run `medbot run` first")
+    if not (runs[-1] / "report.json").is_file():
+        raise MedbotError(
+            f"the last run, runs/{runs[-1].name}, did not finish; fix what stopped it and run `medbot run` again"
+        )
 
 
 def unclaimed(rows: list[Row], today: date) -> tuple[int, list[Row]]:
