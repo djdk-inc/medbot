@@ -1,14 +1,13 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from itertools import combinations
 
 from medbot.extract import Document, service_day
 from medbot.sources import Charge
 
 MAX_PARTS = 4
 MAX_POOL = 100
-MAX_WORK = 600_000
+MAX_WORK = 300_000
 MAX_WAYS = 400
 PAID_BEFORE_SERVICE = timedelta(days=7)
 PAID_AFTER_SERVICE = timedelta(days=120)
@@ -41,22 +40,54 @@ def paid_for(doc: Document, paid: date) -> bool:
 
 
 def ways(target: int, pool: Sequence[Charge]) -> list[tuple[Charge, ...]]:
-    parts = [charge for charge in pool if 0 < charge.amount_cents < target]
-    if len(parts) > MAX_POOL:
+    parts = sorted((charge for charge in pool if 0 < charge.amount_cents < target), key=lambda c: c.amount_cents)
+    if len(parts) > MAX_POOL or not reachable(target, [charge.amount_cents for charge in parts]):
         return []
+    amounts = [charge.amount_cents for charge in parts]
     at: dict[int, list[int]] = {}
-    for index, charge in enumerate(parts):
-        at.setdefault(charge.amount_cents, []).append(index)
+    for index, amount in enumerate(amounts):
+        at.setdefault(amount, []).append(index)
     found: list[tuple[Charge, ...]] = []
-    for size in range(2, min(MAX_PARTS, len(parts)) + 1):
-        for head in combinations(range(len(parts)), size - 1):
-            rest = target - sum(parts[index].amount_cents for index in head)
+
+    def grow(start: int, need: int, total: int, picked: tuple[int, ...]) -> bool:
+        if need == 0:
             found.extend(
-                (*(parts[index] for index in head), parts[last]) for last in at.get(rest, []) if last > head[-1]
+                (*(parts[index] for index in picked), parts[last])
+                for last in at.get(target - total, [])
+                if last > picked[-1]
             )
-            if len(found) > MAX_WAYS:
-                return found
+            return len(found) > MAX_WAYS
+        for index in range(start, len(amounts)):
+            if total + amounts[index] * (need + 1) > target:
+                break
+            if total + amounts[index] + amounts[-1] * need < target:
+                continue
+            if grow(index + 1, need - 1, total + amounts[index], (*picked, index)):
+                return True
+        return False
+
+    for size in range(2, min(MAX_PARTS, len(parts)) + 1):
+        if grow(0, size - 1, 0, ()):
+            break
     return found
+
+
+def reachable(target: int, amounts: list[int]) -> bool:
+    counts: dict[int, int] = {}
+    for amount in amounts:
+        counts[amount] = counts.get(amount, 0) + 1
+    values = sorted(counts)
+    pairs = {
+        first + second
+        for index, first in enumerate(values)
+        for second in values[index:]
+        if first != second or counts[first] > 1
+    }
+    return (
+        target in pairs
+        or any(target - value in pairs for value in values)
+        or (len(amounts) > 3 and any(target - pair in pairs for pair in pairs))
+    )
 
 
 def tangles(options: list[Visit]) -> list[list[Visit]]:
@@ -195,9 +226,9 @@ def greedy(docs: list[list[Visit]]) -> int:
 def settle(options: list[Visit], flooded: frozenset[str] = frozenset()) -> tuple[list[Visit], list[Visit]]:
     sure: list[Visit] = []
     unsure: list[Visit] = []
-    budget = [MAX_WORK]
     for group in tangles(options):
         found: tuple[list[Visit], list[Visit]]
+        budget = [MAX_WORK]
         try:
             if any(visit.doc.sha256 in flooded for visit in group):
                 raise TooMany

@@ -513,3 +513,9 @@ HOW TO USE THIS FILE
   needs-user at once, and the pairing search's work limit counts its real cost and is shared by the whole run, so
   every probe ends within about 8 seconds. Some dense series that used to settle after a long search now stay
   needs-user: the cost of a run that always ends.
+- Clean-room round 7 (25 planted cases all met) found two more, both fixed. The pairing search's work limit was shared
+  by the whole run, so a heavy series at one provider used it up and an unrelated visit at another provider stayed
+  needs-user; each group now gets its own limit. And the sum search still walked every combination of up to three
+  charges per document even when nothing could add up (a year of weekday copays below their EOBs took 13 seconds);
+  it now checks first whether the amounts can reach the document at all, then walks charges in amount order and
+  stops as soon as a branch overshoots. That run now takes under a second, and the search agrees with brute force.

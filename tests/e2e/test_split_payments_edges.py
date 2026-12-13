@@ -292,3 +292,66 @@ def test_fr35_twenty_five_copay_and_fee_visits_five_days_apart_never_claim_a_cha
     took = timed_run(home, "2027-02-15")
     no_charge_twice(home)
     assert took < 10, f"run took {took:.1f}s"
+
+
+DENTAL = "BRIGHT SMILE DENT"
+
+
+def dental_eob(message_id: str, service: str, responsibility: str) -> dict[str, str]:
+    return {
+        "id": message_id,
+        "date": "2026-09-25",
+        "from": "eob@plan.example.com",
+        "subject": "Your Explanation of Benefits",
+        "body": f"Explanation of Benefits\nProvider: Bright Smile Dental\nDate of service: {service}\n"
+        f"Patient responsibility: ${responsibility}\n",
+    }
+
+
+def competing_dental_visits() -> tuple[list[str], list[dict[str, str]]]:
+    rows = [
+        row("2026-08-01", 3_000, DENTAL, "a1"),
+        row("2026-08-02", 4_000, DENTAL, "a2"),
+        row("2026-08-20", 6_000, DENTAL, "a3"),
+        row("2026-09-02", 7_000, DENTAL, "a4"),
+        row("2026-09-10", 5_000, DENTAL, "a5"),
+    ]
+    return rows, [dental_eob("d1", "2026-08-01", "100.00"), dental_eob("d2", "2026-08-05", "120.00")]
+
+
+def dental_drafts(home: Path) -> list[tuple[int, list[str]]]:
+    txn = {charge: name for name, charge in by_txn(home).items()}
+    return sorted(
+        (int(d["amount_cents"]), sorted(txn[c] for c in d["charge_ids"]))
+        for d in pending(home)
+        if d["claim_kind"] == "fsa" and d["provider"] == "Bright Smile Dental"
+    )
+
+
+def test_fr35_a_visit_at_another_provider_is_settled_whatever_a_tangled_series_costs(tmp_path: Path) -> None:
+    dental_rows, dental_mails = competing_dental_visits()
+    alone = home_with(tmp_path, dental_rows, dental_mails, name="alone")
+    ok(alone, "run", "--today", "2027-02-15")
+    assert dental_drafts(alone) == [(10_000, ["a2", "a3"]), (12_000, ["a4", "a5"])]
+    elm_rows, elm_mails = copay_and_fee_series(32, 7)
+    both = home_with(tmp_path, elm_rows + dental_rows, elm_mails + dental_mails, name="both")
+    ok(both, "run", "--today", "2027-02-15")
+    assert dental_drafts(both) == dental_drafts(alone)
+
+
+def test_fr35_a_year_of_weekday_copays_below_their_eobs_ends_within_ten_seconds(tmp_path: Path) -> None:
+    rows: list[str] = []
+    mails: list[dict[str, str]] = []
+    day = date(2026, 1, 5)
+    visit = 0
+    while day < date(2026, 12, 1):
+        if day.weekday() < 5:
+            rows.append(row(day, 2_000, "ELM ST PRIMARY", f"c{visit}"))
+            mails.append(elm_eob(f"e{visit}", day, 3_500 + visit % 50))
+            visit += 1
+        day += timedelta(days=1)
+    home = home_with(tmp_path, rows, mails)
+    took = timed_run(home, "2027-02-15")
+    assert pending(home) == []
+    assert len(needs_user(home)) == visit
+    assert took < 10, f"run took {took:.1f}s"

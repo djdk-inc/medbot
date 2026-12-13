@@ -1384,6 +1384,26 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   charge, so the visit is claimed once. A payment with its own matching EOB or receipt stays its own claim. When the
   charges could add up to the visit's amount more than one way, nothing is drafted and the user is told why.
 - **Acceptance:**
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_two_visits_whose_only_way_is_the_same_charges_draft_nothing_and_say_why`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_visit_in_every_best_pairing_is_drafted_when_same_amount_visits_share_its_charges`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_rerun_after_a_settled_visit_takes_one_way_of_a_competing_visit_adds_nothing`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_rerun_after_a_split_takes_the_document_a_lone_charge_was_compared_to_adds_nothing`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_dateless_total_receipt_before_the_balance_leaves_no_charge_of_the_visit_as_amount_differs`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_dated_total_receipt_before_the_balance_and_the_eob_leaves_no_charge_of_the_visit_as_amount_differs`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_later_visit_documented_only_by_a_dateless_receipt_is_claimed_after_an_earlier_visit_of_that_amount`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_the_same_two_visits_in_one_run_and_across_runs_are_claimed_the_same_way`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_twelve_visits_paying_a_fixed_copay_and_a_fixed_fee_are_twelve_claims_within_ten_seconds`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_twenty_visits_paying_a_fixed_copay_and_a_fixed_fee_are_twenty_claims`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_sixty_one_visits_six_days_apart_with_one_copay_amount_say_why_within_ten_seconds`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_forty_five_fixed_copay_visits_with_one_extra_copay_draft_the_forced_visits_within_ten_seconds`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_second_copy_of_a_dateless_total_receipt_after_the_split_claim_adds_nothing`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_dateless_total_receipt_and_its_eob_are_one_claim_whatever_the_payment_day`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_later_visit_with_a_dated_receipt_of_the_same_amount_is_its_own_claim`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_sixty_ten_dollar_charges_and_a_forty_dollar_eob_draft_nothing_and_say_why_within_ten_seconds`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_twice_weekly_visits_for_half_a_year_never_claim_a_charge_twice_within_ten_seconds`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_twenty_five_copay_and_fee_visits_five_days_apart_never_claim_a_charge_twice_within_ten_seconds`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_visit_at_another_provider_is_settled_whatever_a_tangled_series_costs`
+  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_year_of_weekday_copays_below_their_eobs_ends_within_ten_seconds`
   - `tests/e2e/test_split_payments.py::test_fr35_a_copay_and_a_balance_for_one_visit_become_one_claim_for_the_eob_amount`
   - `tests/e2e/test_split_payments.py::test_fr35_a_read_only_run_plans_the_one_claim_and_writes_nothing`
   - `tests/e2e/test_split_payments.py::test_fr35_the_split_claim_files_once_and_both_charges_leave_the_metric`
@@ -1445,24 +1465,6 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_split_payments_more.py::test_fr35_a_dateless_total_receipt_before_both_the_balance_and_the_eob_never_claims_the_visit_twice`
   - `tests/e2e/test_split_payments_more.py::test_fr35_nine_paid_up_visits_with_one_copay_amount_are_nine_claims`
   - `tests/e2e/test_split_payments_more.py::test_fr35_a_dated_total_receipt_before_both_the_balance_and_the_eob_never_claims_the_visit_twice`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_two_visits_whose_only_way_is_the_same_charges_draft_nothing_and_say_why`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_visit_in_every_best_pairing_is_drafted_when_same_amount_visits_share_its_charges`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_rerun_after_a_settled_visit_takes_one_way_of_a_competing_visit_adds_nothing`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_rerun_after_a_split_takes_the_document_a_lone_charge_was_compared_to_adds_nothing`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_dateless_total_receipt_before_the_balance_leaves_no_charge_of_the_visit_as_amount_differs`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_dated_total_receipt_before_the_balance_and_the_eob_leaves_no_charge_of_the_visit_as_amount_differs`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_later_visit_documented_only_by_a_dateless_receipt_is_claimed_after_an_earlier_visit_of_that_amount`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_the_same_two_visits_in_one_run_and_across_runs_are_claimed_the_same_way`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_twelve_visits_paying_a_fixed_copay_and_a_fixed_fee_are_twelve_claims_within_ten_seconds`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_twenty_visits_paying_a_fixed_copay_and_a_fixed_fee_are_twenty_claims`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_sixty_one_visits_six_days_apart_with_one_copay_amount_say_why_within_ten_seconds`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_forty_five_fixed_copay_visits_with_one_extra_copay_draft_the_forced_visits_within_ten_seconds`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_second_copy_of_a_dateless_total_receipt_after_the_split_claim_adds_nothing`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_dateless_total_receipt_and_its_eob_are_one_claim_whatever_the_payment_day`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_a_later_visit_with_a_dated_receipt_of_the_same_amount_is_its_own_claim`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_sixty_ten_dollar_charges_and_a_forty_dollar_eob_draft_nothing_and_say_why_within_ten_seconds`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_twice_weekly_visits_for_half_a_year_never_claim_a_charge_twice_within_ten_seconds`
-  - `tests/e2e/test_split_payments_edges.py::test_fr35_twenty_five_copay_and_fee_visits_five_days_apart_never_claim_a_charge_twice_within_ten_seconds`
 - **Status:** open
 - **PR:** none yet
 - **Eval:** `tests/e2e/test_split_payments.py`, `tests/e2e/test_split_payments_more.py`,
