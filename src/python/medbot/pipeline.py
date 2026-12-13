@@ -299,13 +299,13 @@ def tie(context: Context, doc: Document, drafts: dict[str, Row], states: dict[st
         if ledger.claim_kind(draft) != "fsa":
             continue
         open_count += 1
-        if doc.amount_cents is not None and doc.amount_cents != draft.get("amount_cents"):
+        if doc.amounts and draft.get("amount_cents") not in doc.amounts:
             continue
         approval = json.loads((context.home.approvals / f"{draft_id}.json").read_text(encoding="utf-8"))
-        if doc.service_day is not None and str(doc.service_day) != approval["date_of_service"]:
+        if doc.service_days and date.fromisoformat(approval["date_of_service"]) not in doc.service_days:
             continue
         matched.append(draft_id)
-    if doc.amount_cents is None and doc.service_day is None:
+    if not doc.amounts and not doc.service_days:
         return None, f"status mail names no amount or date of service; {claims_word(open_count)} open"
     if len(matched) == 1:
         return matched[0], ""
@@ -337,7 +337,7 @@ def watch(context: Context, rows: list[Row]) -> list[Row]:
         head["claim_kind"] = "fsa"
         event: Row = {**head, "event": doc.status, "message_id": message_id, "day": str(doc.received)}
         if doc.status == "paid":
-            event["amount_cents"] = doc.amount_cents
+            event["amount_cents"] = draft["amount_cents"] if draft["amount_cents"] in doc.amounts else None
         new.append(event)
         states[draft_id] = event
     return new

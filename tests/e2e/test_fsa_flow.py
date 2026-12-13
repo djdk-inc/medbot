@@ -276,3 +276,67 @@ def test_fr6_status_mail_whose_amount_fits_two_claims_moves_neither(tmp_path: Pa
     ok(home, "run", "--today", "2026-12-12")
     assert events(home, "paid") == []
     assert [row.get("message_id") for row in events(home, "needs_user")].count("m8") == 1
+
+
+def draft_on(home: Path, day: str, draft_ids: list[str]) -> str:
+    for draft_id in draft_ids:
+        saved = json.loads((home / "approvals" / f"{draft_id}.json").read_text(encoding="utf-8"))
+        if saved["date_of_service"] == day:
+            return draft_id
+    raise AssertionError(day)
+
+
+def test_fr6_status_mail_in_prose_naming_the_amount_and_date_moves_its_one_claim(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    draft_ids = two_packaged_claims(home, "120.00")
+    prose = (
+        "Good news! Your claim for $120.00 for services on 10/20/2026 has been approved. "
+        "We reimbursed $120.00 to your account. Your remaining balance is $180.00.\n"
+    )
+    write_messages(home, [status_mail("s1", prose)])
+    ok(home, "run", "--today", "2026-12-12")
+    paid = events(home, "paid")
+    assert [row["draft_id"] for row in paid] == [draft_on(home, "2026-10-20", draft_ids)]
+    assert paid[0]["amount_cents"] == 12000
+    assert [row for row in events(home, "needs_user") if "message_id" in row] == []
+    labelled = "Your claim was processed for services rendered on September 2, 2026.\nAmount paid: USD 180.00\n"
+    write_messages(home, [status_mail("s2", labelled)])
+    ok(home, "run", "--today", "2026-12-12")
+    assert sorted(str(row["draft_id"]) for row in events(home, "paid")) == sorted(draft_ids)
+
+
+def test_fr6_prose_status_mail_where_two_claims_share_an_amount_never_moves_the_wrong_one(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    draft_ids = two_packaged_claims(home, "180.00")
+    write_messages(
+        home,
+        [
+            status_mail("s1", "Your reimbursement of $180.00 has been paid to your account.\n"),
+            status_mail("s2", "Your claim for $180.00 for services on 11/03/2026 has been paid.\n"),
+        ],
+    )
+    ok(home, "run", "--today", "2026-12-12")
+    assert events(home, "paid") == []
+    reasons = {str(row["message_id"]): str(row["reason"]) for row in events(home, "needs_user") if "message_id" in row}
+    assert reasons == {"s1": "status mail ties to 2 claims", "s2": "status mail ties to no open claim"}
+    write_messages(home, [status_mail("s3", "Your claim for $180.00 for services on Oct 20, 2026 has been paid.\n")])
+    ok(home, "run", "--today", "2026-12-12")
+    paid = events(home, "paid")
+    assert [row["draft_id"] for row in paid] == [draft_on(home, "2026-10-20", draft_ids)]
+    assert paid[0]["message_id"] == "s3"
+
+
+def test_fr6_a_status_mail_needs_you_line_clears_when_the_user_declines_it(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    two_packaged_claims(home, "120.00")
+    write_messages(home, [status_mail("s1", "Your claim has been approved and reimbursed.\n")])
+    flagged = last_json(home, "run", "--today", "2026-12-12")
+    assert "needs you: status mail s1" in (home / "reports" / "latest.md").read_text(encoding="utf-8")
+    assert ok(home, "decline", "s1") == "declined s1\n"
+    cleared = last_json(home, "run", "--today", "2026-12-12")
+    assert "status mail s1" not in (home / "reports" / "latest.md").read_text(encoding="utf-8")
+    assert cast(int, cleared["open_items"]) == cast(int, flagged["open_items"]) - 1
+    assert events(home, "paid") == []
+    refused = medbot(home, "decline", "s9")
+    assert refused.returncode != 0
+    assert "no charge, draft or status mail named s9" in refused.stderr
