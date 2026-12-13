@@ -355,3 +355,49 @@ def test_fr35_a_year_of_weekday_copays_below_their_eobs_ends_within_ten_seconds(
     assert pending(home) == []
     assert len(needs_user(home)) == visit
     assert took < 10, f"run took {took:.1f}s"
+
+
+def visit_with_receipt_and_two_stray_charges() -> tuple[list[str], list[dict[str, str]]]:
+    rows = [
+        row("2026-09-08", 4_000, ELM, "a"),
+        row("2026-10-02", 14_000, ELM, "b"),
+        row("2026-09-25", 6_000, ELM, "c"),
+        row("2026-09-27", 12_000, ELM, "d"),
+    ]
+    mails = [elm_eob("e1", "2026-09-08", 18_000), dateless_receipt("r1", "2026-10-02", "180.00")]
+    return rows, mails
+
+
+def test_fr35_an_eob_and_its_dateless_total_receipt_never_back_two_claims_for_one_visit(tmp_path: Path) -> None:
+    rows, mails = visit_with_receipt_and_two_stray_charges()
+    home = home_with(tmp_path, rows, mails)
+    ok(home, "run", "--today", TODAY)
+    assert drafted_txns(home) == []
+    reasons = reasons_by_txn(home)
+    assert sorted(reasons) == ["a", "b", "c", "d"]
+    assert all("more than one way" in reason for reason in reasons.values())
+
+
+def test_fr35_an_eob_claimed_in_an_earlier_run_keeps_its_dateless_receipt_from_a_second_claim(tmp_path: Path) -> None:
+    rows, mails = visit_with_receipt_and_two_stray_charges()
+    home = home_with(tmp_path, rows[:2], mails)
+    ok(home, "run", "--today", TODAY)
+    (home / "charges" / "card.csv").write_text(HEADER + "".join(rows), encoding="utf-8")
+    ok(home, "run", "--today", TODAY)
+    assert drafted_txns(home) == [(18_000, ["a", "b"])]
+
+
+def test_fr35_a_hundred_charges_that_add_up_to_many_eobs_end_within_ten_seconds(tmp_path: Path) -> None:
+    rows = [
+        row(date(2026, 10, 1) + timedelta(days=i % 7), 20_000 + (i * 2_654_435_761) % 4_000, ELM, f"f{i}")
+        for i in range(100)
+    ]
+    mails = [
+        elm_eob(f"e{i}", date(2026, 7, 1) + timedelta(days=i % 95), 88_000 + (i * 40_503 + 977) % 4_000)
+        for i in range(160)
+    ]
+    home = home_with(tmp_path, rows, mails)
+    took = timed_run(home)
+    assert drafted_txns(home) == []
+    assert len(needs_user(home)) == 100
+    assert took < 10, f"run took {took:.1f}s"

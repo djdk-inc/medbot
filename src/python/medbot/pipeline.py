@@ -360,6 +360,9 @@ def split_visits(context: Context, charges: list[Charge], owners: dict[str, set[
                 by_parts.setdefault(ids, []).append(visit)
     options = [visit for found in by_parts.values() for visit in one_per_visit(found)]
     sure, unsure = settle(options, frozenset(flooded))
+    twins = twin_visits(context, sure)
+    sure = [visit for visit in sure if visit not in twins]
+    unsure = [*unsure, *twins]
     visits = {charge.charge_id: visit for visit in sure for charge in visit.charges}
     tangled: dict[str, str] = {}
     for visit in sorted(unsure, key=lambda visit: -(charged_amount(context.profile, visit.doc) or 0)):
@@ -384,6 +387,26 @@ def split_visits(context: Context, charges: list[Charge], owners: dict[str, set[
                 "reason": reason,
             }
     return Splits(visits, tangled, covered)
+
+
+def twin_visits(context: Context, sure: list[Visit]) -> list[Visit]:
+    twins: list[Visit] = []
+    for index, visit in enumerate(sure):
+        for other in sure[index + 1 :]:
+            if (
+                visit.provider == other.provider
+                and visit.doc.sha256 != other.doc.sha256
+                and charged_amount(context.profile, visit.doc) == charged_amount(context.profile, other.doc)
+                and same_visit(
+                    visit.doc,
+                    {charge.day for charge in visit.charges},
+                    other.doc,
+                    {charge.day for charge in other.charges},
+                    visit.provider,
+                )
+            ):
+                twins.extend(item for item in (visit, other) if item not in twins)
+    return twins
 
 
 def evaluate_visit(context: Context, visit: Visit, drafted: set[str]) -> list[Row]:

@@ -91,17 +91,22 @@ def reachable(target: int, amounts: list[int]) -> bool:
 
 
 def tangles(options: list[Visit]) -> list[list[Visit]]:
-    groups: list[tuple[set[str], set[str], list[Visit]]] = []
+    parent: dict[str, str] = {}
+
+    def root(node: str) -> str:
+        while parent.setdefault(node, node) != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
     for visit in options:
-        joined = [group for group in groups if visit.charge_ids & group[0] or visit.doc.sha256 in group[1]]
-        merged: tuple[set[str], set[str], list[Visit]] = (set(visit.charge_ids), {visit.doc.sha256}, [visit])
-        for group in joined:
-            groups.remove(group)
-            merged[0].update(group[0])
-            merged[1].update(group[1])
-            merged[2].extend(group[2])
-        groups.append(merged)
-    return [group[2] for group in groups]
+        anchor = root("doc " + visit.doc.sha256)
+        for charge_id in visit.charge_ids:
+            parent[root("charge " + charge_id)] = anchor
+    groups: dict[str, list[Visit]] = {}
+    for visit in options:
+        groups.setdefault(root("doc " + visit.doc.sha256), []).append(visit)
+    return list(groups.values())
 
 
 def pairs(edges: set[tuple[str, str]]) -> int:
