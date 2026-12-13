@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import tomllib
 import urllib.request
@@ -21,17 +22,28 @@ GOOGLE_SCOPES = ",".join(
 )
 METADATA_TOKEN = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
 GCLOUD_TOKEN = ("gcloud", "auth", "application-default", "print-access-token")
+ISO_DAY = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
 
 
 class MedbotError(Exception):
     pass
 
 
-def parse_day(value: str, flag: str) -> date:
+def iso_day(value: str) -> date | None:
+    found = ISO_DAY.fullmatch(value)
+    if found is None:
+        return None
     try:
-        return date.fromisoformat(value)
-    except ValueError as error:
-        raise MedbotError(f"{flag} must be YYYY-MM-DD, got {value!r}") from error
+        return date(int(found.group(1)), int(found.group(2)), int(found.group(3)))
+    except ValueError:
+        return None
+
+
+def parse_day(value: str, flag: str) -> date:
+    found = iso_day(value)
+    if found is None:
+        raise MedbotError(f"{flag} must be YYYY-MM-DD, got {value!r}")
+    return found
 
 
 def parse_moment(value: str, flag: str) -> datetime:
@@ -142,10 +154,10 @@ def profile_day(fsa: dict[str, Any], key: str) -> date:
         raise MedbotError(
             f"NEEDS DAVID: profile.toml: [fsa] is missing {key}; fill it in from docs/profile.example.toml"
         )
-    try:
-        return date.fromisoformat(str(fsa[key]))
-    except ValueError as error:
-        raise MedbotError(f"profile.toml: [fsa] {key} must be YYYY-MM-DD, got {str(fsa[key])!r}") from error
+    found = iso_day(str(fsa[key]))
+    if found is None:
+        raise MedbotError(f"profile.toml: [fsa] {key} must be YYYY-MM-DD, got {str(fsa[key])!r}")
+    return found
 
 
 def load_profile(home: Home) -> Profile:

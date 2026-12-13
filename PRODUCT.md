@@ -36,9 +36,13 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 - A missing data home or `profile.toml` stops the run with *"medbot: data home <path> has no profile.toml ..."*.
 - `docs/profile.example.toml` shows every `profile.toml` key with synthetic values.
 - A charges CSV may start with a UTF-8 byte-order mark (Excel and bank exports often do). A CSV missing `date`,
-  `amount` or `merchant` stops with *"medbot: <file>: missing column <name> (needs date,amount,merchant)"*; a bad date
-  or amount names the file too. A `profile.toml` plan-year date that is not `YYYY-MM-DD` stops with
-  *"medbot: profile.toml: [fsa] <key> must be YYYY-MM-DD, got <value>"*.
+  `amount` or `merchant` stops with *"medbot: <file>: missing column <name> (needs date,amount,merchant)"*. A CSV
+  `date` is `YYYY-MM-DD` or `M/D/YYYY` in ASCII digits and nothing else: any other value (an impossible day, a time
+  after it, trailing text, a 5-digit year, `20260902`, full-width digits) stops with *"medbot: <file>: row <n>: bad
+  date <value>"*, and a bad amount names the file too. A `profile.toml` plan-year date that is not exactly
+  `YYYY-MM-DD` (so not `20260101` or `2026-W01-1`) stops with *"medbot: profile.toml: [fsa] <key> must be YYYY-MM-DD,
+  got <value>"*. In mail, a `Date of service:` or `Date paid:` label, or a message `date`, in any other form reads as
+  no date, and the usual needs-user paths apply.
 - A mail's `attachments` entry is a `{name, path}` object or a plain path string. A path is read relative to `mail/`,
   else to the data home (never `secrets/` or outside it). A path that resolves nowhere is an unreadable attachment
   (section 2), and when its mail names no charge's provider, `run` stops with *"medbot: mail message <id>: attachment
@@ -152,7 +156,11 @@ FSA claim the administrator confirmed (submitted or paid, read from its status m
 `medbot submit`. An insurance claim never counts. A claim packaged but unconfirmed still
 counts: the metric reads the administrator, not medbot's own record. Target: $0.
 
-- `medbot metric [--today ...]` prints `{"unclaimed_fsa_usd_gt30d": X, "charges": [...]}`.
+- `medbot metric [--today ...]` prints `{"unclaimed_fsa_usd_gt30d": X, "charges": [...]}`. It never prints a figure
+  from inputs it cannot read or from a run that failed: it reads `profile.toml`, the charges CSVs and the mail first
+  and stops with the same `medbot:` error a run would; it stops with *"medbot: no run has finished yet; run `medbot
+  run` first"* before any run, and with *"medbot: the last run, runs/<run>, did not finish; fix what stopped it and run
+  `medbot run` again"* when the newest run has no `report.json`.
 
 ## 4. The runtime judge
 
@@ -612,6 +620,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Acceptance:**
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr2_fr3_a_run_finds_documents_and_classifies_every_off_fsa_medical_charge`
   - `tests/e2e/test_reconcile.py::test_fr2_a_receipt_with_no_date_of_service_documents_the_card_charge_it_merges_into`
+  - `tests/e2e/test_fsa_flow.py::test_fr2_a_mail_date_of_service_in_any_other_form_reads_as_no_date`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-2: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
@@ -704,6 +713,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr6_fr7_status_mail_moves_the_claim_and_the_metric_reads_the_administrator`
   - `tests/e2e/test_fsa_flow.py::test_fr7_fr8_declined_charges_leave_the_metric_and_are_never_redrafted`
   - `tests/e2e/test_fsa_flow.py::test_fr7_a_charge_outside_the_claimable_plan_year_is_needs_user`
+  - `tests/e2e/test_fsa_flow.py::test_fr7_metric_never_reports_a_figure_from_a_failed_run_or_an_unreadable_input`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-7: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
@@ -886,6 +896,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_init.py::test_init_builds_an_empty_data_home_that_runs_and_holds_no_secret`
   - `tests/e2e/test_init.py::test_init_never_overwrites_an_existing_profile`
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr21_a_csv_missing_a_column_or_a_bad_profile_date_stops_with_one_medbot_error`
+  - `tests/e2e/test_fsa_flow.py::test_fr21_a_profile_plan_year_date_in_any_other_form_stops_with_one_medbot_error`
 - **Status:** done (2026-12-11); proven by the node ids under Acceptance, each run as `FR-21: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/0a7267d7721188c7e515a70037de5132ec53ec5d (merge of prepare/yes, no pull request)
 - **Eval:** `tests/e2e/test_init.py`, run per node id by `tests/conformance/test_fr_acceptance.py`

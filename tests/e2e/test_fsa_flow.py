@@ -395,7 +395,19 @@ def test_fr1_fr21_a_csv_missing_a_column_or_a_bad_profile_date_stops_with_one_me
     assert result.stderr.strip() == "medbot: profile.toml: [fsa] plan_year_start must be YYYY-MM-DD, got 'Jan 1'"
 
 
-@pytest.mark.parametrize("bad", ["2026-02-30", "13/45/2026"])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "2026-02-30",
+        "13/45/2026",
+        "99999-01-01",
+        "2026-02-28x",
+        "2026-06-15T25:00",
+        "\uff12\uff10\uff12\uff16-01-01",
+        "20260902",
+        "on 2026-09-02",
+    ],
+)
 def test_fr1_a_charges_row_with_an_impossible_date_stops_with_one_medbot_error(tmp_path: Path, bad: str) -> None:
     home = build_home(tmp_path / "home")
     (home / "charges" / "card.csv").write_text(
@@ -406,6 +418,58 @@ def test_fr1_a_charges_row_with_an_impossible_date_stops_with_one_medbot_error(t
     result = medbot(home, "run", "--today", TODAY)
     assert result.returncode != 0
     assert result.stderr.strip() == f"medbot: card.csv: row 3: bad date {bad!r}"
+
+
+@pytest.mark.parametrize("bad", ["20260101", "2026-W01-1", "\uff12\uff10\uff12\uff16-01-01", "2026-01-01T00:00"])
+def test_fr21_a_profile_plan_year_date_in_any_other_form_stops_with_one_medbot_error(tmp_path: Path, bad: str) -> None:
+    home = build_home(tmp_path / "home")
+    profile = home / "profile.toml"
+    profile.write_text(profile.read_text(encoding="utf-8").replace('"2026-01-01"', f'"{bad}"'), encoding="utf-8")
+    result = medbot(home, "run", "--today", TODAY)
+    assert result.returncode != 0
+    assert result.stderr.strip() == f"medbot: profile.toml: [fsa] plan_year_start must be YYYY-MM-DD, got {bad!r}"
+
+
+@pytest.mark.parametrize("label", ["2026-09-02x", "2026-09-02T10:00", "99999-09-02", "2026-9-2"])
+def test_fr2_a_mail_date_of_service_in_any_other_form_reads_as_no_date(tmp_path: Path, label: str) -> None:
+    home = build_home(tmp_path / "home")
+    messages = [
+        {**message, "body": message["body"].replace("Date of service: 2026-09-02", f"Date of service: {label}")}
+        for message in MESSAGES
+    ]
+    (home / "mail" / "messages.jsonl").unlink()
+    write_messages(home, messages)
+    ok(home, "run", "--today", TODAY)
+    bright = next(str(row["charge_id"]) for row in events(home, "candidate") if row["source_txn_id"] == "t1")
+    assert bright in {str(row["charge_id"]) for row in events(home, "needs_user")}
+    assert pending(home) == []
+
+
+def test_fr7_metric_never_reports_a_figure_from_a_failed_run_or_an_unreadable_input(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    result = medbot(home, "metric", "--today", TODAY)
+    assert result.returncode != 0
+    assert result.stderr.strip() == "medbot: no run has finished yet; run `medbot run` first"
+    ok(home, "run", "--today", TODAY)
+    assert last_json(home, "metric", "--today", TODAY)["unclaimed_fsa_usd_gt30d"] == 240.0
+    stray = {"id": "m9", "date": "2026-11-01", "from": "someone@example.com", "attachments": ["gone/eob.pdf"]}
+    with (home / "mail" / "messages.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(stray) + "\n")
+    assert medbot(home, "run", "--today", TODAY).returncode != 0
+    result = medbot(home, "metric", "--today", TODAY)
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert result.stderr.startswith("medbot: the last run, runs/")
+    assert result.stderr.strip().endswith("did not finish; fix what stopped it and run `medbot run` again")
+    (home / "mail" / "messages.jsonl").unlink()
+    write_messages(home, MESSAGES)
+    with (home / "charges" / "card.csv").open("a", encoding="utf-8") as handle:
+        handle.write("2026-02-28x,20.00,CVS,1111,t9\n")
+    assert medbot(home, "run", "--today", TODAY).returncode != 0
+    result = medbot(home, "metric", "--today", TODAY)
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert result.stderr.strip() == "medbot: card.csv: row 8: bad date '2026-02-28x'"
 
 
 def test_fr5_pending_prints_human_lines_then_one_json_line_and_json_flag_prints_only_json(tmp_path: Path) -> None:
