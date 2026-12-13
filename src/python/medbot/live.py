@@ -124,6 +124,7 @@ def read_eligibility(context: Context) -> None:
 
 @step("FR-5", "approval")
 def read_approvals(context: Context) -> None:
+    profile(context)
     approvals.pending(context.home)
 
 
@@ -136,11 +137,13 @@ def read_status_mail(context: Context) -> None:
 
 @step("FR-7", "metric")
 def read_metric(context: Context) -> None:
+    profile(context)
     report.unclaimed(ledger.read(context.home.ledger), context.today)
 
 
 @step("FR-8", "no duplicates")
 def read_ledger(context: Context) -> None:
+    profile(context)
     oracles.check_ledger(ledger.read(context.home.ledger))
 
 
@@ -328,7 +331,7 @@ def read_attachments(context: Context) -> None:
     require_mailbox(context)
     for message in sources.read_messages(context.home):
         for attachment in message.attachments:
-            attachments.read(context.home.mail.parent, attachment, None)
+            attachments.read(context.home.root, attachment, None)
 
 
 @step("FR-25", "insurance and FSA claims")

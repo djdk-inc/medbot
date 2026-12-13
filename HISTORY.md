@@ -222,6 +222,10 @@ HOW TO USE THIS FILE
   hedge or a question is `unknown`, because a wrong in-network answer costs the user money and `unknown` costs a call.
 - `config/directories.toml` lists only directories checked to answer publicly. UnitedHealthcare's and Humana's public
   endpoints did not answer a browser read from the cloud that day, so they are not listed.
+- Clean room (2026-12-13, 30 random cases from a blind case writer, a fresh executor, a blind judge): fixed a
+  multi-word family name searched by its first word, an unreachable FHIR directory read as `unknown` instead of a
+  Failed receipt, and `/metadata` detection that never ran. Two matching practitioners where one lists no network stay
+  `unknown`: medbot can't tell which one the user means.
 - Recorded pages are trimmed to the fields the reader uses. Cases built around a recorded resource (a second network,
   a second practitioner) say so in `cases.json`.
 
@@ -391,3 +395,20 @@ HOW TO USE THIS FILE
 ## Status mail moves a claim only when it ties to exactly one (FR-6)
 
 - A status mail with neither an amount nor a date of service no longer counts as tying to the lone open claim, and one that ties to none is flagged rather than retried later: the administrator also mails about claims filed outside medbot, and guessing marked the wrong claim paid. Each flagged mail is a message-level `needs_user` row (no charge id), consumed once.
+
+## An empty data home never passes the live check (FR-22)
+
+- The first live check on the Mac (2026-12-12) ran against a data home with no `profile.toml` and reported pass for
+  FR-5, FR-7 and FR-8: approvals and the ledger read as empty lists, so nothing was checked. Those steps now require
+  the profile first, like FR-1, and fail with NEEDS DAVID on an empty home.
+## Card rows merge with receipts from merchants not in the profile (FR-23)
+
+- Card descriptors carry store numbers, cities and truncation (`WALGREENS #4411`, `LABCORP OF AMERICA`) that a receipt's provider line lacks. Two names are one business when, after dropping the processor prefix, punctuation, everything from the first store-number token on and trailing company suffixes, their words are equal or the shorter (5+ letters) is the leading words of the longer. Leading words, not any substring, so `CEDAR FAM DENTAL` and `Cedar Family Medicine` stay apart; the amount and 3-day window still bound every merge.
+- Prose status mail (2026-12-13): every claim-word amount and every service-word date in the mail is a candidate, and a claim ties when its amount and date are each among them; uniqueness across open claims, not picking one value, is what keeps a wrong claim from moving. A flagged mail clears by `medbot decline <id>` (section 5's one resolve verb), not by a later mail moving some claim: an ambiguous mail names no single claim to wait on.
+## Hand-added attachment entries (FR-24)
+
+- An attachment path falls back from `mail/` to the data home because hand-added mail names files from the home, but never into `secrets/`, so a mail entry cannot feed a token to the sandbox. A missing file whose mail names no charge's provider stops `run` instead of warning: it would otherwise be invisible, and the entry stays wrong until the user fixes it.
+- A profile holding only `[google] auth = "gcloud"` crashed 14 live steps with a bare `KeyError: 'fsa'`. The profile
+  loader now names the missing `[fsa]` plan-year keys with NEEDS DAVID.
+- The same run reached Gmail and Calendar and got 403 `ACCESS_TOKEN_SCOPE_INSUFFICIENT`: an application-default login
+  without `--scopes` grants only cloud-platform, email and openid.

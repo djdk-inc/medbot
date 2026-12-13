@@ -35,6 +35,14 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 
 - A missing data home or `profile.toml` stops the run with *"medbot: data home <path> has no profile.toml ..."*.
 - `docs/profile.example.toml` shows every `profile.toml` key with synthetic values.
+- A charges CSV may start with a UTF-8 byte-order mark (Excel and bank exports often do). A CSV missing `date`,
+  `amount` or `merchant` stops with *"medbot: <file>: missing column <name> (needs date,amount,merchant)"*; a bad date
+  or amount names the file too. A `profile.toml` plan-year date that is not `YYYY-MM-DD` stops with
+  *"medbot: profile.toml: [fsa] <key> must be YYYY-MM-DD, got <value>"*.
+- A mail's `attachments` entry is a `{name, path}` object or a plain path string. A path is read relative to `mail/`,
+  else to the data home (never `secrets/` or outside it). A path that resolves nowhere is an unreadable attachment
+  (section 2), and when its mail names no charge's provider, `run` stops with *"medbot: mail message <id>: attachment
+  ..."*. A `messages.jsonl` line that is not JSON, has no `id` or has a malformed entry stops `run` with a `medbot:` error.
 - `[insurance] payer` (and `member_id`) is optional. With a payer, a charge the provider did not bill to insurance
   also gets an insurance claim (section 2). Without it, only FSA claims are drafted.
 - Google auth for Calendar and Sheets: `secrets/google_token` wins when present; otherwise `[google] auth = "gcloud"` in
@@ -56,7 +64,10 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 1. **Find.** A run first reads every mail attachment (PDF or image) once, inside the throwaway sandbox
    (`medbot sandbox`, below): a text-layer PDF is read as text, a scan through OCR. Each readable attachment becomes a
    document read exactly like a mail body. Charges come from the card exports and from email receipts; a card row and
-   a receipt with the same amount and merchant, dated within 3 days of each other, are one charge. A charge is a
+   a receipt with the same amount and merchant, dated within 3 days of each other, are one charge. Two merchant
+   names are the same merchant when they are one provider in the profile, or, in or out of the profile, the same
+   business once case, punctuation, store numbers (`#4411`) and what follows them, and company suffixes are dropped
+   (`WALGREENS #4411` and `Walgreens`, `LABCORP OF AMERICA` and `LabCorp`). A charge is a
    candidate when its merchant matches a provider in `profile.toml` (name or alias) or looks
    medical (pharmacy, dental, clinic, optical, lab and similar, a lab such as LabCorp or Quest Diagnostics, a hearing-aid
    merchant such as Miracle-Ear or Beltone, or a practitioner title such as DDS, DMD, MD, OD, DPM, DO or DR as a whole word after any card-processor prefix like `SQ *`). A card row exported once with a transaction id and again without one is one charge. A charge on an FSA card is logged as
@@ -234,14 +245,18 @@ directory).
     `config/directories.toml`, which lists only directories checked to answer publicly (Cigna and Kaiser, 2026-12-13).
   - **Public FHIR directories** (the Da Vinci Plan-Net format insurers publish under the CMS interoperability rule): a
     `directory_url` that names a FHIR resource, answers a FHIR resource, or whose `/metadata` answers a
-    CapabilityStatement is read as one. medbot searches `PractitionerRole` by the provider's family name, keeps roles
+    CapabilityStatement is read as one, even when the URL's own page is HTML. medbot searches `PractitionerRole` by the
+    provider's family name (in "Last, First" order everything before the comma; otherwise the last word with any
+    particles before it, such as "de la Cruz" or "van Dyke"), keeps roles
     whose practitioner's name holds every word of the provider (titles such as Dr and MD dropped, an initial matches a
     name starting with it), and falls back to `OrganizationAffiliation` by organization name. The plan's network is
     matched against each role's network references (id, identifier or display, `_` read as a space) and against the
     networks an `Organization` search finds for it. A current role (active, inside its period) in the plan's network
     is `in_network`; roles that list networks, none of them the plan's, are `out_of_network`. It stays `unknown` when
     the plan names no network, the directory knows no such network, no listed name matches, no current role lists a
-    network, or two matching practitioners disagree.
+    network, or two matching practitioners disagree (one with no current network counts as disagreeing). Inactive or
+    ended roles never count toward either answer. A FHIR directory that can't be reached prints a Failed receipt. An
+    `insurer` missing from `config/directories.toml` stops with a message naming the plan.
   - **HTML result pages:** a result card (the smallest element under 600 characters, not the page itself) that names the
     provider and carries a network badge gives that badge: "In-Network", "in your network", "participating provider" are
     `in_network`; "Out-of-Network", "not in network", "non-participating" are `out_of_network`. A hedged or questioned
@@ -386,7 +401,7 @@ in the repo) and FR-26 (untrusted content is opened only in a throwaway sandbox)
 
 - **Starts:** the user pays for medical care with a non-FSA card.
 - **Ends:** the insurance claim and the FSA claim are both filed and paid, each charge once, and Unclaimed FSA $ reads $0.
-- **FRs:** FR-1 to FR-9, FR-23, FR-24, FR-25.
+- **FRs:** FR-1 to FR-9, FR-23, FR-24, FR-25, FR-35.
 
 ```mermaid
 flowchart TD
@@ -397,7 +412,7 @@ flowchart TD
   gmail["Gmail"] -->|messages and attachments| sync["Sync mail<br/>FR-9"]
   sync -->|text, PDFs, scans| read["Read EOBs and receipts in a sandbox<br/>FR-24, FR-26"]
   find -->|one charge per payment| cls["Classify eligibility<br/>FR-3"]
-  cls -->|eligible charge| match["Match document and amount<br/>FR-2"]
+  cls -->|eligible charge| match["Match document and amount<br/>FR-2, FR-35"]
   read -->|provider, date of service, amounts| match
   match -->|claim draft| judge["Blind judge<br/>FR-4"]
   judge -->|FAIL and defects| user(["User"])
@@ -548,10 +563,12 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr1_a_missing_data_home_fails_loudly_with_its_name`
   - `tests/e2e/test_oracles.py::test_fr1_e2_2_a_charge_paid_by_fsa_card_drafted_fails`
   - `tests/e2e/test_fsa_flow.py::test_fr1_fr3_lab_and_hearing_merchants_are_medical_and_refund_rows_are_never_charges`
+  - `tests/e2e/test_fsa_flow.py::test_fr1_a_charges_csv_with_a_byte_order_mark_is_read_like_any_other`
+  - `tests/e2e/test_fsa_flow.py::test_fr1_fr21_a_csv_missing_a_column_or_a_bad_profile_date_stops_with_one_medbot_error`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-1: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run
+- **Live:** fail (2026-12-12): needs card or bank exports in the data home's charges folder
 - **Source:** packet D0, D2.
 
 ### FR-2: Match documentation and the claim amount
@@ -564,7 +581,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-2: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run
+- **Live:** fail (2026-12-12): needs Gmail synced into the data home (gcloud login lacks the Gmail scope)
 - **Source:** packet D2, tightening T1.8.
 
 ### FR-3: Classify eligibility
@@ -577,7 +594,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-3: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `evals/run.py`, `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run
+- **Live:** fail (2026-12-12): needs card or bank exports in the data home's charges folder
 - **Source:** packet D2, tightening T1.21, T1.22.
 
 ### FR-4: Blind runtime judge
@@ -610,7 +627,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-5: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run
+- **Live:** not proven: passed on a data home with no ledger or drafts yet, so nothing was read (2026-12-12)
 - **Source:** packet D3.
 
 ### FR-6: Watch the administrator's status mail
@@ -624,7 +641,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-6: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run
+- **Live:** fail (2026-12-12): needs Gmail synced into the data home (gcloud login lacks the Gmail scope)
 - **Source:** packet D0 ("watches them"), tightening T1.12.
 
 ### FR-7: The Metric and the report
@@ -638,7 +655,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-7: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run
+- **Live:** not proven: passed on a data home with no ledger or drafts yet, so nothing was read (2026-12-12)
 - **Source:** packet D4.
 
 ### FR-8: No duplicates, declines stick
@@ -652,7 +669,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-8: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run
+- **Live:** not proven: passed on a data home with no ledger or drafts yet, so nothing was read (2026-12-12)
 - **Source:** tightening T1.6, T1.17.
 
 ### FR-9: Gmail sync
@@ -665,7 +682,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-9: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_gmail_sync.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run
+- **Live:** fail (2026-12-12): the gcloud login lacks the Gmail scope (Google returns 403 ACCESS_TOKEN_SCOPE_INSUFFICIENT); rerun the login with `--scopes`, and set `[google] auth = "gcloud"` in profile.toml
 - **Source:** packet D0 ("connected to mail").
 
 ### FR-10: No personal data in the repo
@@ -696,7 +713,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request); follow-up fix https://github.com/djdk-inc/medbot/pull/6
 - **Eval:** `exam.py` (O9, O10, O11, O27, O34), `tests/phase2/test_history.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run; needs `history_sheet_id` set on the user's machine (section 1)
+- **Live:** fail (2026-12-12): needs history_sheet_id in the user config
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-12: Follow-up cadences and the due list
@@ -718,7 +735,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request)
 - **Eval:** `exam.py` (O1–O8, O31–O33), run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run
+- **Live:** fail (2026-12-12): the gcloud login lacks the Calendar scope (403 ACCESS_TOKEN_SCOPE_INSUFFICIENT)
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-13: Booking and rescheduling drafts with calendar holds
@@ -737,7 +754,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request)
 - **Eval:** `exam.py` (O17, O18, O20–O24, O30), run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run
+- **Live:** fail (2026-12-12): the gcloud login lacks the Calendar scope (403 ACCESS_TOKEN_SCOPE_INSUFFICIENT)
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-14: Patient portals and appointment mail
@@ -755,7 +772,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request)
 - **Eval:** `exam.py` (O19, O25, O26, O28, O29, O35, O36), run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run; blocked: live portals are not wired (section 10)
+- **Live:** fail (2026-12-12): needs the Tebra portal session and synced mail; Chrome portal read queued
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-15: Provider services and network status
@@ -773,8 +790,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/phase2/test_fr15_directory_eval.py::test_fr15_the_eval_covers_every_status_and_both_page_kinds`
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request); follow-up fix https://github.com/djdk-inc/medbot/pull/7
-- **Eval:** `exam.py` (O12–O16), `tests/phase2/test_providers.py`, `tests/phase2/test_fr15_directory_eval.py` (23 recorded directory cases in `tests/fixtures/directory/`: Cigna and Kaiser Plan-Net recorded 2026-12-13, HTML result pages synthetic), run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run; needs the user's insurer and plan network in `plan.json`
+- **Eval:** `exam.py` (O12–O16), `tests/phase2/test_providers.py`, `tests/phase2/test_fr15_directory_eval.py` (38 directory cases in `tests/fixtures/directory/`: Cigna and Kaiser Plan-Net recorded 2026-12-13, HTML result pages synthetic, 15 added by the clean-room judge), run per node id by `tests/conformance/test_fr_acceptance.py`
+- **Live:** fail (2026-12-12): needs plan.json; now with the user's insurer and plan network
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-16: Prescription pickup
@@ -792,7 +809,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-11); proven by `exam.py run` (44/44 oracles), each line run by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/b10a7b27d8cf3dec131f028878ade35d0f14fa79 (merge of medbot phase 2, FR-11..FR-17, no pull request)
 - **Eval:** `exam.py` (O37–O43), run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run
+- **Live:** fail (2026-12-12): needs Gmail synced into the data home (gcloud login lacks the Gmail scope)
 - **Source:** phase 2 packet (`packet.md`), 2026-12-11.
 
 ### FR-17: Read-only dry run
@@ -815,10 +832,11 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Acceptance:**
   - `tests/e2e/test_init.py::test_init_builds_an_empty_data_home_that_runs_and_holds_no_secret`
   - `tests/e2e/test_init.py::test_init_never_overwrites_an_existing_profile`
+  - `tests/e2e/test_fsa_flow.py::test_fr1_fr21_a_csv_missing_a_column_or_a_bad_profile_date_stops_with_one_medbot_error`
 - **Status:** done (2026-12-11); proven by the node ids under Acceptance, each run as `FR-21: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/0a7267d7721188c7e515a70037de5132ec53ec5d (merge of prepare/yes, no pull request)
 - **Eval:** `tests/e2e/test_init.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run
+- **Live:** fail (2026-12-12): data home has no charges or mail folder yet
 - **Source:** decision "prepare = yes", 2026-12-11 (`HISTORY.md`).
 
 ### FR-22: Live read-only check
@@ -834,6 +852,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_live_check.py::test_fr22_a_fixture_run_says_so_never_passes_and_leaves_product_md_alone`
   - `tests/e2e/test_live_check.py::test_fr22_the_nightly_run_is_a_command_of_the_root_app_with_no_schedule_in_the_repo`
   - `tests/e2e/test_live_check.py::test_fr22_a_home_without_a_profile_still_reports_every_feature`
+  - `tests/e2e/test_live_check.py::test_fr22_an_empty_home_never_passes_approval_metric_or_ledger`
+  - `tests/e2e/test_live_check.py::test_fr22_a_profile_without_its_fsa_section_names_it_with_needs_david`
   - `tests/e2e/test_live_check.py::test_fr22_a_missing_stand_in_fails_its_feature_and_names_the_file`
   - `tests/e2e/test_live_check.py::test_fr22_a_missing_mailbox_fails_the_features_that_read_mail`
   - `tests/e2e/test_live_check.py::test_fr22_a_bad_date_is_a_one_line_error_and_writes_nothing`
@@ -865,10 +885,12 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_reconcile.py::test_fr23_a_dentist_or_doctor_not_in_the_profile_is_still_a_candidate`
   - `tests/e2e/test_reconcile.py::test_fr23_each_receipt_documents_at_most_one_charge`
   - `tests/e2e/test_reconcile.py::test_fr23_a_street_named_dr_is_not_a_doctor`
+  - `tests/e2e/test_reconcile.py::test_fr23_a_card_row_and_its_receipt_from_a_merchant_not_in_the_profile_become_one_charge`
+  - `tests/e2e/test_reconcile.py::test_fr23_two_businesses_not_in_the_profile_with_the_same_amount_stay_two_charges`
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-23: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8
 - **Eval:** `tests/e2e/test_reconcile.py`
-- **Live:** not run
+- **Live:** fail (2026-12-12): needs Gmail synced into the data home (gcloud login lacks the Gmail scope)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-24: Read PDF and scanned EOBs
@@ -887,10 +909,13 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_attachments.py::test_fr24_an_eob_whose_ocr_dropped_the_spaces_reads_like_the_plain_text_eob`
   - `tests/e2e/test_attachments.py::test_fr24_an_eob_whose_ocr_split_the_provider_line_reads_like_the_plain_text_eob`
   - `tests/e2e/test_attachments.py::test_fr24_an_attachment_path_outside_the_mail_folder_is_never_read`
+  - `tests/e2e/test_attachments.py::test_fr24_a_hand_added_attachment_entry_reads_whether_a_plain_path_or_relative_to_the_data_home`
+  - `tests/e2e/test_attachments.py::test_fr24_an_attachment_whose_file_resolves_nowhere_is_never_silently_dropped`
+  - `tests/e2e/test_attachments.py::test_fr24_a_malformed_mail_line_stops_run_with_a_medbot_error_never_a_traceback`
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-24: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8
 - **Eval:** `tests/e2e/test_attachments.py`
-- **Live:** not run
+- **Live:** fail (2026-12-12): needs Gmail synced into the data home (gcloud login lacks the Gmail scope)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-25: File the insurance and FSA claims end to end
@@ -915,7 +940,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-25: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8
 - **Eval:** `tests/e2e/test_claims.py`
-- **Live:** not run
+- **Live:** not proven: passed on a data home with no ledger or drafts yet, so nothing was read (2026-12-12)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-26: Open untrusted content only in a throwaway sandbox
@@ -937,7 +962,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-26: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/56c05cf0809bd9887b1bad62888dcd04cc0a2cb8
 - **Eval:** `tests/e2e/test_sandbox.py`
-- **Live:** not run
+- **Live:** pass (2026-12-12, medbot live-check on the Mac)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-27: A visit counts as done once its time passes
@@ -956,7 +981,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-27: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/compare/2762b5f...3e11fc404fcb (work/lane-b, landed with `land`)
 - **Eval:** `tests/phase2/test_visits.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run
+- **Live:** fail (2026-12-12): the gcloud login lacks the Calendar scope (403 ACCESS_TOKEN_SCOPE_INSUFFICIENT)
 - **Source:** owner, workflow workshop, 2026-12-12: proof that a visit happened is too hard to get.
 
 ### FR-28: Pick from open slots before booking or moving a visit
@@ -975,7 +1000,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-28: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/compare/2762b5f...3e11fc404fcb (work/lane-b, landed with `land`)
 - **Eval:** `tests/phase2/test_slots.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run; no live slots source yet, so book and reschedule need a slots file (`slots.json` in the data home)
+- **Live:** fail (2026-12-12): the gcloud login lacks the Calendar scope (403 ACCESS_TOKEN_SCOPE_INSUFFICIENT)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-29: A list of portals, built out as they come up
@@ -993,7 +1018,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-29: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_portal_list.py`
-- **Live:** not run
+- **Live:** pass (2026-12-12, medbot live-check on the Mac)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-30: Skip a provider whose page is unclear
@@ -1007,7 +1032,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-30: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/compare/2762b5f...3e11fc404fcb (work/lane-b, landed with `land`)
 - **Eval:** `tests/phase2/test_providers.py` (the `test_fr30_` cases), run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run
+- **Live:** not proven: passed with no sites.jsonl in the data home, so no provider page was read (2026-12-12)
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-31: Read prescription status from Walgreens
@@ -1024,7 +1049,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-31: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_rx.py`
-- **Live:** not run; Mac-only: the Walgreens app on the phone is not wired
+- **Live:** fail (2026-12-12): Walgreens app on the Pixel not wired; Pixel read queued
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-32: Nudge when a refill is ready but not picked up
@@ -1042,7 +1067,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-32: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_rx.py`
-- **Live:** not run; Mac-only: the Walgreens app on the phone is not wired
+- **Live:** fail (2026-12-12): Walgreens app on the Pixel not wired; Pixel read queued
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-33: Refill loop
@@ -1074,7 +1099,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-33: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/e0a2f4df1b4a2bc6ee850b30bc86c0abe4d6354e
 - **Eval:** `tests/phase2/test_refill.py`
-- **Live:** not run; Mac-only: the Walgreens app on the phone is not wired
+- **Live:** fail (2026-12-12): needs rx/refills.jsonl (current prescription not in mail or calendar); Walgreens app not wired, Pixel read queued
 - **Source:** owner, workflow workshop, 2026-12-12.
 
 ### FR-34: The history sheet keeps itself current
@@ -1094,5 +1119,20 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-13); proven by the node ids under Acceptance, each run as `FR-34: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/compare/2762b5f...3e11fc404fcb (work/lane-b, landed with `land`)
 - **Eval:** `tests/phase2/test_history_sync.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not run; needs the Cloud Run job deployed in `djdk-inc` and `history_sheet_id` and `records_folder_id` set (section 1)
+- **Live:** fail (2026-12-12): needs Gmail synced into the data home (gcloud login lacks the Gmail scope)
 - **Source:** owner, workflow workshop, 2026-12-12.
+
+### FR-35: A visit paid in several charges is one claim
+
+- **Workflow:** W1
+- **Outcome:** When the user pays for one visit in several charges (a copay at the desk, then the balance once the EOB
+  comes), they end up with one claim for the visit's documented amount that covers every one of those charges, instead
+  of each charge coming back to them as "amount differs". A receipt for the visit's total is never counted as one more
+  charge, so the visit is claimed once. A payment with its own matching EOB or receipt stays its own claim. When the
+  charges could add up to the visit's amount more than one way, nothing is drafted and the user is told why.
+- **Acceptance:** to come with the build
+- **Status:** open
+- **PR:** none yet
+- **Eval:** `tests/e2e/test_split_payments.py` (to come), on recorded mail and card exports, read-only run first
+- **Live:** not run
+- **Source:** owner, 2026-12-13.

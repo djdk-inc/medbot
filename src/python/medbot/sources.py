@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from pathlib import PurePosixPath
 from typing import Any, cast
 
 from medbot.home import Home, MedbotError, Profile
@@ -13,6 +14,9 @@ PROCESSOR_PREFIX = re.compile(
     r"^\s*(?:" + "|".join(re.escape(p) for p in ("SQ", "SQU", "TST", "SP", "PAYPAL", "PP", "CLV")) + r")\s*\*\s*",
     re.IGNORECASE,
 )
+STORE_NUMBER = re.compile(r"#?\d+")
+COMPANY_SUFFIXES = frozenset({"INC", "LLC", "LLP", "LTD", "CORP", "CO", "PLLC", "PC", "PA"})
+SHORTEST_PREFIX_NAME = 5
 DATE_FORMATS = (re.compile(r"(\d{4})-(\d{2})-(\d{2})"), re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})"))
 
 
@@ -28,13 +32,22 @@ class Charge:
 
 
 @dataclass(frozen=True)
+class AttachmentRef:
+    name: str
+    path: str
+
+
+@dataclass(frozen=True)
 class Message:
     id: str
     day: date
     sender: str
     subject: str
     body: str
-    attachments: tuple[dict[str, Any], ...] = ()
+    attachments: tuple[AttachmentRef, ...] = ()
+
+
+REQUIRED_COLUMNS = ("date", "amount", "merchant")
 
 
 def cents(text: str) -> int:
@@ -63,6 +76,27 @@ def merchant_key(merchant: str) -> str:
     return normalize(PROCESSOR_PREFIX.sub("", merchant))
 
 
+def business_words(merchant: str) -> tuple[str, ...]:
+    words = re.sub(r"[^A-Z0-9#]+", " ", PROCESSOR_PREFIX.sub("", merchant).upper().replace("-", "")).split()
+    kept: list[str] = []
+    for word in words:
+        if kept and STORE_NUMBER.fullmatch(word):
+            break
+        kept.append(word.replace("#", ""))
+    while len(kept) > 1 and kept[-1] in COMPANY_SUFFIXES:
+        kept.pop()
+    return tuple(word for word in kept if word)
+
+
+def same_business(left: str, right: str) -> bool:
+    shorter, longer = sorted((business_words(left), business_words(right)), key=len)
+    if not shorter:
+        return False
+    if shorter == longer:
+        return True
+    return len("".join(shorter)) >= SHORTEST_PREFIX_NAME and longer[: len(shorter)] == shorter
+
+
 def provider_for(profile: Profile, merchant: str) -> tuple[str, str] | None:
     key = merchant_key(merchant)
     for provider in profile.providers:
@@ -73,7 +107,7 @@ def provider_for(profile: Profile, merchant: str) -> tuple[str, str] | None:
 
 
 def same_merchant(profile: Profile, left: str, right: str) -> bool:
-    if merchant_key(left) == merchant_key(right):
+    if merchant_key(left) == merchant_key(right) or same_business(left, right):
         return True
     provider = provider_for(profile, left)
     return provider is not None and provider == provider_for(profile, right)
@@ -94,14 +128,24 @@ def read_charges(home: Home) -> list[Charge]:
         raise MedbotError(f"no charges folder at {home.charges}")
     charges: dict[str, Charge] = {}
     for path in sorted(home.charges.glob("*.csv")):
-        with path.open(newline="", encoding="utf-8") as handle:
-            for line in csv.DictReader(handle):
-                day = parse_day(line["date"])
+        with path.open(newline="", encoding="utf-8-sig") as handle:
+            reader = csv.DictReader(handle)
+            missing = [name for name in REQUIRED_COLUMNS if name not in (reader.fieldnames or [])]
+            if missing:
+                raise MedbotError(
+                    f"{path.name}: missing column {', '.join(missing)} (needs {','.join(REQUIRED_COLUMNS)})"
+                )
+            for line in reader:
+                text = line["date"] or ""
+                day = parse_day(text)
                 if day is None:
-                    raise MedbotError(f"{path.name}: bad date {line['date']!r}")
-                amount = cents(line["amount"])
+                    raise MedbotError(f"{path.name}: bad date {text!r}")
+                try:
+                    amount = cents(line["amount"] or "")
+                except MedbotError as error:
+                    raise MedbotError(f"{path.name}: {error}") from error
                 txn = (line.get("txn_id") or "").strip()
-                merchant = line["merchant"].strip()
+                merchant = (line["merchant"] or "").strip()
                 last4 = (line.get("card_last4") or "").strip()
                 key = card_charge_id(txn, last4, day, amount, merchant)
                 charges.setdefault(key, Charge(key, path.stem, txn, day, amount, merchant, last4))
@@ -117,14 +161,44 @@ def drop_bare_twins(charges: list[Charge]) -> list[Charge]:
     return [charge for charge in charges if charge.txn_id or fingerprint(charge) not in identified]
 
 
+def attachment_ref(entry: object, where: str) -> AttachmentRef:
+    if isinstance(entry, str) and entry.strip():
+        return AttachmentRef(PurePosixPath(entry.replace("\\", "/")).name, entry)
+    if isinstance(entry, dict):
+        fields = cast(dict[str, Any], entry)
+        path = fields.get("path")
+        if isinstance(path, str) and path.strip():
+            name = fields.get("name")
+            label = name if isinstance(name, str) and name.strip() else PurePosixPath(path.replace("\\", "/")).name
+            return AttachmentRef(label, path)
+    raise MedbotError(f"{where}: an attachment is a path or {{name, path}}, not {json.dumps(entry)}")
+
+
+def attachment_refs(entries: object, where: str) -> tuple[AttachmentRef, ...]:
+    if entries is None:
+        return ()
+    if not isinstance(entries, list):
+        raise MedbotError(f"{where}: attachments is a list, not {json.dumps(entries)}")
+    return tuple(attachment_ref(entry, where) for entry in cast(list[object], entries))
+
+
 def read_messages(home: Home) -> list[Message]:
     if not home.mail.exists():
         return []
     messages: list[Message] = []
-    for line in home.mail.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(home.mail.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip():
             continue
-        raw = cast(dict[str, Any], json.loads(line))
+        where = f"{home.mail} line {number}"
+        try:
+            parsed: object = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise MedbotError(f"{where}: not JSON ({error.msg})") from error
+        if not isinstance(parsed, dict):
+            raise MedbotError(f"{where}: a message is a JSON object")
+        raw = cast(dict[str, Any], parsed)
+        if not str(raw.get("id") or "").strip():
+            raise MedbotError(f"{where}: the message has no id")
         day = parse_day(str(raw.get("date", "")))
         if day is None:
             continue
@@ -135,7 +209,7 @@ def read_messages(home: Home) -> list[Message]:
                 sender=str(raw.get("from", "")).lower(),
                 subject=str(raw.get("subject", "")),
                 body=str(raw.get("body", "")),
-                attachments=tuple(cast(list[dict[str, Any]], raw.get("attachments", []))),
+                attachments=attachment_refs(raw.get("attachments"), f"{where} (message {raw['id']})"),
             )
         )
     return messages

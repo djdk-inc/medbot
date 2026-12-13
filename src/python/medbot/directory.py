@@ -1,6 +1,5 @@
 import json
 import re
-import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator
@@ -61,6 +60,31 @@ TITLES = frozenset(
         "ms",
     }
 )
+PARTICLES = frozenset(
+    {
+        "de",
+        "del",
+        "della",
+        "la",
+        "le",
+        "van",
+        "von",
+        "der",
+        "den",
+        "da",
+        "di",
+        "du",
+        "dos",
+        "das",
+        "st",
+        "ter",
+        "ten",
+        "al",
+        "el",
+        "bin",
+        "ibn",
+    }
+)
 FILLER = frozenset({"the", "inc", "llc", "pllc", "pc", "ps", "pa", "lp", "llp", "co", "corp", "and", "of"})
 OUT_PHRASES = (
     "out-of-network",
@@ -105,9 +129,12 @@ def family_name(provider: str) -> str:
     head, _, tail = provider.partition(",")
     last_first = bool(person_words(tail)) and bool(person_words(head))
     found = person_words(head if last_first else provider)
-    if not found:
-        return ""
-    return found[0] if last_first else found[-1]
+    if last_first or not found:
+        return " ".join(found)
+    start = len(found) - 1
+    while start > 1 and found[start - 1] in PARTICLES:
+        start -= 1
+    return " ".join(found[start:])
 
 
 def same_person(provider: str, candidate: list[str]) -> bool:
@@ -289,8 +316,11 @@ class Fhir:
         return self.resources[key]
 
     def search(self, path: str, **params: str) -> list[Json]:
+        return list(self.bundle(f"{self.base}/{path}?{urllib.parse.urlencode(params)}"))
+
+    def lookup(self, path: str, **params: str) -> list[Json]:
         try:
-            return list(self.bundle(f"{self.base}/{path}?{urllib.parse.urlencode(params)}"))
+            return self.search(path, **params)
         except OSError:
             return []
 
@@ -298,7 +328,7 @@ class Fhir:
         found: set[str] = set()
         for wanted in plan_networks:
             label = norm(wanted).replace("_", " ")
-            hits = self.search("Organization", name=wanted) + self.search("Organization", identifier=wanted)
+            hits = self.lookup("Organization", name=wanted) + self.lookup("Organization", identifier=wanted)
             found |= {str(hit.get("id")) for hit in hits if label in resource_labels(hit)}
         return found
 
@@ -524,23 +554,28 @@ def html_network(body: str, provider: str) -> Network:
     return network_words(best.fragments()) or "unknown"
 
 
+def capability(fetch: Fetch, base: str) -> bool:
+    try:
+        return obj(as_json(fetch(base + "/metadata"))).get("resourceType") == "CapabilityStatement"
+    except OSError:
+        return False
+
+
 def read_network(
     fetch: Fetch, directory_url: str, provider: str, plan_networks: tuple[str, ...], today: date
 ) -> Network:
-    if fhir_base(directory_url) != directory_url.split("?")[0].split("#")[0].rstrip("/"):
-        return fhir_network(fetch, fhir_base(directory_url), provider, plan_networks, today)
+    base = fhir_base(directory_url)
+    if base != directory_url.split("?")[0].split("#")[0].rstrip("/"):
+        return fhir_network(fetch, base, provider, plan_networks, today)
     try:
         page = fetch(directory_url)
-    except urllib.error.HTTPError:
-        page = None
-    body = as_json(page) if page is not None else None
-    if page is None or (body is None and "html" not in page.content_type.lower() and "<" not in page.body[:200]):
-        metadata = as_json(fetch(fhir_base(directory_url) + "/metadata"))
-        if obj(metadata).get("resourceType") == "CapabilityStatement":
-            return fhir_network(fetch, fhir_base(directory_url), provider, plan_networks, today)
-        return "unknown"
-    if is_fhir(body):
-        return fhir_network(fetch, fhir_base(directory_url), provider, plan_networks, today)
+    except OSError:
+        if capability(fetch, base):
+            return fhir_network(fetch, base, provider, plan_networks, today)
+        raise
+    body = as_json(page)
+    if is_fhir(body) or capability(fetch, base):
+        return fhir_network(fetch, base, provider, plan_networks, today)
     if body is not None:
         rows = items(body) if isinstance(body, list) else items(obj(body).get("providers"))
         return pick([obj(row) for row in rows], directory_url, provider)

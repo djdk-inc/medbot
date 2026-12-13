@@ -136,5 +136,95 @@
   "provider": "Grace Bandow",
   "expected": "unknown",
   "provenance": "synthetic: a page banner, not a result badge"
+ },
+ {
+  "case": "fhir-last-first-multiword-family",
+  "provider": "de la Cruz, Maria",
+  "expected": "in_network",
+  "provenance": "clean-room judge 2026-12-13, synthetic: Last, First order; the family name before the comma is three words, the search must use it whole"
+ },
+ {
+  "case": "fhir-initial-matches",
+  "provider": "Dr. K. Nguyen",
+  "expected": "in_network",
+  "provenance": "clean-room judge 2026-12-13, synthetic: an initial matches a name starting with it (positive case); the other Nguyen does not match K"
+ },
+ {
+  "case": "fhir-word-not-substring",
+  "provider": "Ann Lee",
+  "expected": "unknown",
+  "provenance": "clean-room judge 2026-12-13, synthetic: Annabel does not hold the word Ann (and Ann is not an initial), so no practitioner matches"
+ },
+ {
+  "case": "fhir-two-roles-one-in-plan",
+  "provider": "Omar Reyes",
+  "expected": "in_network",
+  "provenance": "clean-room judge 2026-12-13, synthetic: one practitioner, two current roles; one in another network, one in the plan's"
+ },
+ {
+  "case": "fhir-plan-network-list",
+  "provider": "Omar Reyes",
+  "expected": "in_network",
+  "provenance": "clean-room judge 2026-12-13, synthetic: plan network is a list; one entry unknown to the directory, the other matches the role"
+ },
+ {
+  "case": "fhir-detected-by-metadata",
+  "provider": "Omar Reyes",
+  "expected": "in_network",
+  "provenance": "clean-room judge 2026-12-13, synthetic: directory_url names no FHIR resource and its own page is an HTML 'Not Found'; its /metadata answers a CapabilityStatement, so it is read as FHIR"
+ },
+ {
+  "case": "fhir-second-practitioner-no-network",
+  "provider": "Dr. Varga",
+  "expected": "unknown",
+  "provenance": "clean-room judge 2026-12-13, synthetic: two practitioners match; one in network, one lists no network. Judge recommends unknown (identity ambiguous)"
+ },
+ {
+  "case": "fhir-match-on-second-page",
+  "provider": "Omar Reyes",
+  "expected": "in_network",
+  "provenance": "clean-room judge 2026-12-13, synthetic: the matching practitioner is only on the Bundle's next page (implied by searching the directory)"
+ },
+ {
+  "case": "fhir-directory-unreachable",
+  "provider": "Omar Reyes",
+  "expected": "failed",
+  "provenance": "clean-room judge 2026-12-13, synthetic: nothing recorded, the directory cannot be reached; spec: an unreachable page prints a Failed receipt (runner must accept result Failed)"
+ },
+ {
+  "case": "html-both-badges",
+  "provider": "Grace Bandow",
+  "expected": "unknown",
+  "provenance": "clean-room judge 2026-12-13, synthetic: the provider's own card carries both badges"
+ },
+ {
+  "case": "html-non-participating",
+  "provider": "Grace Bandow",
+  "expected": "out_of_network",
+  "provenance": "clean-room judge 2026-12-13, synthetic: non-participating holds the word participating but is out of network"
+ },
+ {
+  "case": "html-participating-provider",
+  "provider": "Grace Bandow",
+  "expected": "in_network",
+  "provenance": "clean-room judge 2026-12-13, synthetic: participating provider badge"
+ },
+ {
+  "case": "html-in-your-network",
+  "provider": "Grace Bandow",
+  "expected": "in_network",
+  "provenance": "clean-room judge 2026-12-13, synthetic: in your network badge"
+ },
+ {
+  "case": "html-badge-on-same-family-card",
+  "provider": "Grace Bandow",
+  "expected": "unknown",
+  "provenance": "clean-room judge 2026-12-13, synthetic: the badge is on another Bandow's card; the provider's own card has none"
+ },
+ {
+  "case": "json-providers-object",
+  "provider": "Grace Bandow",
+  "expected": "in_network",
+  "provenance": "clean-room judge 2026-12-13, synthetic: JSON list directory in the {providers: [...]} shape (only the bare-list shape is tested elsewhere)"
  }
 ]

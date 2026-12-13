@@ -2,8 +2,9 @@ import json
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
+from typing import cast
 
-from tests.support.medhome import TODAY, build_home, ledger, ok, write_messages
+from tests.support.medhome import TODAY, build_home, last_json, ledger, ok, write_messages
 
 PROFILE = """
 [person]
@@ -216,3 +217,46 @@ def test_fr2_a_receipt_with_no_date_of_service_documents_the_card_charge_it_merg
         assert draft["provider"] == provider
         assert draft["date_of_service"] == str(day if labeled else sent)
         assert [item["kind"] for item in draft["attachments"]] == ["receipt"]
+
+
+UNLISTED_PAIRS = [
+    ("WALGREENS #4411", "Walgreens"),
+    ("QUEST DIAGNOSTICS 7781", "Quest Diagnostics Inc"),
+    ("MIRACLE-EAR #2231 SEATTLE WA", "Miracle-Ear"),
+    ("CVS/PHARMACY #0912", "CVS Pharmacy"),
+    ("LABCORP OF AMERICA", "LabCorp"),
+    ("BELTONE HEARING", "Beltone"),
+    ("RITE AID PHARMACY 556", "Rite Aid Pharmacy"),
+]
+DIFFERENT_BUSINESSES = [
+    ("WALGREENS #4411", "CVS Pharmacy"),
+    ("QUEST DIAGNOSTICS 7781", "LabCorp"),
+    ("CEDAR FAM DENTAL", "Cedar Family Medicine Clinic"),
+    ("MIRACLE-EAR #2231", "Beltone"),
+]
+
+
+def test_fr23_a_card_row_and_its_receipt_from_a_merchant_not_in_the_profile_become_one_charge(tmp_path: Path) -> None:
+    cases = payments(UNLISTED_PAIRS, [-2, 0, 3])
+    rows = [f"{PAID},{amount / 100:.2f},{card},1111,w{i}\n" for i, (card, _, _, amount) in enumerate(cases)]
+    mails = [
+        receipt(f"r{i}", PAID + timedelta(days=offset), merchant, amount)
+        for i, (_, merchant, offset, amount) in enumerate(cases)
+    ]
+    home = home_with(tmp_path, rows, mails)
+    ok(home, "run", "--today", TODAY)
+    assert candidates_by_amount(home) == Counter({amount: 1 for _, _, _, amount in cases})
+    assert [row for row in ledger(home) if row["event"] == "needs_user"] == []
+    drafted = Counter(int(str(row["amount_cents"])) for row in ledger(home) if row["event"] == "drafted")
+    assert drafted == Counter({amount: 1 for _, _, _, amount in cases})
+    metric = last_json(home, "metric", "--today", TODAY)
+    assert metric["unclaimed_fsa_usd_gt30d"] == sum(amount for _, _, _, amount in cases) / 100
+    assert len(cast(list[str], metric["charges"])) == len(cases)
+
+
+def test_fr23_two_businesses_not_in_the_profile_with_the_same_amount_stay_two_charges(tmp_path: Path) -> None:
+    rows = [f"{PAID},{(6_000 + i) / 100:.2f},{card},1111,d{i}\n" for i, (card, _) in enumerate(DIFFERENT_BUSINESSES)]
+    mails = [receipt(f"r{i}", PAID, provider, 6_000 + i) for i, (_, provider) in enumerate(DIFFERENT_BUSINESSES)]
+    home = home_with(tmp_path, rows, mails)
+    ok(home, "run", "--today", TODAY)
+    assert candidates_by_amount(home) == Counter({6_000 + i: 2 for i in range(len(DIFFERENT_BUSINESSES))})
