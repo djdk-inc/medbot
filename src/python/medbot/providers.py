@@ -51,18 +51,22 @@ HEDGES = (
 SERVICES_LIST = re.compile(r"\bservices\s*:")
 
 
+def says(mention: str, phrases: tuple[str, ...]) -> bool:
+    return any(re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", mention) for phrase in phrases)
+
+
 def starts_with_no(mention: str, wanted: str) -> bool:
     return mention.startswith(f"no {wanted}")
 
 
 def classify(page: str, service: str) -> Offers:
     stripped = re.sub(r"<(script|style)\b.*?</\1\s*>|<head\b.*?</head\s*>", " ", page, flags=re.DOTALL | re.IGNORECASE)
-    text = html.unescape(re.sub(r"<[^>]*>", " ", stripped)).replace("\xa0", " ").lower()
+    text = html.unescape(re.sub(r"<[^>]*>", " ", stripped)).replace("\xa0", " ").replace("\u2019", "'").lower()
     wanted = norm(service)
     mentions = [norm(sentence) for sentence in re.findall(r"[^.!?;\n]+[.!?;]?", text) if wanted in norm(sentence)]
-    if any(any(n in m for n in NEGATIONS) or starts_with_no(m, wanted) for m in mentions):
+    if any(says(m, NEGATIONS) or starts_with_no(m, wanted) for m in mentions):
         return "does_not_offer"
-    if any(m.endswith("?") or any(h in m for h in HEDGES) for m in mentions):
+    if any(m.endswith("?") or says(m, HEDGES) for m in mentions):
         return "unclear"
     if mentions:
         return "offers"

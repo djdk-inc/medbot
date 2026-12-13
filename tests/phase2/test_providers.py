@@ -182,6 +182,9 @@ CLEAR_PAGES = {
     "no service": ("No dental cleaning.", "does_not_offer"),
     "script only": ('<script>var s = "dental cleaning";</script><p>Services: crowns</p>', "does_not_offer"),
     "nbsp": ("We offer dental&nbsp;cleaning.", "offers"),
+    "curly cant": ("We can\u2019t provide dental cleaning.", "does_not_offer"),
+    "curly dont": ("We don\u2019t offer dental cleaning.", "does_not_offer"),
+    "hedge inside a name": ("Get dental cleaning at Mayfield with Dr Couldridge.", "offers"),
 }
 
 
