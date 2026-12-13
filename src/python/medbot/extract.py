@@ -2,11 +2,14 @@ import hashlib
 import re
 from dataclasses import dataclass, replace
 from datetime import date
+from itertools import takewhile
 
-from medbot.sources import Message, cents, parse_day
+from medbot.sources import Message, cents, normalize, parse_day
 
 AMOUNT = r"\$?\s*([0-9][0-9,]*\.[0-9]{2})"
-PROVIDER = re.compile(r"^\s*provider\s*:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
+PROVIDER_LABEL = re.compile(r"^provider\s*:\s*(.*)$", re.IGNORECASE)
+LABELED_LINE = re.compile(r"^[^:]{1,40}:")
+PROVIDER_MAX_LINES = 3
 SERVICE_DAY = re.compile(r"date\s*of\s*service\s*:\s*([0-9/\-]+)", re.IGNORECASE)
 DATE_PAID = re.compile(r"date\s*paid\s*:\s*([0-9/\-]+)", re.IGNORECASE)
 EOB_AMOUNT = re.compile(r"(?:patient\s*responsibility|you\s*owe|your\s*responsibility)\s*:\s*" + AMOUNT, re.IGNORECASE)
@@ -47,6 +50,9 @@ class Document:
     def name(self) -> str:
         return f"{self.source_key}.txt"
 
+    def names_provider(self, provider: str) -> bool:
+        return names_provider(self.text, provider)
+
     @property
     def billed_cents(self) -> int | None:
         found = first(BILLED_AMOUNT, self.text)
@@ -60,6 +66,28 @@ class Document:
 def first(pattern: re.Pattern[str], text: str) -> str | None:
     found = pattern.search(text)
     return found.group(1) if found else None
+
+
+def provider_readings(text: str) -> tuple[str, ...]:
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    for index, line in enumerate(lines):
+        found = PROVIDER_LABEL.match(line)
+        if found is None:
+            continue
+        label_value = [found.group(1).strip()] if found.group(1).strip() else []
+        wrapped = takewhile(lambda following: LABELED_LINE.match(following) is None, lines[index + 1 :])
+        parts = [*label_value, *wrapped][:PROVIDER_MAX_LINES]
+        return tuple(" ".join(parts[:count]) for count in range(1, len(parts) + 1))
+    return ()
+
+
+def provider_name(text: str) -> str | None:
+    readings = provider_readings(text)
+    return readings[0] if readings else None
+
+
+def names_provider(text: str, provider: str) -> bool:
+    return any(normalize(reading) == normalize(provider) for reading in provider_readings(text))
 
 
 def claim_status(text: str) -> str | None:
@@ -114,7 +142,7 @@ def extract(
         subject=message.subject,
         received=message.day,
         kind=kind,
-        provider=first(PROVIDER, source.body),
+        provider=provider_name(source.body),
         service_day=service_day(source.body) or (paid_day(source.body, message.day) if kind == "receipt" else None),
         amount_cents=documented_amount(kind, source.body),
         status=claim_status(f"{message.subject}\n{source.body}") if kind == "status" else None,
