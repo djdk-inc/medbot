@@ -21,7 +21,7 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
 
 | Path in the data home | What it holds | Written by |
 |---|---|---|
-| `profile.toml` | name, FSA administrator, optional insurance payer and member id, plan year, run-out days, FSA card last 4, status-mail senders, providers | the user |
+| `profile.toml` | name, FSA administrator, optional insurance payer and member id, plan year, run-out days, FSA card last 4, status-mail senders (exact addresses, or domains that also cover their subdomains), providers | the user |
 | `charges/*.csv` | card or bank exports: `date,amount,merchant,card_last4,txn_id` | the user, or an export |
 | `mail/messages.jsonl` | mail as `{id, date, from, subject, body, attachments}` | `medbot gmail-sync` |
 | `mail/attachments/<message>/` | each mail attachment's bytes, fetched once | `medbot gmail-sync` |
@@ -120,7 +120,10 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
    approved whose EOB or receipt is no longer in mail as it was judged (edited or deleted) is never packaged: its charge
    becomes needs-user (`the EOB or receipt behind <draft> changed or is gone since it was judged`), and the next run
    documents the charge again from the mail as it is now.
-7. **Watch.** Status mail from the administrator's senders moves a packaged or filed FSA claim to submitted (claim received), paid
+7. **Watch.** A mail is status mail only when its parsed From address equals a configured `status_senders` address,
+   or its domain equals a configured domain entry (`fsa.example.com` or `@fsa.example.com`) or is a true subdomain of
+   it, compared case-insensitively; a display name, a comment or a look-alike (`claims@fsa.example.com.evil.test`,
+   `xclaims@fsa.example.com`) never counts. Status mail from the administrator's senders moves a packaged or filed FSA claim to submitted (claim received), paid
    (approved or reimbursed, with the amount), denied, or needs-info. The mail is read whole, body and attachments
    together. The claim is matched on amount and date of service, and the mail moves a claim only when it names at least
    one of them, names at most one amount and one date of service anywhere in the body or its attachments, ties to
@@ -138,8 +141,11 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
    mail <id>` in the report) until the user runs `medbot decline <id>`: mail that ties to none or several claims, names
    two or more amounts or dates of service, names neither, or names no status it can act on, or names a patient or member other than the profile's `[person] name` (`status mail names someone other than the
    profile's participant`; a labeled `Patient:`/`Member name:` line, `your dependent <name>`, `claim for <name>` or `<name>'s
-   claim`; `Self`, the participant's own name in any order or case, a provider or the administrator do not count, and mail naming
-   no person keeps the rules above). A claim's amount and date of service are read only from the approved content the
+   claim`, matched in any letter case and with a comma or colon after the role word, as in `YOUR DEPENDENT, jordan`; a
+   `Patient name - <name>` line counts as a label; `Self`, the participant's own name in any order or case, a provider or
+   the administrator do not count, and mail naming no person keeps the rules above). Status mail whose message `date` is
+   unreadable changes no claim and is needs-user once (`status mail has no readable date (<value>)`) until `medbot
+   decline <id>`. A claim's amount and date of service are read only from the approved content the
    ledger's `approved` row records (or an approval file that still hashes to the approved draft), never from
    `approvals/<draft>.json` as edited afterwards: hand edits to approval files cannot change which claim a mail moves, and a
    mail that could tie to a claim whose approved content is unknown moves nothing.
@@ -769,6 +775,10 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr6_hand_edited_approval_files_never_change_which_claim_a_status_mail_moves`
   - `tests/e2e/test_fsa_flow.py::test_fr6_status_mail_about_another_persons_claim_moves_no_claim_and_needs_you`
   - `tests/e2e/test_fsa_flow.py::test_fr6_status_mail_naming_our_participant_or_no_person_still_moves_its_claim`
+  - `tests/e2e/test_fsa_flow.py::test_fr6_status_mail_is_read_only_from_a_configured_sender_address_or_domain`
+  - `tests/e2e/test_fsa_flow.py::test_fr6_another_persons_name_in_any_case_or_punctuation_moves_no_claim_and_needs_you`
+  - `tests/e2e/test_fsa_flow.py::test_fr6_our_participant_named_in_any_case_still_moves_its_claim`
+  - `tests/e2e/test_fsa_flow.py::test_fr6_status_mail_with_a_malformed_date_surfaces_once_and_decline_clears_it`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-6: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
