@@ -3,14 +3,14 @@ import os
 import re
 import subprocess
 import sys
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
 from medbot import attachments, ledger, readonly
 from medbot.eligibility import category_for, classify, is_refund, looks_medical
-from medbot.extract import Document, claim_status, extract, named_persons, unreadable
+from medbot.extract import Document, claim_status, extract, is_status_sender, named_persons, unreadable
 from medbot.home import ROOT, Home, MedbotError, Profile, load_profile
 from medbot.ledger import Row
 from medbot.reconcile import anchor, reconcile
@@ -18,10 +18,12 @@ from medbot.sources import (
     AttachmentRef,
     Charge,
     Message,
+    UndatedMessage,
     merchant_key,
     normalize,
     provider_for,
     read_charges,
+    read_mail,
     read_messages,
 )
 
@@ -30,6 +32,7 @@ SERVICE_WINDOW_AFTER = timedelta(days=7)
 UNREADABLE_BEFORE = timedelta(days=7)
 UNREADABLE_AFTER = timedelta(days=120)
 JUDGE_ORACLES = ["E3.1", "E4.1", "EJ.D"]
+UNDATED_SHOWN = 40
 
 
 @dataclass(frozen=True)
@@ -39,6 +42,7 @@ class Context:
     today: date
     run_dir: Path
     documents: list[Document]
+    undated: list[UndatedMessage] = field(default_factory=list[UndatedMessage])
 
 
 def unbilled(profile: Profile, doc: Document) -> bool:
@@ -472,6 +476,18 @@ def watch(context: Context, rows: list[Row]) -> list[Row]:
             event["amount_cents"] = draft["amount_cents"] if draft["amount_cents"] in doc.amounts else None
         new.append(event)
         states[draft_id] = event
+    for mail in context.undated:
+        if (
+            mail.id in consumed
+            or mail.id in by_message
+            or not is_status_sender(mail.sender, context.profile.status_senders)
+        ):
+            continue
+        written = " ".join(mail.written_date.split())[:UNDATED_SHOWN] or "none"
+        reason = f"status mail has no readable date ({written})"
+        flag: Row = {"event": "needs_user", "message_id": mail.id, "reason": reason, "status": None}
+        new.append({**flag, "day": "undated", "subject": mail.subject})
+        consumed.add(mail.id)
     return new
 
 
@@ -531,8 +547,9 @@ def run(home: Home, today: date) -> tuple[Path, list[Row]]:
     run_dir = home.runs / datetime.now().strftime("%Y%m%dT%H%M%S%f")
     if readonly.allow("run_dir", str(run_dir)):
         run_dir.mkdir(parents=True, exist_ok=True)
-    documents, missing = read_documents(profile, read_messages(home), home, run_dir / "sandbox.jsonl")
-    context = Context(home, profile, today, run_dir, documents)
+    messages, undated = read_mail(home)
+    documents, missing = read_documents(profile, messages, home, run_dir / "sandbox.jsonl")
+    context = Context(home, profile, today, run_dir, documents, undated)
     rows = ledger.read(home.ledger)
     require_tied(context, rows, missing)
     for step in (find, unbacked, package, watch):
