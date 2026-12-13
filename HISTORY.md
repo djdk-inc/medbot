@@ -383,3 +383,7 @@ HOW TO USE THIS FILE
 ## Hand-added attachment entries (FR-24)
 
 - An attachment path falls back from `mail/` to the data home because hand-added mail names files from the home, but never into `secrets/`, so a mail entry cannot feed a token to the sandbox. A missing file whose mail names no charge's provider stops `run` instead of warning: it would otherwise be invisible, and the entry stays wrong until the user fixes it.
+- A profile holding only `[google] auth = "gcloud"` crashed 14 live steps with a bare `KeyError: 'fsa'`. The profile
+  loader now names the missing `[fsa]` plan-year keys with NEEDS DAVID.
+- The same run reached Gmail and Calendar and got 403 `ACCESS_TOKEN_SCOPE_INSUFFICIENT`: an application-default login
+  without `--scopes` grants only cloud-platform, email and openid.

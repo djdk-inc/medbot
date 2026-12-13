@@ -139,7 +139,9 @@ def resolve_home() -> Home:
 
 def profile_day(fsa: dict[str, Any], key: str) -> date:
     if key not in fsa:
-        raise MedbotError(f"profile.toml: [fsa] is missing {key}")
+        raise MedbotError(
+            f"NEEDS DAVID: profile.toml: [fsa] is missing {key}; fill it in from docs/profile.example.toml"
+        )
     try:
         return date.fromisoformat(str(fsa[key]))
     except ValueError as error:

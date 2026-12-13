@@ -207,6 +207,17 @@ def test_fr22_an_empty_home_never_passes_approval_metric_or_ledger(tmp_path: Pat
         assert "NEEDS DAVID" in str(rows[fr].get("needs_david")) and "profile.toml" in str(rows[fr]["failed"]), rows[fr]
 
 
+def test_fr22_a_profile_without_its_fsa_section_names_it_with_needs_david(tmp_path: Path) -> None:
+    home = tmp_path / "auth-only-home"
+    home.mkdir()
+    (home / "profile.toml").write_text('[google]\nauth = "gcloud"\n')
+    live_check(home, tmp_path)
+    rows = by_fr(results(home)[0])
+    for fr in ("FR-1", "FR-5", "FR-21"):
+        assert rows[fr]["result"] == "fail", rows[fr]
+        assert "NEEDS DAVID" in str(rows[fr].get("needs_david")) and "[fsa]" in str(rows[fr]["failed"]), rows[fr]
+
+
 def test_fr22_a_missing_stand_in_fails_its_feature_and_names_the_file(tmp_path: Path) -> None:
     home = make_home(tmp_path)
     fixtures = make_fixtures(tmp_path)

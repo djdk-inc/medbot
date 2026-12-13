@@ -658,7 +658,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-9: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_gmail_sync.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** fail (2026-12-12): needs Gmail login (gcloud application-default login, or a token in the data home)
+- **Live:** fail (2026-12-12): the gcloud login lacks the Gmail scope (Google returns 403 ACCESS_TOKEN_SCOPE_INSUFFICIENT); rerun the login with `--scopes`, and set `[google] auth = "gcloud"` in profile.toml
 - **Source:** packet D0 ("connected to mail").
 
 ### FR-10: No personal data in the repo
@@ -827,6 +827,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_live_check.py::test_fr22_the_nightly_run_is_a_command_of_the_root_app_with_no_schedule_in_the_repo`
   - `tests/e2e/test_live_check.py::test_fr22_a_home_without_a_profile_still_reports_every_feature`
   - `tests/e2e/test_live_check.py::test_fr22_an_empty_home_never_passes_approval_metric_or_ledger`
+  - `tests/e2e/test_live_check.py::test_fr22_a_profile_without_its_fsa_section_names_it_with_needs_david`
   - `tests/e2e/test_live_check.py::test_fr22_a_missing_stand_in_fails_its_feature_and_names_the_file`
   - `tests/e2e/test_live_check.py::test_fr22_a_missing_mailbox_fails_the_features_that_read_mail`
   - `tests/e2e/test_live_check.py::test_fr22_a_bad_date_is_a_one_line_error_and_writes_nothing`
