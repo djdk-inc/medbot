@@ -366,7 +366,7 @@ in the repo) and FR-26 (untrusted content is opened only in a throwaway sandbox)
 
 - **Starts:** the user pays for medical care with a non-FSA card.
 - **Ends:** the insurance claim and the FSA claim are both filed and paid, each charge once, and Unclaimed FSA $ reads $0.
-- **FRs:** FR-1 to FR-9, FR-23, FR-24, FR-25.
+- **FRs:** FR-1 to FR-9, FR-23, FR-24, FR-25, FR-35.
 
 ```mermaid
 flowchart TD
@@ -377,7 +377,7 @@ flowchart TD
   gmail["Gmail"] -->|messages and attachments| sync["Sync mail<br/>FR-9"]
   sync -->|text, PDFs, scans| read["Read EOBs and receipts in a sandbox<br/>FR-24, FR-26"]
   find -->|one charge per payment| cls["Classify eligibility<br/>FR-3"]
-  cls -->|eligible charge| match["Match document and amount<br/>FR-2"]
+  cls -->|eligible charge| match["Match document and amount<br/>FR-2, FR-35"]
   read -->|provider, date of service, amounts| match
   match -->|claim draft| judge["Blind judge<br/>FR-4"]
   judge -->|FAIL and defects| user(["User"])
@@ -1074,3 +1074,18 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Eval:** `tests/phase2/test_history_sync.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
 - **Live:** not run; needs the Cloud Run job deployed in `djdk-inc` and `history_sheet_id` and `records_folder_id` set (section 1)
 - **Source:** owner, workflow workshop, 2026-12-12.
+
+### FR-35: A visit paid in several charges is one claim
+
+- **Workflow:** W1
+- **Outcome:** When the user pays for one visit in several charges (a copay at the desk, then the balance once the EOB
+  comes), they end up with one claim for the visit's documented amount that covers every one of those charges, instead
+  of each charge coming back to them as "amount differs". A receipt for the visit's total is never counted as one more
+  charge, so the visit is claimed once. A payment with its own matching EOB or receipt stays its own claim. When the
+  charges could add up to the visit's amount more than one way, nothing is drafted and the user is told why.
+- **Acceptance:** to come with the build
+- **Status:** open
+- **PR:** none yet
+- **Eval:** `tests/e2e/test_split_payments.py` (to come), on recorded mail and card exports, read-only run first
+- **Live:** not run
+- **Source:** owner, 2026-12-13.
