@@ -197,6 +197,16 @@ def test_fr22_a_home_without_a_profile_still_reports_every_feature(tmp_path: Pat
         assert "NEEDS DAVID" in str(rows[fr].get("needs_david")) and "profile.toml" in str(rows[fr]["failed"]), rows[fr]
 
 
+def test_fr22_an_empty_home_never_passes_approval_metric_or_ledger(tmp_path: Path) -> None:
+    home = tmp_path / "empty-home"
+    home.mkdir()
+    live_check(home, tmp_path)
+    rows = by_fr(results(home)[0])
+    for fr in ("FR-5", "FR-7", "FR-8"):
+        assert rows[fr]["result"] == "fail", rows[fr]
+        assert "NEEDS DAVID" in str(rows[fr].get("needs_david")) and "profile.toml" in str(rows[fr]["failed"]), rows[fr]
+
+
 def test_fr22_a_missing_stand_in_fails_its_feature_and_names_the_file(tmp_path: Path) -> None:
     home = make_home(tmp_path)
     fixtures = make_fixtures(tmp_path)

@@ -370,3 +370,9 @@ HOW TO USE THIS FILE
 ## Status mail moves a claim only when it ties to exactly one (FR-6)
 
 - A status mail with neither an amount nor a date of service no longer counts as tying to the lone open claim, and one that ties to none is flagged rather than retried later: the administrator also mails about claims filed outside medbot, and guessing marked the wrong claim paid. Each flagged mail is a message-level `needs_user` row (no charge id), consumed once.
+
+## An empty data home never passes the live check (FR-22)
+
+- The first live check on the Mac (2026-12-12) ran against a data home with no `profile.toml` and reported pass for
+  FR-5, FR-7 and FR-8: approvals and the ledger read as empty lists, so nothing was checked. Those steps now require
+  the profile first, like FR-1, and fail with NEEDS DAVID on an empty home.

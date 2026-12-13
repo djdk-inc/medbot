@@ -590,7 +590,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-5: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not proven: passed only because the data home has no approvals or ledger yet (2026-12-12)
+- **Live:** fail (2026-12-12): needs a real profile.toml in the data home
 - **Source:** packet D3.
 
 ### FR-6: Watch the administrator's status mail
@@ -618,7 +618,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-7: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not proven: passed only because the data home has no approvals or ledger yet (2026-12-12)
+- **Live:** fail (2026-12-12): needs a real profile.toml in the data home
 - **Source:** packet D4.
 
 ### FR-8: No duplicates, declines stick
@@ -632,7 +632,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-8: <node id>` by `tests/conformance/test_fr_acceptance.py`
 - **PR:** https://github.com/djdk-inc/medbot/commit/80456f8c8073e305a80e4e24ed25e3238d471437 (medbot phase 1, FR-1..FR-10, no pull request)
 - **Eval:** `tests/e2e/test_fsa_flow.py`, `tests/e2e/test_oracles.py`, run per node id by `tests/conformance/test_fr_acceptance.py`
-- **Live:** not proven: passed only because the data home has no approvals or ledger yet (2026-12-12)
+- **Live:** fail (2026-12-12): needs a real profile.toml in the data home
 - **Source:** tightening T1.6, T1.17.
 
 ### FR-9: Gmail sync
@@ -812,6 +812,7 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_live_check.py::test_fr22_a_fixture_run_says_so_never_passes_and_leaves_product_md_alone`
   - `tests/e2e/test_live_check.py::test_fr22_the_nightly_run_is_a_command_of_the_root_app_with_no_schedule_in_the_repo`
   - `tests/e2e/test_live_check.py::test_fr22_a_home_without_a_profile_still_reports_every_feature`
+  - `tests/e2e/test_live_check.py::test_fr22_an_empty_home_never_passes_approval_metric_or_ledger`
   - `tests/e2e/test_live_check.py::test_fr22_a_missing_stand_in_fails_its_feature_and_names_the_file`
   - `tests/e2e/test_live_check.py::test_fr22_a_missing_mailbox_fails_the_features_that_read_mail`
   - `tests/e2e/test_live_check.py::test_fr22_a_bad_date_is_a_one_line_error_and_writes_nothing`
