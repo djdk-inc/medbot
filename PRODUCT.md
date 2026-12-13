@@ -98,7 +98,10 @@ pointer only: `data_home` in `config/default.toml` (default `~/DATA/medbot`), ov
    claim for the amount billed, to the payer, and an FSA claim for the patient responsibility, to the administrator.
    Each is judged and approved on its own.
 6. **Package.** Each draft the user approved is written to `outbox/<draft>/`: `claim.json` (with `claim_kind` and
-   `payer`) and each document as text. Approving one draft packages only that one.
+   `payer`) and each document as text. Approving one draft packages only that one. A draft waiting for approval or
+   approved whose EOB or receipt is no longer in mail as it was judged (edited or deleted) is never packaged: its charge
+   becomes needs-user (`the EOB or receipt behind <draft> changed or is gone since it was judged`), and the next run
+   documents the charge again from the mail as it is now.
 7. **Watch.** Status mail from the administrator's senders moves a packaged or filed FSA claim to submitted (claim received), paid
    (approved or reimbursed, with the amount), denied, or needs-info. The claim is matched on amount and date of service,
    and the mail moves a claim only when it names at least one of them and ties to exactly one open claim. Both are read
@@ -153,9 +156,10 @@ Claims are money, so nothing is packaged without the user's per-draft approval (
 - `medbot pending [--json]` lists every draft waiting, insurance and FSA: id, claim kind (in the JSON), provider, date
   of service, amount.
 - `pending` and `check` print one human line per item, then one JSON line; `--json` prints only the JSON line.
-- `medbot approve <draft>` approves exactly that draft. An unknown draft, or one whose content changed after judging, is
-  refused: *"medbot: no approval request open for <draft>"*.
 - `medbot decline <draft, charge or status mail>` rejects a draft, declines a needs-user charge, or clears a needs-user status mail (it moves no claim). Rejecting an FSA draft also declines its charges and rejects every other open draft on them; rejecting an insurance draft leaves the charge and its FSA draft open. The report names each claim's own payer (insurance payer or FSA administrator).
+- `medbot approve <draft>` approves exactly that draft. An unknown draft, one whose content changed after judging, or
+  one whose EOB or receipt in mail changed or is gone since judging, is refused: *"medbot: no approval request open for
+  <draft>"*.
 - Uploading the package to the administrator's or insurer's portal is the user's step: it needs their login. `medbot
   submit` records it (section 2).
 
@@ -603,6 +607,8 @@ finished work explains itself. Format, numbering and pickup rules are in `AGENTS
   - `tests/e2e/test_fsa_flow.py::test_fr5_nothing_is_packaged_without_approval_and_approval_packages_exactly_that_draft`
   - `tests/e2e/test_fsa_flow.py::test_fr5_approving_an_unknown_or_changed_draft_is_refused`
   - `tests/e2e/test_fsa_flow.py::test_fr5_approving_a_draft_edited_after_judging_is_refused_with_the_section_5_message`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_approving_a_draft_whose_source_mail_changed_after_judging_is_refused`
+  - `tests/e2e/test_fsa_flow.py::test_fr5_an_approved_draft_whose_source_mail_changed_is_needs_user_and_runs_go_on`
   - `tests/e2e/test_fsa_flow.py::test_fr5_pending_prints_human_lines_then_one_json_line_and_json_flag_prints_only_json`
   - `tests/e2e/test_oracles.py::test_fr5_e1_1_packaging_without_approval_fails_and_the_approved_witness_passes`
 - **Status:** done (2026-12-07, goal check digest be5865020f53c09a); proven by the node ids under Acceptance, each run as `FR-5: <node id>` by `tests/conformance/test_fr_acceptance.py`

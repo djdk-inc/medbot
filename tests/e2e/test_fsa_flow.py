@@ -2,7 +2,20 @@ import json
 from pathlib import Path
 from typing import cast
 
-from tests.support.medhome import CONFIRMATION, PAID, TODAY, build_home, last_json, ledger, medbot, ok, write_messages
+import pytest
+
+from tests.support.medhome import (
+    CONFIRMATION,
+    MESSAGES,
+    PAID,
+    TODAY,
+    build_home,
+    last_json,
+    ledger,
+    medbot,
+    ok,
+    write_messages,
+)
 
 
 def events(home: Path, event: str) -> list[dict[str, object]]:
@@ -122,6 +135,58 @@ def test_fr5_approving_a_draft_edited_after_judging_is_refused_with_the_section_
     assert refused.returncode != 0
     assert refused.stderr == f"medbot: no approval request open for {draft_id}\n"
     assert events(home, "approved") == []
+
+
+def rewrite_mail(home: Path, messages: list[dict[str, str]]) -> None:
+    (home / "mail" / "messages.jsonl").unlink()
+    write_messages(home, messages)
+
+
+def revised(messages: list[dict[str, str]], message_id: str) -> list[dict[str, str]]:
+    return [
+        {**m, "body": m["body"].replace("Patient responsibility", "Patient responsibility (revised)")}
+        if m["id"] == message_id
+        else m
+        for m in messages
+    ]
+
+
+def test_fr5_approving_a_draft_whose_source_mail_changed_after_judging_is_refused(tmp_path: Path) -> None:
+    home = build_home(tmp_path / "home")
+    ok(home, "run", "--today", TODAY)
+    draft_id = str(pending(home)[0]["draft_id"])
+    rewrite_mail(home, revised(MESSAGES, "m1"))
+    refused = medbot(home, "approve", draft_id)
+    assert refused.returncode != 0
+    assert refused.stderr == f"medbot: no approval request open for {draft_id}\n"
+    assert events(home, "approved") == []
+
+
+@pytest.mark.parametrize("change", ["edited", "deleted"])
+def test_fr5_an_approved_draft_whose_source_mail_changed_is_needs_user_and_runs_go_on(
+    tmp_path: Path, change: str
+) -> None:
+    home = build_home(tmp_path / "home")
+    with (home / "charges" / "card.csv").open("a", encoding="utf-8") as handle:
+        handle.write("2026-11-02,90.00,BRIGHT SMILE DENT,1111,t7\n")
+    second = eob("m6", "Bright Smile Dental", "2026-11-02", "90.00")
+    write_messages(home, [second])
+    ok(home, "run", "--today", TODAY)
+    by_amount = {float(cast(float, item["amount"])): str(item["draft_id"]) for item in pending(home)}
+    for draft_id in by_amount.values():
+        ok(home, "approve", draft_id)
+    kept = [m for m in MESSAGES if m["id"] != "m1"] if change == "deleted" else revised(MESSAGES, "m1")
+    rewrite_mail(home, [*kept, second])
+    first = medbot(home, "run", "--today", TODAY)
+    assert first.returncode == 0, first.stderr
+    assert [row["draft_id"] for row in events(home, "packaged")] == [by_amount[90.0]]
+    report = (home / "reports" / "latest.md").read_text(encoding="utf-8")
+    assert f"- needs you: 2026-09-02 BRIGHT SMILE DENT $180.00: the EOB or receipt behind {by_amount[180.0]}" in report
+    assert not (home / "outbox" / by_amount[180.0]).exists()
+    again = medbot(home, "run", "--today", TODAY)
+    assert again.returncode == 0, again.stderr
+    assert "Traceback" not in first.stderr + again.stderr
+    assert [row["draft_id"] for row in events(home, "packaged")] == [by_amount[90.0]]
 
 
 def test_fr6_fr7_status_mail_moves_the_claim_and_the_metric_reads_the_administrator(tmp_path: Path) -> None:

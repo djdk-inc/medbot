@@ -373,8 +373,36 @@ def watch(context: Context, rows: list[Row]) -> list[Row]:
     return new
 
 
+def unbacked(context: Context, rows: list[Row]) -> list[Row]:
+    present = {doc.sha256 for doc in context.documents}
+    new: list[Row] = []
+    flagged: set[str] = set()
+    for draft_id, row in ledger.draft_status(rows).items():
+        path = context.home.approvals / f"{draft_id}.json"
+        if row.get("event") not in ("approval_requested", "approved") or not path.is_file():
+            continue
+        draft: Row = json.loads(path.read_text(encoding="utf-8"))
+        if all(str(item["sha256"]) in present for item in draft["attachments"]):
+            continue
+        head = {"draft_id": draft_id, "draft_hash": row["draft_hash"], "charge_ids": row["charge_ids"]}
+        new.append({**head, "claim_kind": ledger.claim_kind(draft), "event": "source_changed"})
+        reason = f"the EOB or receipt behind {draft_id} changed or is gone since it was judged; it was not packaged"
+        for charge_id in ledger.charge_ids(row):
+            if charge_id not in flagged:
+                flagged.add(charge_id)
+                new.append({"charge_id": charge_id, "event": "needs_user", "reason": reason})
+    return new
+
+
+def backed(home: Home, draft: Row) -> bool:
+    names = frozenset(str(item["name"]) for item in draft["attachments"])
+    found, _ = read_documents(load_profile(home), read_messages(home), home, None, names)
+    present = {doc.sha256 for doc in found}
+    return all(str(item["sha256"]) in present for item in draft["attachments"])
+
+
 def read_documents(
-    profile: Profile, messages: list[Message], home: Home, run_dir: Path
+    profile: Profile, messages: list[Message], home: Home, log: Path | None, names: frozenset[str] | None = None
 ) -> tuple[list[Document], list[tuple[Document, AttachmentRef]]]:
     documents: list[Document] = []
     missing: list[tuple[Document, AttachmentRef]] = []
@@ -383,7 +411,9 @@ def read_documents(
         if body is not None:
             documents.append(body)
         for item in message.attachments:
-            read = attachments.read(home.root, item, run_dir / "sandbox.jsonl")
+            if names is not None and f"{message.id}-{item.name}.txt" not in names:
+                continue
+            read = attachments.read(home.root, item, log)
             found = None if read.text is None else extract(message, profile.status_senders, read.name, read.text)
             if read.text is None:
                 lost = unreadable(message, read.name)
@@ -400,11 +430,11 @@ def run(home: Home, today: date) -> tuple[Path, list[Row]]:
     run_dir = home.runs / datetime.now().strftime("%Y%m%dT%H%M%S%f")
     if readonly.allow("run_dir", str(run_dir)):
         run_dir.mkdir(parents=True, exist_ok=True)
-    documents, missing = read_documents(profile, read_messages(home), home, run_dir)
+    documents, missing = read_documents(profile, read_messages(home), home, run_dir / "sandbox.jsonl")
     context = Context(home, profile, today, run_dir, documents)
     rows = ledger.read(home.ledger)
     require_tied(context, rows, missing)
-    for step in (find, package, watch):
+    for step in (find, unbacked, package, watch):
         new = step(context, rows)
         ledger.append(home.ledger, new)
         rows = [*rows, *new] if readonly.active() else ledger.read(home.ledger)
