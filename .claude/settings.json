@@ -6,8 +6,14 @@
   },
   "permissions": {
     "allow": [
-      "Bash(uv *)",
-      "Bash(.venv/bin/*)",
+      "Bash(uv sync)",
+      "Bash(uv sync *)",
+      "Bash(uv lock)",
+      "Bash(uv lock *)",
+      "Bash(uv run --frozen *)",
+      "Bash(uv run --locked *)",
+      "Bash(.venv/bin/gitleaks *)",
+      "Bash(.venv/bin/python scripts/*)",
       "Bash(git *)",
       "Bash(gh pr *)",
       "Bash(gh run *)",
