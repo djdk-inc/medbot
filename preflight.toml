@@ -1,4 +1,4 @@
-repos = ["djdk-inc/development"]
+repos = ["djdk-inc/template-py"]
 
 [tools]
 uv = "0.9"

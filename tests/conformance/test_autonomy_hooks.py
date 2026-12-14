@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, cast
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-DEVELOPMENT = "djdk-inc/development@1230724515ffab3fa63577a937a267f5ad35a994"
+DEVTOOLS = "djdk-inc/template-py@31d049c0b593d65a7ad84374750971a1ccf00a09#subdirectory=devtools"
 
 
 def commands(event: str, matcher: str | None = None) -> list[str]:
@@ -23,7 +23,7 @@ def run(event: str, payload: dict[str, Any]) -> str:
     autonomy = shutil.which("autonomy")
     assert autonomy, (
         "autonomy is not installed: uv tool install "
-        "git+https://github.com/djdk-inc/development@1230724515ffab3fa63577a937a267f5ad35a994"
+        "git+https://github.com/djdk-inc/template-py@31d049c0b593d65a7ad84374750971a1ccf00a09#subdirectory=devtools"
     )
     result = subprocess.run(
         [autonomy, "hook", event], input=json.dumps(payload), capture_output=True, text=True, check=False
@@ -35,7 +35,7 @@ def run(event: str, payload: dict[str, Any]) -> str:
 def test_sessions_hold_go_no_go_endings_and_settled_questions() -> None:
     assert "autonomy hook stop" in commands("Stop")
     assert "autonomy hook ask" in commands("PreToolUse", "AskUserQuestion")
-    assert any("uv tool install" in c and DEVELOPMENT in c for c in commands("SessionStart"))
+    assert any("uv tool install" in c and DEVTOOLS in c for c in commands("SessionStart"))
 
 
 def test_a_go_no_go_ending_is_held_and_a_real_blocker_passes() -> None:
