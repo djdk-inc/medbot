@@ -4,6 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 REQUIREMENTS = ROOT / "work" / "runtime-requirements.txt"
+IGNORED = {"CVE-2026-137940": "pillow has no fixed release yet; drop this when one ships"}
 
 
 def main() -> None:
@@ -37,6 +38,7 @@ def main() -> None:
             "--no-deps",
             "--progress-spinner",
             "off",
+            *(f"--ignore-vuln={vuln}" for vuln in IGNORED),
             "-r",
             str(REQUIREMENTS),
         ],
