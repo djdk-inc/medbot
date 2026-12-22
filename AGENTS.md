@@ -16,7 +16,7 @@ behind the code live in `HISTORY.md`.
 
 - There is no CI (development directive 25). The pre-push hook is the merge gate.
 - `git push` runs `scripts/gate` (`scripts/gate.py --pre-push`) through lefthook's pre-push hook and the shared wrapper `scripts/pre-push`. Every independent step runs at once, over what the push touches.
-- Never skip it. The guard denies `--no-verify`, `LEFTHOOK=0`, `core.hooksPath` and force pushes; a skipped gate is a defect.
+- Never skip it. `.claude/settings.json` denies `--no-verify`, `LEFTHOOK=0`, `core.hooksPath` and force pushes; a skipped gate is a defect.
 - `main` moves only through `land <branch...>`, the shared tool from [djdk-inc/development](https://github.com/djdk-inc/development). Never push `main`.
 - A pushed, green branch is ready to land.
 - A push of only deletes, notes or tags skips the gate. A green push of a clean HEAD writes the gate record
@@ -58,8 +58,8 @@ land work/a work/b                         # stack ready branches on origin/main
 
 A Claude Code session here runs with no permission prompts. That holds when:
 
-- `.claude/settings.json` is committed: toolchain hosts allowed, local port binding on (the gate's server tests bind `127.0.0.1`), `gh` run outside the sandbox, and the guard hook that denies pushes to `main` and skipping the gate.
-- The SessionStart hook has run `uv sync` and `scripts/setup.py` on every session start, so every tool is in `.venv/bin` and the pre-push gate is installed (under 1 s when it already is).
+- `.claude/settings.json` is committed: toolchain hosts allowed, local port binding on (the gate's server tests bind `127.0.0.1`), `gh` run outside the sandbox, and deny rules for pushes to `main` and skipping the gate.
+- `just setup` runs `uv sync` and `scripts/setup.py` in a new clone, so every tool is in `.venv/bin` and the pre-push gate is installed.
 - Every tool works inside the sandbox. Tools that would write to the home folder keep their state in `work/` (semgrep). Go tools that fetch over TLS on macOS fail certificate checks in the sandbox (`x509 OSStatus -26276`), so they are not used locally; `gh` is the exception and runs outside the sandbox.
 - The one-time host steps in README are done.
 
@@ -86,16 +86,12 @@ The gate is fast by construction (development directive 23):
 
 ## Enforcement
 
-The directives in [djdk-inc/development](https://github.com/djdk-inc/development) are enforced by code wherever code can check them. `enforcement.toml` is the one map from each directive to the hook, rule, script or test that enforces it, or to the reason it is still prose. `tests/conformance/test_enforcement.py` fails the gate when a directive has no entry, a mechanism path is missing, or a prose-only entry gives no reason.
+The directives in [djdk-inc/development](https://github.com/djdk-inc/development) are enforced by code wherever code can check them. `enforcement.toml` is the one map from each directive to the rule, script or test that enforces it, or to the reason it is still prose. `tests/conformance/test_enforcement.py` fails the gate when a directive has no entry, a mechanism path is missing, or a prose-only entry gives no reason.
 
-- Claude Code hooks (`.claude/settings.json`, code in `scripts/hooks/`):
-  - PreToolUse `guard.py`: denies skipping the git hooks (`--no-verify`, `LEFTHOOK=0`, `core.hooksPath`), any force push, pushing `main` (only `land` moves it), `gh repo delete`, edits on the `main` branch, and edits to a frozen goal checker. Its Bash rules live in `enforcement.toml` under `[[guard.bash]]`, the one deny list. If it cannot read its rules it denies (fails closed).
-  - PostToolUse `after_edit.py`: ruff-fixes and formats each edited Python file and runs ast-grep on it; what is left comes back to the session at once.
-  - Stop `stop_gate.py`: a turn cannot end with the gate red on the tree's diff, or with the goal named in `work/goal` red or tampered. It holds one round; a second stop is let through so a blocked session can say what it lacks.
-  - Stop and PreToolUse (AskUserQuestion) `autonomy hook stop|ask`, from the shared `autonomy` tool (development directive 26). A turn that ends asking approval for work already requested is held once. So is a question answered in development's `autonomy/decisions.toml`. A question that offers a "(Recommended)" option is answered with it. Only a `NEEDS DAVID:` line reaches David. SessionStart installs `land` and `autonomy` when either is missing.
+- No Claude Code hooks: `.claude/settings.json` holds permissions, sandbox and env only.
 - Goals (development directive 01) point at tests, never at prose: `uv run python scripts/goal.py new <name> --test '<pytest node id>'... --eval '<command>'...` refuses a goal with no `--test` or `--eval`, writes a self-contained checker from `goals/check.template.py` to `~/workspace/goal-checks/<name>-<time>/`, records its sha256, and runs it to prove it red first. The checker runs exactly those node ids (each must report `PASSED <node id>`) and eval commands, plus the definition of done: tree clean, everything pushed, the work branch landed and deleted, and the full gate green on a fresh clone of `main`. Hold the session to it with `/goal`, and `echo <dir> > work/goal` so the Stop hook runs it too.
 - FR acceptance is node ids, not prose: each `**Acceptance:**` line in `PRODUCT.md` is one pytest node id (or `evals/run.py`), and `tests/conformance/test_fr_acceptance.py` runs each one as `FR-NN: <line>`, failing any line that is files plus prose.
-- Conformance suite (`tests/conformance/`): the enforcement map, the hooks' decisions, gate selection, every ast-grep rule rejecting a canary, every shipped FR's acceptance node ids run and passing, every budget read by a check, one home for the version, budgets and directive map, OS-assigned ports, and a release refusing an `x` bump.
+- Conformance suite (`tests/conformance/`): the enforcement map, gate selection, every ast-grep rule rejecting a canary, every shipped FR's acceptance node ids run and passing, every budget read by a check, one home for the version, budgets and directive map, OS-assigned ports, and a release refusing an `x` bump.
 
 - End-to-end tests that mirror actual user behavior are the tests kept long-term. Unit tests cover non-obvious pure logic only; delete tests that restate config, constants, or library behavior.
 - Evals (`evals/`) drive the built project as a user would. Expected values describe correct behavior, so known gaps stay visible in `evals/baseline.json`. A case that regresses fails the gate; when a case starts passing, update the baseline in the same change.

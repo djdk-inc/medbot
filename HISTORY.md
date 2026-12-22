@@ -467,3 +467,9 @@ HOW TO USE THIS FILE
 
 - Supply chain round 2 (security-infrastructure FR-14, FR-15, FR-16, 2026-12-13): djdk-inc/development moves to commit 1230724, whose `mirror pins` catches about 30 more unpinned forms. `mirror check .` and `mirror pins .` now run on every push, a documents-only push included (selection `documents`, no longer `none`), so a banned line in a README fence or a test cannot land green.
 - Dependabot (David chose it over Renovate) keeps its uv and github-actions entries, now with a 7-day cooldown and one patch-and-minor group each.
+
+## No Claude Code hooks (2026-12-21)
+
+`.claude/settings.json`, `enforcement.toml`, `AGENTS.md`, `PRODUCT.md`, `justfile`
+
+- Every Claude Code hook, `scripts/hooks/`, the guard rules and the hook tests are removed, as in template-py. Deny rules in `.claude/settings.json` replace the guard. `just setup` installs the git hooks that SessionStart installed.

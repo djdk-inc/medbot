@@ -20,6 +20,79 @@
       "Bash(gh release *)",
       "Bash(gh api repos/*/actions/*)",
       "Bash(gh auth status *)"
+    ],
+    "deny": [
+      "Bash(git *--no-verify*)",
+      "Bash(git commit -n*)",
+      "Bash(LEFTHOOK=0 *)",
+      "Bash(git *core.hooksPath*)",
+      "Bash(*lefthook uninstall*)",
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main*)",
+      "Bash(git push *refs/heads/main*)",
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git push * +*)",
+      "Bash(git *--upload-pack*)",
+      "Bash(git *--receive-pack*)",
+      "Bash(git rebase *--exec*)",
+      "Bash(git rebase *-x*)",
+      "Bash(git *--output*)",
+      "Bash(git diff *--no-index*)",
+      "Bash(git checkout -- .*)",
+      "Bash(git checkout .)",
+      "Bash(git stash clear*)",
+      "Bash(git remote add *)",
+      "Bash(git remote set-url *)",
+      "Bash(git filter-branch *)",
+      "Bash(git filter-repo *)",
+      "Bash(rm -rf /*)",
+      "Bash(rm -rf ~*)",
+      "Bash(rm -rf $HOME*)",
+      "Bash(sh)",
+      "Bash(bash)",
+      "Bash(zsh)",
+      "Bash(curl *-T *)",
+      "Bash(curl *--upload-file*)",
+      "Bash(curl *-d @*)",
+      "Bash(curl *--data @*)",
+      "Bash(curl *--data-binary @*)",
+      "Bash(curl *-F *=@*)",
+      "Bash(uvx *)",
+      "Bash(uv tool run *)",
+      "Bash(npx *)",
+      "Bash(bunx *)",
+      "Bash(gh * -R *)",
+      "Bash(gh * --repo*)",
+      "Bash(gh *--admin*)",
+      "Bash(gh gist create *)",
+      "Bash(gh repo delete *)",
+      "Bash(gh repo create * --public*)",
+      "Bash(gh repo edit *--visibility*)",
+      "Bash(gh secret set *)",
+      "Bash(gh secret delete *)",
+      "Bash(gh auth token*)",
+      "Bash(gh auth login*)",
+      "Bash(gh auth refresh*)",
+      "Bash(gh auth logout*)",
+      "Bash(gh auth status *-t*)",
+      "Bash(gh api *collaborators*)",
+      "Bash(gh api *protection*)",
+      "Bash(gh api *actions/secrets*)",
+      "Bash(gh api */hooks*)",
+      "Bash(gh api *registration-token*)",
+      "Bash(gcloud secrets versions access *)",
+      "Bash(security find-generic-password *)",
+      "Bash(printenv)",
+      "Bash(env)",
+      "Bash(*~/.claude/settings*)",
+      "Read(~/.ssh/**)",
+      "Read(~/.config/gh/hosts.yml)",
+      "Read(~/.config/gcloud/**)",
+      "Edit(~/.claude/settings*.json)",
+      "Write(~/.claude/settings*.json)"
     ]
   },
   "sandbox": {
@@ -36,89 +109,5 @@
         "files.pythonhosted.org"
       ]
     }
-  },
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "s=preflight.toml; d=$(git rev-parse --show-toplevel 2>/dev/null); [ -f \"$d/$s\" ] || d=$CLAUDE_PROJECT_DIR; [ -f \"$d/$s\" ] || { echo \"hook: $s is in neither the git root of $PWD nor CLAUDE_PROJECT_DIR ($CLAUDE_PROJECT_DIR); start the session in the repo or cd into it\" >&2; exit 1; }; cd \"$d\" && { uv tool run --quiet --from git+https://github.com/djdk-inc/template-py@31d049c0b593d65a7ad84374750971a1ccf00a09#subdirectory=devtools preflight --hook || echo \"preflight FAIL git-read djdk-inc/template-py: could not fetch preflight; attach djdk-inc/template-py to this session (development directive 35)\"; }",
-            "timeout": 120,
-            "statusMessage": "Preflight: repo access, tools, deps, secrets"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "uv sync --locked --quiet && uv run --locked python scripts/setup.py --hook",
-            "timeout": 300,
-            "statusMessage": "Installing the pre-push gate"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "command -v autonomy >/dev/null && command -v land >/dev/null || uv tool install --quiet git+https://github.com/djdk-inc/template-py@31d049c0b593d65a7ad84374750971a1ccf00a09#subdirectory=devtools",
-            "timeout": 120,
-            "statusMessage": "Installing land and autonomy"
-          }
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --locked --quiet python scripts/hooks/guard.py",
-            "timeout": 30
-          }
-        ]
-      },
-      {
-        "matcher": "AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "autonomy hook ask",
-            "timeout": 30
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --locked --quiet python scripts/hooks/after_edit.py",
-            "timeout": 60
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && uv run --locked --quiet python scripts/hooks/stop_gate.py",
-            "timeout": 600
-          },
-          {
-            "type": "command",
-            "command": "autonomy hook stop",
-            "timeout": 30
-          }
-        ]
-      }
-    ]
   }
 }
