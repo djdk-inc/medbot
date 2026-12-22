@@ -58,7 +58,7 @@ land work/a work/b                         # stack ready branches on origin/main
 
 A Claude Code session here runs with no permission prompts. That holds when:
 
-- `.claude/settings.json` is committed: toolchain hosts allowed, local port binding on (the gate's server tests bind `127.0.0.1`), `gh` run outside the sandbox, and deny rules for pushes to `main` and skipping the gate.
+- `.claude/settings.json` is committed: toolchain hosts allowed, local port binding on (the gate's server tests bind `127.0.0.1`) and `gh` run outside the sandbox. It denies nothing: cloud sessions are disposable.
 - `just setup` runs `uv sync` and `scripts/setup.py` in a new clone, so every tool is in `.venv/bin` and the pre-push gate is installed.
 - Every tool works inside the sandbox. Tools that would write to the home folder keep their state in `work/` (semgrep). Go tools that fetch over TLS on macOS fail certificate checks in the sandbox (`x509 OSStatus -26276`), so they are not used locally; `gh` is the exception and runs outside the sandbox.
 - The one-time host steps in README are done.
